@@ -61,6 +61,9 @@ int main(void)
         ratio = fm1_pitch_slew_note_ratio(&absolute_up, &context, 69u, 72, 0u, 0.0f);
     }
     assert(near(ratio, exp2f(3.0f / 12.0f), 0.001f));
+    Fm1PitchSlew retune_ramp = {0};
+    ratio = fm1_pitch_slew_note_ratio(&retune_ramp, &context, 69u, 72, 127u, 0.0f);
+    assert(ratio > 1.0f && ratio < exp2f(3.0f / 12.0f));
     Fm1PitchSlew absolute_down = {0};
     for (int i = 0; i < 300; ++i) {
         ratio = fm1_pitch_slew_note_ratio(&absolute_down, &context, 69u, 48, 0u, 0.0f);
