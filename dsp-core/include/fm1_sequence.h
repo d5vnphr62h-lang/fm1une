@@ -45,6 +45,10 @@ uint32_t fm1_sequence_step_samples(const Fm1Sequence *sequence,
                                   uint8_t step_index);
 
 /* Returns the next step index. Returns 0 when a non-looping sequence ends. */
+/* Resolve tie/rest semantics once for native and WASM consumers. */
+int16_t fm1_sequence_resolve_note(int16_t last_note, int16_t step_note,
+                                  uint8_t tie, int16_t *next_last_note);
+
 int fm1_sequence_next_index(const Fm1Sequence *sequence,
                             uint8_t current_index,
                             uint8_t *next_index);
