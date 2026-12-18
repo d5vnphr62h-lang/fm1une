@@ -21,11 +21,12 @@ const quantize = exported('fm1_wasm_quantize_midi');
 const resetPitch = exported('fm1_wasm_pitch_ratio_reset');
 const pitchRatio = exported('fm1_wasm_pitch_ratio_update');
 const stepSamples = exported('fm1_wasm_sequence_step_samples');
+const resolveNote = exported('fm1_wasm_sequence_resolve_note');
 const nextIndex = exported('fm1_wasm_sequence_next_index');
 
 test('WASM exports the complete shared DSP ABI', () => {
   for (const [name, fn] of Object.entries({
-    quantize, resetPitch, pitchRatio, stepSamples, nextIndex
+    quantize, resetPitch, pitchRatio, stepSamples, nextIndex, resolveNote
   })) assert.equal(typeof fn, 'function', name + ' export missing');
 });
 
@@ -61,6 +62,10 @@ test('WASM absolute-note pitch slew matches native C vectors', () => {
 });
 
 test('WASM sequence timing and advance match native C vectors', () => {
+  assert.equal(resolveNote(60, 67, 1), nativeVectors.tie_hold);
+  assert.equal(resolveNote(60, -1, 0), nativeVectors.rest_clear);
+  assert.equal(resolveNote(60, 67, 1), 60);
+  assert.equal(resolveNote(60, -1, 0), -1);
   assert.equal(stepSamples(120, 0, 16, 0, 48000), nativeVectors.step_straight);
   assert.equal(stepSamples(120, 0.5, 16, 0, 48000), nativeVectors.step_swing_even);
   assert.equal(stepSamples(120, 0.5, 16, 1, 48000), nativeVectors.step_swing_odd);
