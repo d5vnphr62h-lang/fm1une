@@ -1,6 +1,6 @@
 # FM1UNE WebPlayer
 
-FM1UNE (spoken as “FM Tune”) is an original, license-clean voice input, pitch-correction and vocal-production project built around the M-VAVE FM-1 control layout. The product is deliberately split into three technically separate tracks: (1) FM1UNE Live Media Player, (2) GarageBand integration, and (3) a native FM1UNE AUv3 extension. The portable C11 DSP core is the single source of truth for shared musical/audio behavior; WebPlayer and native firmware consume it through WebAssembly and C adapters.
+FM1UNE is an original, license-clean voice input, pitch-correction and vocal-production project built around the M-VAVE FM-1 control layout. The product is deliberately split into three technically separate tracks: (1) FM1UNE Live Media Player, (2) GarageBand integration, and (3) a native FM1UNE AUv3 extension. The portable C11 DSP core is the single source of truth for shared musical/audio behavior; WebPlayer and native firmware consume it through WebAssembly and C adapters.
 
 ## Product architecture
 
