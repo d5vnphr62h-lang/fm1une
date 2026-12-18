@@ -160,17 +160,19 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       const minDelay = this.pitchMinDelay;
       const delayA = minDelay + (difference > 0 ? 1 - phaseA : phaseA) * span;
       const delayB = minDelay + (difference > 0 ? 1 - phaseB : phaseB) * span;
-      const read = (delay) => {
-        let position = write - delay;
-        while (position < 0) position += length;
-        const index = Math.floor(position);
-        const fraction = position - index;
-        const next = (index + 1) % length;
-        return buffer[index] + (buffer[next] - buffer[index]) * fraction;
-      };
+      let positionA = write - delayA;
+      while (positionA < 0) positionA += length;
+      const indexA = Math.floor(positionA);
+      const fractionA = positionA - indexA;
+      const sampleA = buffer[indexA] + (buffer[(indexA + 1) % length] - buffer[indexA]) * fractionA;
+      let positionB = write - delayB;
+      while (positionB < 0) positionB += length;
+      const indexB = Math.floor(positionB);
+      const fractionB = positionB - indexB;
+      const sampleB = buffer[indexB] + (buffer[(indexB + 1) % length] - buffer[indexB]) * fractionB;
       const weightA = Math.sin(Math.PI * phaseA) ** 2;
-      const weightB = Math.sin(Math.PI * phaseB) ** 2;
-      shifted = read(delayA) * weightA + read(delayB) * weightB;
+      const weightB = 1 - weightA;
+      shifted = sampleA * weightA + sampleB * weightB;
       this.pitchPhase = (phaseA + absDifference / span) % 1;
     }
     this.pitchWriteIndex = (write + 1) % length;
@@ -224,6 +226,8 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     const compDetectorAttackCoeff = Math.exp(-1 / (sampleRate * 0.008));
     const compDetectorReleaseCoeff = Math.exp(-1 / (sampleRate * 0.12));
     const makeupGain = Math.pow(10, (this.params.compMakeup * (12 / 127)) / 20);
+    const retuneSeconds = 0.005 + (this.params.retune / 127) * 0.245;
+    const ratioSmoothing = Math.exp(-1 / (sampleRate * retuneSeconds));
     for (let i = 0; i < output.length; i++) {
       let sample = input[i] * inputGain;
       if (processingEnabled) {
@@ -266,8 +270,6 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       this.samplesSinceAnalysis++;
       // Build the capture/effects signal independently of the speaker monitor.
       // Smooth pitch-ratio changes at audio rate; retune=0 is fastest.
-      const retuneSeconds = 0.005 + (this.params.retune / 127) * 0.245;
-      const ratioSmoothing = Math.exp(-1 / (sampleRate * retuneSeconds));
       if (processingEnabled && this.params.mode !== 'bypass') {
         this.pitchRatio += (this.pitchRatioTarget - this.pitchRatio) * (1 - ratioSmoothing);
       } else {
