@@ -5,9 +5,9 @@
 ## Shared implementation already present
 
 - `firmware/portable/fm1_firmware_runtime.c` is a hardware-independent native adapter.
-- It uses the same `dsp-core/` pitch quantization, absolute-note pitch slew, sequence sanitization, step timing and loop advancement as the WebPlayer's WebAssembly build.
+- It uses the same `dsp-core/` pitch quantization, absolute-note pitch slew, voiced-confidence hysteresis/octave-jump guard, sequence sanitization, step timing, loop advancement and tie/rest resolution as the WebPlayer's WebAssembly build.
 - `make test` compiles and tests the adapter with strict C11 warnings.
-- The WebPlayer uses the shared WASM core for scale quantization, pitch-ratio retune and sequence timing/advance. Both targets implement sequence tie/rest behavior; FX punch markers remain metadata. Several existing audio stages remain web-only; see [feature parity matrix](../docs/FEATURE_PARITY.md).
+- The WebPlayer uses the shared WASM core for scale quantization, pitch-ratio retune, voiced-confidence hysteresis/octave-jump guarding and sequence timing/advance. The F0 estimator itself remains browser-only. Both targets implement sequence tie/rest behavior; FX punch markers remain metadata. Several existing audio stages remain web-only; see [feature parity matrix](../docs/FEATURE_PARITY.md).
 
 This is evidence of portable native compatibility, not evidence that the code fits or runs on the FM-1 MCU.
 
