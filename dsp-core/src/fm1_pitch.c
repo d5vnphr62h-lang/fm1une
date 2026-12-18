@@ -91,7 +91,8 @@ float fm1_pitch_slew_note_ratio(Fm1PitchSlew *state,
                                 uint8_t retune,
                                 float modulation_cents)
 {
-    if (state == 0 || context == 0 || source_midi_note > 127u ||\n        target_midi_note < 0 ||
+    if (state == 0 || context == 0 || source_midi_note > 127u ||
+        target_midi_note < 0 ||
         target_midi_note > 127 || !isfinite(modulation_cents)) {
         return 1.0f;
     }
