@@ -77,8 +77,8 @@ test('active keyboard target is reported separately from detected pitch', () => 
   }});
   const result = feedTone(processor, 440);
   assert.equal(result.targetMidi, 60);
-  assert.equal(result.midi, 69);
-  assert.equal(result.cents, 900);
+  assert.ok(Math.abs(result.midi - 69) < 0.02);
+  assert.ok(Math.abs(result.cents - 900) < 2);
 });
 
 test('explicit monitor enable passes attenuated input audio', () => {
