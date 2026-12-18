@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 
+const nativeVectors = JSON.parse(execFileSync(new URL('../../build/print_fm1_wasm_vectors', import.meta.url), { encoding: 'utf8' }));
 const wasmBytes = readFileSync(new URL('../fm1-dsp.wasm', import.meta.url));
 const wasmModule = new WebAssembly.Module(wasmBytes);
 assert.deepEqual(WebAssembly.Module.imports(wasmModule), [],
@@ -27,6 +29,8 @@ test('WASM exports the complete shared DSP ABI', () => {
 
 test('WASM scale quantization matches native C vectors', () => {
   const cMajor = 0x0AB5;
+  assert.equal(quantize(61, 0, cMajor), nativeVectors.quantize_61);
+  assert.equal(quantize(63, 0, cMajor), nativeVectors.quantize_63);
   assert.equal(quantize(61, 0, cMajor), 60);
   assert.equal(quantize(63, 0, cMajor), 62);
   assert.equal(quantize(67, 0, cMajor), 67);
@@ -38,10 +42,12 @@ test('WASM absolute-note pitch slew matches native C vectors', () => {
   resetPitch();
   let ratio = 1;
   for (let i = 0; i < 300; i++) ratio = pitchRatio(69, 72, 0, 0.005, 0);
+  assert.ok(Math.abs(ratio - nativeVectors.pitch_up) < 1e-5);
   assert.ok(Math.abs(ratio - Math.pow(2, 3 / 12)) < 0.001);
 
   resetPitch();
   for (let i = 0; i < 300; i++) ratio = pitchRatio(69, 48, 0, 0.005, 0);
+  assert.ok(Math.abs(ratio - nativeVectors.pitch_down) < 1e-5);
   assert.ok(Math.abs(ratio - Math.pow(2, -21 / 12)) < 0.001);
 
   resetPitch();
@@ -49,11 +55,16 @@ test('WASM absolute-note pitch slew matches native C vectors', () => {
 });
 
 test('WASM sequence timing and advance match native C vectors', () => {
+  assert.equal(stepSamples(120, 0, 16, 0, 48000), nativeVectors.step_straight);
+  assert.equal(stepSamples(120, 0.5, 16, 0, 48000), nativeVectors.step_swing_even);
+  assert.equal(stepSamples(120, 0.5, 16, 1, 48000), nativeVectors.step_swing_odd);
   assert.equal(stepSamples(120, 0, 16, 0, 48000), 6000);
   assert.equal(stepSamples(120, 0.5, 16, 0, 48000), 7500);
   assert.equal(stepSamples(120, 0.5, 16, 1, 48000), 4500);
   assert.equal(stepSamples(NaN, 0, 16, 0, 48000), 0);
   assert.equal(nextIndex(16, 1, 14), 15);
+  assert.equal(nextIndex(16, 1, 15), nativeVectors.next_loop);
+  assert.equal(nextIndex(16, 0, 15), nativeVectors.next_end);
   assert.equal(nextIndex(16, 1, 15), 0);
   assert.equal(nextIndex(16, 0, 15), -1);
 });
