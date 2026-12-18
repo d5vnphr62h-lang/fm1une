@@ -4,7 +4,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     this.params = {
       version: 1, mode: 'scale', activeTargetMidi: null, fallbackMode: 'scale',
       rootPc: 0, scaleMask: 0xAB5, retune: 24, flex: 48, humanize: 12, vibrato: 0,
-      inputGain: 96, outputLevel: 100, monitorEnabled: false, feedbackEnabled: false, bypass: false, algorithm: 0
+      inputGain: 96, outputLevel: 100, gateThreshold: 24, compThreshold: 76, compRatio: 24, compMakeup: 0, monitorEnabled: false, feedbackEnabled: false, bypass: false, algorithm: 0
     };
     this.sampleCount = 0;
     this.sumSquares = 0;
@@ -23,6 +23,9 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     this.telephoneLow = 0;
     this.telephoneHigh = 0;
     this.telephoneInput = 0;
+    this.hpInput = 0; this.hpOutput = 0;
+    this.gateEnvelope = 0; this.gateGain = 1;
+    this.compEnvelope = 0; this.compGain = 1;
     this.port.onmessage = ({ data }) => {
       if (!data || typeof data !== 'object' || data.type !== 'params' || data.version !== 1) return;
       const next = { ...this.params };
@@ -32,7 +35,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       if (['scale','bypass'].includes(data.fallbackMode)) next.fallbackMode = data.fallbackMode;
       if (integer(data.rootPc,0,11)) next.rootPc = data.rootPc;
       if (integer(data.scaleMask,0,4095)) next.scaleMask = data.scaleMask;
-      for (const key of ['retune','flex','humanize','vibrato','inputGain','outputLevel']) {
+      for (const key of ['retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup']) {
         if (integer(data[key],0,127)) next[key] = data[key];
       }
       if (typeof data.monitorEnabled === 'boolean') next.monitorEnabled = data.monitorEnabled;
@@ -150,7 +153,44 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     const audible = this.params.monitorEnabled;
     const feedbackAllowed = this.params.feedbackEnabled;
     for (let i = 0; i < output.length; i++) {
-      const sample = input[i] * inputGain;
+      let sample = input[i] * inputGain;
+      if (!this.params.bypass) {
+        // Input conditioning: 70 Hz one-pole DC/handling-noise high-pass.
+        const hp = Math.exp(-2 * Math.PI * 70 / sampleRate);
+        const hpOut = hp * (this.hpOutput + sample - this.hpInput);
+        this.hpInput = sample; this.hpOutput = hpOut; sample = hpOut;
+
+        // Soft-knee-free downward expander with smoothed detector and gain.
+        const gateThresholdDb = -60 + this.params.gateThreshold * (42 / 127);
+        const gateThreshold = Math.pow(10, gateThresholdDb / 20);
+        const gateDetector = Math.abs(sample);
+        const gateDetectorCoeff = Math.exp(-1 / (sampleRate * (gateDetector > this.gateEnvelope ? 0.003 : 0.08)));
+        this.gateEnvelope = gateDetectorCoeff * this.gateEnvelope + (1 - gateDetectorCoeff) * gateDetector;
+        const gateOpen = this.gateEnvelope >= gateThreshold || (this.gateGain > 0.5 && this.gateEnvelope >= gateThreshold * 0.72);
+        const gateTarget = gateOpen ? 1 : 0.025;
+        const gateCoeff = Math.exp(-1 / (sampleRate * (gateOpen ? 0.004 : 0.075)));
+        this.gateGain = gateCoeff * this.gateGain + (1 - gateCoeff) * gateTarget;
+        sample *= this.gateGain;
+
+        // Feed-forward compressor with bounded ratio and smoothed gain reduction.
+        const detector = Math.abs(sample);
+        const detectorCoeff = Math.exp(-1 / (sampleRate * (detector > this.compEnvelope ? 0.008 : 0.12)));
+        this.compEnvelope = detectorCoeff * this.compEnvelope + (1 - detectorCoeff) * detector;
+        const thresholdDb = -36 + this.params.compThreshold * (30 / 127);
+        const threshold = Math.pow(10, thresholdDb / 20);
+        const ratio = 1 + this.params.compRatio * (7 / 127);
+        const overDb = this.compEnvelope > threshold ? 20 * Math.log10(this.compEnvelope / threshold) : 0;
+        const reductionDb = overDb * (1 - 1 / ratio);
+        const targetCompGain = Math.pow(10, -reductionDb / 20);
+        const compCoeff = Math.exp(-1 / (sampleRate * (targetCompGain < this.compGain ? 0.01 : 0.12)));
+        this.compGain = compCoeff * this.compGain + (1 - compCoeff) * targetCompGain;
+        const makeupDb = this.params.compMakeup * (12 / 127);
+        sample *= this.compGain * Math.pow(10, makeupDb / 20);
+      } else {
+        this.hpInput = sample; this.hpOutput = 0;
+        this.gateEnvelope = 0; this.gateGain = 1;
+        this.compEnvelope = 0; this.compGain = 1;
+      }
       const abs = Math.abs(sample);
       if (abs > this.peak) this.peak = abs;
       this.sumSquares += sample * sample;
@@ -187,6 +227,8 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
         const drive = this.params.algorithm === 1 ? 2.8 : (feedbackAllowed ? 1.35 : 1.15);
         capture = Math.tanh(capture * drive) / drive;
       }
+      // Final peak protection is independent of monitor mute and bounds REC output.
+      capture = Math.max(-0.89125, Math.min(0.89125, capture));
       // Monitoring is a separate gate; muting the iPhone speaker never mutes REC.
       if (output) output[i] = audible ? capture : 0;
       // Independent capture bus carries input plus optional delay feedback.
