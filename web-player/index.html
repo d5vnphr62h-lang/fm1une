@@ -4,21 +4,21 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#23272e">
-  <title>FM1U WebPlayer — Voice Production</title>
+  <title>FM1UNE — Voice Processor</title>
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
   <div id="stage">
-    <main class="fm1-chassis" aria-label="FM-1U voice production control surface">
+    <main class="fm1-chassis" aria-label="FM1UNE voice processor control surface">
       <section class="top-deck" aria-label="FM-1 hardware control layout">
         <div class="left-bank">
           <div class="left-knob-row">
-            <div class="knob-unit"><span class="knob-label">MASTER</span><button class="knob-cap" data-knob="outputLevel" aria-label="Master output level"><i></i></button><output id="master-value">100</output></div>
-            <div class="knob-unit"><span class="knob-label">SELECT</span><button class="knob-cap" data-knob="select" aria-label="Select control"><i></i></button><output>SELECT</output></div>
+            <div class="knob-unit"><span class="knob-label">MASTER</span><button class="knob-cap" data-knob="outputLevel" aria-label="Master output level"><i class="knob-dot"></i></button><output id="master-value">100</output></div>
+            <div class="knob-unit"><span class="knob-label">SELECT</span><button class="knob-cap" data-knob="select" aria-label="Select control"><i class="knob-dot"></i></button><output>SELECT</output></div>
           </div>
           <div class="left-knob-row">
-            <div class="knob-unit"><span class="knob-label">PRESETS</span><button class="knob-cap" data-knob="presets" aria-label="Preset selector"><i></i></button><output>USER</output></div>
-            <div class="knob-unit"><span class="knob-label">ALGORITHM</span><button class="knob-cap" data-knob="algorithm" aria-label="Algorithm selector"><i></i></button><output>VOICE</output></div>
+            <div class="knob-unit"><span class="knob-label">PRESETS</span><button class="knob-cap" data-knob="presets" aria-label="Preset selector"><i class="knob-dot"></i></button><output>USER</output></div>
+            <div class="knob-unit"><span class="knob-label">ALGORITHM</span><button class="knob-cap" data-knob="algorithm" aria-label="Algorithm selector"><i class="knob-dot"></i></button><output>VOICE</output></div>
           </div>
           <div class="oct-row">
             <button class="hardware-button" id="oct-down">OCT−</button>
@@ -32,10 +32,10 @@
 
         <div class="right-bank">
           <div class="right-knob-row">
-            <div class="knob-unit"><span class="knob-label">KNOB1</span><button class="knob-cap" data-knob="inputGain" aria-label="Input gain"><i></i></button><output id="inputGain-value">96</output></div>
-            <div class="knob-unit"><span class="knob-label">KNOB2</span><button class="knob-cap" data-knob="retune" aria-label="Retune speed"><i></i></button><output id="retune-value">24</output></div>
-            <div class="knob-unit"><span class="knob-label">KNOB3</span><button class="knob-cap" data-knob="flex" aria-label="Flex"><i></i></button><output id="flex-value">48</output></div>
-            <div class="knob-unit"><span class="knob-label">KNOB4</span><button class="knob-cap" data-knob="humanize" aria-label="Humanize"><i></i></button><output id="humanize-value">12</output></div>
+            <div class="knob-unit"><span class="knob-label">KNOB1</span><button class="knob-cap" data-knob="inputGain" aria-label="Input gain"><i class="knob-dot"></i></button><output id="inputGain-value">96</output></div>
+            <div class="knob-unit"><span class="knob-label">KNOB2</span><button class="knob-cap" data-knob="retune" aria-label="Retune speed"><i class="knob-dot"></i></button><output id="retune-value">24</output></div>
+            <div class="knob-unit"><span class="knob-label">KNOB3</span><button class="knob-cap" data-knob="flex" aria-label="Flex"><i class="knob-dot"></i></button><output id="flex-value">48</output></div>
+            <div class="knob-unit"><span class="knob-label">KNOB4</span><button class="knob-cap" data-knob="humanize" aria-label="Humanize"><i class="knob-dot"></i></button><output id="humanize-value">12</output></div>
           </div>
           <div class="charcoal-matrix-plate button-matrix">
             <button class="hardware-button" data-page="FX">FX</button>
@@ -55,7 +55,7 @@
       </section>
 
       <section class="media-strip" aria-label="Audio source and safety controls">
-        <span class="fm1u-mark">FM1U · VOICE PROCESSOR</span>
+        <span class="fm1u-mark">FM1UNE · VOICE PROCESSOR</span>
         <label class="media-field"><span>SOURCE</span><select id="source-mode"><option value="mic">MIC / LAVALIER</option><option value="file">AUDIO FILE</option></select></label>
         <label class="media-field device-field"><span>INPUT</span><select id="mic-device"><option value="">SYSTEM DEFAULT</option></select></label>
         <label class="media-field file-field"><span>FILE</span><input id="audio-file" type="file" accept="audio/*"></label>
