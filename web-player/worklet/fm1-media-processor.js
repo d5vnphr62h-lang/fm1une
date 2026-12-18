@@ -20,6 +20,15 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       throw new Error('FM1UNE shared DSP WebAssembly exports are incomplete');
     }
     this.sharedDsp.resetPitch();
+    this.sequence = null;
+    this.sequenceIndex = 0;
+    this.sequenceElapsedSamples = 0;
+    this.sequenceRunning = false;
+    this.sequenceTargetMidi = null;
+    this.sequenceLastNote = -1;
+    this.sequenceRest = true;
+    this.sequenceFxPunch = 'none';
+    this.sequenceRetune = 0;
     this.params = {
       version: 1, mode: 'scale', activeTargetMidi: null, fallbackMode: 'scale',
       rootPc: 0, scaleMask: 0xAB5, retune: 24, flex: 48, humanize: 12, vibrato: 0,
@@ -56,7 +65,17 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     this.eqCoefficients = Array.from({length:4},()=>new Float64Array(5));
     this.eqStates = Array.from({length:4},()=>({x1:0,x2:0,y1:0,y2:0}));
     this.port.onmessage = ({ data }) => {
-      if (!data || typeof data !== 'object' || data.type !== 'params' || data.version !== 1) return;
+      if (!data || typeof data !== 'object') return;
+      if (data.type === 'sequence') {
+        this.setSequence(data.sequence);
+        return;
+      }
+      if (data.type === 'transport') {
+        if (data.action === 'start') this.startSequence();
+        else if (data.action === 'stop') this.stopSequence();
+        return;
+      }
+      if (data.type !== 'params' || data.version !== 1) return;
       const next = { ...this.params };
       const integer = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
       if (['target-key','scale','bypass'].includes(data.mode)) next.mode = data.mode;
@@ -73,6 +92,130 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       if (integer(data.algorithm,0,2)) next.algorithm = data.algorithm;
       this.params = next;
     };
+  }
+
+  setSequence(sequence) {
+    if (!sequence || typeof sequence !== 'object') return false;
+    const bpm = Number(sequence.bpm);
+    const swing = Number(sequence.swing);
+    const length = Number(sequence.length);
+    if (!Number.isFinite(bpm) || bpm < 40 || bpm > 240 ||
+        !Number.isFinite(swing) || swing < 0 || swing > 0.75 ||
+        !Number.isInteger(length) || length < 1 || length > 32 ||
+        !Array.isArray(sequence.steps) || sequence.steps.length < length) {
+      return false;
+    }
+    const steps = [];
+    for (let i = 0; i < length; i++) {
+      const step = sequence.steps[i];
+      if (!step || !Number.isInteger(step.note) || step.note < -1 || step.note > 127 ||
+          typeof step.tie !== 'boolean' ||
+          !Number.isFinite(step.retune_ms) || step.retune_ms < 0 || step.retune_ms > 500 ||
+          !['none', 'delay_throw', 'oct_down', 'oct_up', 'telephone', 'robot'].includes(step.fx_punch)) {
+        return false;
+      }
+      steps.push({
+        note: step.note,
+        tie: step.tie,
+        retune_ms: step.retune_ms,
+        fx_punch: step.fx_punch
+      });
+    }
+    const wasRunning = this.sequenceRunning;
+    this.sequence = {
+      bpm, swing, length, loop: Boolean(sequence.loop), steps
+    };
+    this.sequenceIndex = Math.min(this.sequenceIndex, length - 1);
+    this.sequenceElapsedSamples = 0;
+    if (wasRunning) this.applySequenceStep();
+    return true;
+  }
+
+  startSequence() {
+    if (!this.sequence) return false;
+    this.sequenceRunning = true;
+    this.sequenceIndex = 0;
+    this.sequenceElapsedSamples = 0;
+    this.sequenceLastNote = -1;
+    this.applySequenceStep();
+    this.port.postMessage({
+      type: 'seq:state', running: true, index: this.sequenceIndex,
+      note: this.sequenceTargetMidi, fxPunch: this.sequenceFxPunch
+    });
+    return true;
+  }
+
+  stopSequence() {
+    this.sequenceRunning = false;
+    this.sequenceElapsedSamples = 0;
+    this.sequenceTargetMidi = null;
+    this.sequenceLastNote = -1;
+    this.sequenceRest = true;
+    this.sequenceFxPunch = 'none';
+    this.sequenceRetune = 0;
+    this.port.postMessage({ type: 'seq:state', running: false, index: this.sequenceIndex, note: null });
+  }
+
+  applySequenceStep() {
+    const step = this.sequence.steps[this.sequenceIndex];
+    if (step.tie && this.sequenceLastNote >= 0) {
+      this.sequenceTargetMidi = this.sequenceLastNote;
+      this.sequenceRest = false;
+    } else if (step.note >= 0) {
+      this.sequenceTargetMidi = step.note;
+      this.sequenceLastNote = step.note;
+      this.sequenceRest = false;
+    } else {
+      this.sequenceTargetMidi = null;
+      this.sequenceLastNote = -1;
+      this.sequenceRest = true;
+    }
+    this.sequenceFxPunch = step.fx_punch;
+    this.sequenceRetune = Math.max(0, Math.min(127, Math.round(step.retune_ms * 127 / 500)));
+  }
+
+  advanceSequence(frames) {
+    if (!this.sequenceRunning || !this.sequence || !Number.isInteger(frames) || frames <= 0) return;
+    let remaining = frames;
+    let changed = false;
+    let transitions = 0;
+    while (remaining > 0 && this.sequenceRunning && transitions <= this.sequence.length) {
+      const duration = this.sharedDsp.sequenceStepSamples(
+        this.sequence.bpm, this.sequence.swing, this.sequence.length,
+        this.sequenceIndex, sampleRate
+      );
+      if (!duration) {
+        this.stopSequence();
+        return;
+      }
+      const untilBoundary = duration - this.sequenceElapsedSamples;
+      if (remaining < untilBoundary) {
+        this.sequenceElapsedSamples += remaining;
+        remaining = 0;
+        break;
+      }
+      remaining -= untilBoundary;
+      this.sequenceElapsedSamples = 0;
+      const next = this.sharedDsp.sequenceNextIndex(
+        this.sequence.length, this.sequence.loop ? 1 : 0, this.sequenceIndex
+      );
+      if (next < 0) {
+        this.stopSequence();
+        changed = true;
+        break;
+      }
+      this.sequenceIndex = next;
+      this.applySequenceStep();
+      changed = true;
+      transitions++;
+    }
+    if (changed) {
+      this.port.postMessage({
+        type: 'seq:state', running: this.sequenceRunning,
+        index: this.sequenceIndex, note: this.sequenceTargetMidi,
+        fxPunch: this.sequenceFxPunch
+      });
+    }
   }
 
   estimatePitch() {
@@ -155,17 +298,22 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     const midi = 69 + 12 * Math.log2(f0Hz / 440);
     const targetMidi = this.params.activeTargetMidi !== null
       ? this.params.activeTargetMidi
-      : this.quantizeMidi(midi);
+      : this.sequenceRunning
+        ? (this.sequenceRest ? Math.round(midi) : this.sequenceTargetMidi)
+        : this.quantizeMidi(midi);
     const cents = (midi - targetMidi) * 100;
     if (confidence >= 0.72 && targetMidi !== null && this.params.mode !== 'bypass' && !this.params.bypass) {
       const sourceMidi = Math.max(0, Math.min(127, Math.round(midi)));
       const errorCents = (targetMidi - midi) * 100;
       const flexDeadband = this.params.flex * (45 / 127);
-      const modulationCents = Math.abs(errorCents) <= flexDeadband
+      const modulationCents = this.sequenceRunning && this.sequenceRest
         ? -errorCents
-        : -Math.sign(errorCents) * flexDeadband;
+        : Math.abs(errorCents) <= flexDeadband
+          ? -errorCents
+          : -Math.sign(errorCents) * flexDeadband;
+      const retune = this.sequenceRunning ? this.sequenceRetune : this.params.retune;
       this.pitchRatioTarget = this.sharedDsp.pitchRatio(
-        sourceMidi, targetMidi, this.params.retune,
+        sourceMidi, targetMidi, retune,
         n / sampleRate, modulationCents
       );
       this.unvoicedFrames = 0;
@@ -276,6 +424,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     const recordOutput = outputs[1]?.[0];
     if (!output && !recordOutput) return true;
     if (!input) { output?.fill(0); recordOutput?.fill(0); return true; }
+    this.advanceSequence(input.length);
 
     const inputGain = this.params.inputGain / 127;
     const outputGain = this.params.outputLevel / 127;
