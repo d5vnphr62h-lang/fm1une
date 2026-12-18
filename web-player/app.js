@@ -8,7 +8,7 @@ const $ = (id) => document.getElementById(id);
 const state = {
   sourceMode:'mic',deviceId:'',running:false,octaveShift:0,targetNote:null,
   retune:24,flex:48,humanize:12,vibrato:0,inputGain:96,outputLevel:100,
-  root:0,scale:0,bypass:false,monitorEnabled:false,rms:0,peak:0,clipped:false,f0Hz:0,detectedMidi:null,pitchConfidence:0,
+  root:0,scale:0,bypass:false,monitorEnabled:false,rms:0,peak:0,clipped:false,f0Hz:0,detectedMidi:null,pitchConfidence:0,pitchTargetMidi:null,pitchCents:0,
   status:'STOPPED',page:'HOME',master:100
 };
 let audioContext=null,workletNode=null,sourceNode=null,mediaStream=null,fileAudio=null,fileObjectUrl=null;
@@ -46,7 +46,7 @@ function drawTft(){
   x.fillStyle='#d3b47c';x.fillText('VU',14,213);x.strokeStyle='#8c7555';x.beginPath();x.arc(120,214,21,Math.PI,0);x.stroke();
   const angle=Math.PI+(Math.min(1,state.rms*5)*Math.PI);
   x.strokeStyle='#e1b66f';x.lineWidth=2;x.beginPath();x.moveTo(120,214);x.lineTo(120+18*Math.cos(angle),214+18*Math.sin(angle));x.stroke();
-  x.fillStyle='#a99577';x.font='7px ui-monospace,monospace';x.fillText('PITCH DSP NOT CONNECTED',144,218);
+  x.fillStyle='#c44840';x.font='bold 7px ui-monospace,monospace';x.fillText('ANALYSIS ONLY · CORRECTION DSP PENDING',14,231);
 }
 function setStatus(text){state.status=text;drawTft();}
 function currentTarget(){
@@ -133,7 +133,7 @@ async function stopAudio(){
   if(fileAudio){fileAudio.pause();fileAudio.removeAttribute('src');fileAudio.load();fileAudio=null;}
   if(fileObjectUrl){URL.revokeObjectURL(fileObjectUrl);fileObjectUrl=null;}
   if(audioContext){const ctx=audioContext;audioContext=null;await ctx.close().catch(()=>{});}
-  state.rms=0;state.peak=0;state.clipped=false;state.f0Hz=0;state.detectedMidi=null;state.pitchConfidence=0;state.monitorEnabled=false;
+  state.rms=0;state.peak=0;state.clipped=false;state.f0Hz=0;state.detectedMidi=null;state.pitchConfidence=0;state.pitchTargetMidi=null;state.pitchCents=0;state.monitorEnabled=false;
   $('monitor-button').setAttribute('aria-pressed','false');$('monitor-button').textContent='MONITOR OFF';
   $('audio-led').classList.remove('on');$('audio-status').textContent='INPUT OFF';
   setStatus('STOPPED');
@@ -152,6 +152,14 @@ async function startAudio(){
     workletNode=new AudioWorkletNode(audioContext,'fm1-media-processor',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1]});
     workletNode.port.onmessage=e=>{
       if(e.data?.type==='meter'){state.rms=e.data.rms;state.peak=e.data.peak;state.clipped=e.data.clipped;drawTft();}
+      if(e.data?.type==='pitch'){
+        state.f0Hz=Number.isFinite(e.data.f0Hz)?e.data.f0Hz:0;
+        state.detectedMidi=Number.isFinite(e.data.midi)?e.data.midi:null;
+        state.pitchTargetMidi=Number.isFinite(e.data.targetMidi)?e.data.targetMidi:null;
+        state.pitchConfidence=Number.isFinite(e.data.confidence)?e.data.confidence:0;
+        state.pitchCents=Number.isFinite(e.data.cents)?e.data.cents:0;
+        drawTft();
+      }
       else if(e.data?.type==='pitch'){state.f0Hz=e.data.f0Hz;state.detectedMidi=e.data.midi;state.pitchConfidence=e.data.confidence;drawTft();}
     };
     if(state.sourceMode==='file'){
@@ -243,7 +251,7 @@ function bindUi(){
   $('oct-up').addEventListener('click',()=>{state.octaveShift=Math.min(2,state.octaveShift+1);});
   document.querySelectorAll('[data-page]').forEach(b=>b.addEventListener('click',()=>{
     document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x===b));state.page=b.dataset.page;
-    $('engine-status').textContent=state.page+' PAGE · PITCH DSP NOT YET CONNECTED';
+    $('engine-status').textContent=state.page+' PAGE · LIVE F0 ANALYSIS · CORRECTION DSP PENDING';
   }));
   $('save-button').addEventListener('click',()=>{$('engine-status').textContent='PRESET STORAGE NOT IMPLEMENTED';});
   window.addEventListener('blur',releaseAllNotes);
