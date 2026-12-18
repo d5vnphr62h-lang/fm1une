@@ -11,6 +11,8 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     const getExport = (name) => wasmExports[name] ?? wasmExports['_' + name];
     this.sharedDsp = {
       quantizeMidi: getExport('fm1_wasm_quantize_midi'),
+      pitchGuardReset: getExport('fm1_wasm_pitch_guard_reset'),
+      pitchGuardUpdate: getExport('fm1_wasm_pitch_guard_update'),
       resetPitch: getExport('fm1_wasm_pitch_ratio_reset'),
       pitchRatio: getExport('fm1_wasm_pitch_ratio_update'),
       sequenceResolveNote: getExport('fm1_wasm_sequence_resolve_note'),
@@ -21,6 +23,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       throw new Error('FM1UNE shared DSP WebAssembly exports are incomplete');
     }
     this.sharedDsp.resetPitch();
+    this.sharedDsp.pitchGuardReset();
     this.sequence = null;
     this.sequenceIndex = 0;
     this.sequenceElapsedSamples = 0;
@@ -225,6 +228,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     }
     const rms = Math.sqrt(energy / n);
     if (rms < 0.008) {
+      this.sharedDsp.pitchGuardUpdate(0, 0);
       this.unvoicedFrames++;
       if (this.unvoicedFrames > 3) {
         this.pitchRatioTarget = 1;
@@ -272,6 +276,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
         if (cmnd[lag] < best) { best = cmnd[lag]; candidate = lag; }
       }
       if (candidate < 0 || best > 0.35) {
+        this.sharedDsp.pitchGuardUpdate(0, 0);
         this.unvoicedFrames++;
         if (this.unvoicedFrames > 3) {
           this.pitchRatioTarget = 1;
@@ -288,8 +293,18 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     const denominator = left - 2 * center + right;
     const correction = Math.abs(denominator) > 1e-12 ? 0.5 * (left - right) / denominator : 0;
     const period = candidate + Math.max(-1, Math.min(1, correction));
-    const f0Hz = sampleRate / period;
+    const detectedF0Hz = sampleRate / period;
     const confidence = Math.max(0, Math.min(1, 1 - center));
+    const f0Hz = this.sharedDsp.pitchGuardUpdate(detectedF0Hz, confidence);
+    if (!(f0Hz > 0)) {
+      this.unvoicedFrames++;
+      if (this.unvoicedFrames > 3) {
+        this.pitchRatioTarget = 1;
+        this.sharedDsp.resetPitch();
+      }
+      this.port.postMessage({ type: 'pitch', f0Hz: 0, confidence, midi: null, targetMidi: null, cents: 0, correctionRatio: this.pitchRatioTarget });
+      return;
+    }
     const midi = 69 + 12 * Math.log2(f0Hz / 440);
     const targetMidi = this.params.activeTargetMidi !== null
       ? this.params.activeTargetMidi
