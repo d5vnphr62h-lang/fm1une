@@ -66,6 +66,17 @@ int main(void)
                                &note, &fx, &retune) == 0);
     assert(note == -1);
 
+    sequence.loop = 0u;
+    sequence.steps[0].note = 60;
+    sequence.steps[0].tie = 0u;
+    sequence.steps[1].note = 67;
+    sequence.steps[1].tie = 1u;
+    assert(fm1_fw_runtime_set_sequence(&runtime, &sequence) == 1);
+    assert(fm1_fw_runtime_start(&runtime) == 1);
+    assert(fm1_fw_runtime_tick(&runtime, 6000u, 48000u,
+                               &note, &fx, &retune) == 1);
+    assert(note == 60); /* tie holds the preceding note, not step.note */
+
     fm1_fw_runtime_init(&runtime, &c_major);
     float ratio = 1.0f;
     for (unsigned i = 0u; i < 300u; ++i) {
