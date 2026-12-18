@@ -183,3 +183,59 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 #output-route{max-width:92px}
 .media-strip{gap:5px}
 .media-strip .hardware-button{white-space:nowrap}
+
+
+/* FM1UNE — hardware geometry locked to the original M-VAVE FM-1 / Moog 55 reference.
+   Preserve the approved FM1UNE palette; only physical shapes and proportions are matched. */
+.knob-unit{width:108px;gap:8px}
+.knob-label{font-size:13px;font-weight:700;letter-spacing:.09em;line-height:1;text-transform:uppercase}
+.knob-cap{
+  width:62px;height:62px;min-width:62px;min-height:62px;padding:0;border:0;border-radius:50%;
+  position:relative;touch-action:none;cursor:ns-resize;
+  background:radial-gradient(circle at 35% 30%,#3a3f47 0%,#1d2024 58%,#0d0e11 100%);
+  box-shadow:0 8px 14px #000b,0 0 0 4px #171c22,inset 0 1px 2px #ffffff38;
+}
+.knob-cap:before{content:"";position:absolute;inset:7px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#282c32 0%,#141619 100%);border:1px solid #ffffff12}
+.knob-cap i.knob-dot{
+  position:absolute;z-index:2;top:9px;left:50%;width:5px;height:5px;margin-left:-2.5px;
+  border-radius:50%;background:#e2a36f;box-shadow:0 0 3px #e2a36f99;
+  transform-origin:2.5px 22px;pointer-events:none;
+}
+.button-matrix,.charcoal-matrix-plate{
+  grid-template-columns:repeat(6,minmax(0,1fr));
+  grid-template-rows:repeat(2,68px);gap:10px;padding:12px;border-radius:18px;
+}
+.button-matrix .hardware-button{
+  width:100%;height:68px;min-height:68px;padding:5px 4px;border:0;border-radius:12px;
+  font-size:14px;letter-spacing:.04em;line-height:1.08;
+}
+.keybed-well{height:230px;flex:0 0 230px;padding:8px 10px 10px;border-radius:22px}
+.keybed-inner{height:100%;overflow:hidden;border-radius:16px}
+.white-keys{
+  position:absolute;inset:0;display:grid;grid-template-columns:repeat(16,minmax(0,1fr));
+  gap:4px;padding:4px;
+}
+.keybed-inner .white-key{
+  appearance:none;-webkit-appearance:none;position:relative;display:block;width:100%;min-width:0;height:100%;
+  margin:0;padding:0;border:0;border-radius:11px;touch-action:none;cursor:pointer;
+  background:linear-gradient(180deg,#eceef0 0%,#c6ccd4 75%,#9da6b1 100%);
+  box-shadow:inset 0 2px 2px #fff9,inset 0 -4px 6px #23272e55;
+}
+.keybed-inner .white-key:after{
+  content:"";position:absolute;left:24%;right:24%;bottom:14px;height:54px;border-radius:999px;
+  border:1.5px solid #546c8640;background:#ffffff12;pointer-events:none;
+}
+.black-keys-layer{position:absolute;top:4px;left:4px;right:4px;height:106px;pointer-events:none}
+.keybed-inner .black-key{
+  position:absolute;top:0;width:5.15%;height:102px;transform:translateX(-50%);
+  display:flex;flex-direction:column;align-items:center;justify-content:flex-end;
+  padding:0 0 8px;margin:0;border:3px solid #101316;border-radius:12px;
+  background:linear-gradient(180deg,#41464e 0%,#30343a 75%,#171c22 100%);
+  box-shadow:0 5px 8px #000b,inset 0 1px 1px #ffffff2e;
+  color:#c6ccd4;touch-action:none;pointer-events:auto;cursor:pointer;
+}
+.keybed-inner .black-key .slot{width:7px;height:24px;border-radius:4px;background:#171c22;margin-bottom:6px;box-shadow:inset 0 1px 2px #000d}
+.keybed-inner .black-key .sub{font-size:10px;font-weight:800;letter-spacing:.03em;color:#e2a36f;line-height:1}
+.keybed-inner .white-key.active{background:linear-gradient(180deg,#e2a36f,#c47a42 85%,#8c5734);transform:translateY(2px)}
+.keybed-inner .black-key.active{background:linear-gradient(180deg,#e2a36f,#c47a42 85%,#8c5734);transform:translateX(-50%) translateY(2px)}
+.keybed-inner .key-dot{position:absolute;top:104px;width:5px;height:5px;border-radius:50%;background:#c6ccd4;transform:translateX(-50%);pointer-events:none}
