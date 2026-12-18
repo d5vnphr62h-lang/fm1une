@@ -347,7 +347,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       this.writeIndex = (this.writeIndex + 1) % this.analysisBuffer.length;
       this.samplesSinceAnalysis++;
       // Build the capture/effects signal independently of the speaker monitor.
-      // Smooth pitch-ratio changes at audio rate; retune=0 is fastest.
+      // The shared C pitch-slew state supplies the retune-smoothed ratio per analysis frame.
       let effected = processingEnabled ? this.applyEq(this.pitchShiftSample(sample)) : sample;
       if (!this.params.bypass && this.params.algorithm === 1) {
         effected *= Math.sin(this.robotPhase);
