@@ -1,10 +1,10 @@
-# FM-1 AutoTune
+# FM1U WebPlayer
 
-An original, license-clean vocal pitch-correction project for the M-VAVE FM-1. The project is split into a portable DSP core, a browser Web Audio player, an FM-1 firmware target, and MIDI/DAW transport adapters.
+FM1U (spoken as “FM Tune”) is an original, license-clean voice input, pitch-correction and vocal-production project built around the M-VAVE FM-1 control layout. The project is split into a portable DSP core, a browser Web Audio player, an FM-1 firmware target, and MIDI/DAW transport adapters.
 
 ## Project goals
 
-1. **Web player:** real-time vocal processing in a browser, with an FM-1-style control surface and 27-key visual keyboard.
+1. **FM1U WebPlayer:** real-time vocal processing in a browser, with the recognizable FM-1 landscape control surface and exact 27-key visual keyboard.
 2. **Standalone firmware:** self-contained operation on the FM-1, gated on verified hardware, SDK/ABI, audio I/O, memory map, and recovery procedure.
 3. **Two-way MIDI:** USB-MIDI and BLE-MIDI where supported, with parameter feedback and DAW integration. GarageBand for iOS is a priority compatibility target, not an assumed capability.
 4. **Original DSP:** pitch detection, scale-aware correction, retune/glide, humanize/vibrato, and further vocal effects implemented independently, without copying Antares code, presets, assets, or protected implementation details.
@@ -33,4 +33,4 @@ The C core has no dynamic allocation in its per-step function. It is intentional
 
 Do not flash an experimental image until the exact FM-1 hardware revision, firmware SDK/ABI, audio path, memory map, bootloader behavior, and tested stock-firmware rollback path are documented. Do not assume the FM-1 exposes raw microphone/audio input or enough DSP throughput for a full vocal processor until measured.
 
-See [architecture](docs/ARCHITECTURE.md), [MIDI protocol](docs/MIDI_PROTOCOL.md), and [handover notes](docs/HANDOVER.md).
+See [architecture](docs/ARCHITECTURE.md), [MIDI protocol](docs/MIDI_PROTOCOL.md), [handover notes](docs/HANDOVER.md), the [FM1U visual design proposal](docs/FM1U_VISUAL_DESIGN.md), and the [standalone HTML visual review brief](docs/FM1U_VISUAL_REVIEW.html).
