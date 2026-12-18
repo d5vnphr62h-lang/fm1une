@@ -26,12 +26,11 @@ Rule: a feature is not called shared/complete until the same portable implementa
 - Emscripten build of a self-contained WebAssembly module from the same C sources.
 - Node WebAssembly parity tests for quantization, pitch ratio and sequence timing/advance.
 - AudioWorklet startup fails closed if the shared WASM module or required exports are missing.
-- WebPlayer uses the shared WASM functions for scale quantization and pitch-ratio retune.
+- WebPlayer uses the shared WASM functions for scale quantization, pitch-ratio retune and sequence timing/advance.
 
 ## Required migration order
 
-1. Connect the WebPlayer sequence transport to the WASM sequence timing/advance exports.
-2. Port the time-domain pitch shifter to the shared C core and use it in both WebAssembly and native firmware adapters.
+1. Port the time-domain pitch shifter to the shared C core and use it in both WebAssembly and native firmware adapters.
 3. Port input conditioning, gate, compressor, limiter and EQ into the shared core.
 4. Port the existing robot/telephone/feedback effects where they are appropriate for the device budget.
 5. Add recorded-voice/noise/transient fixtures and compare native C, WASM and hardware output.
