@@ -1,148 +1,248 @@
-(() => {
-  'use strict';
-  const $ = (id) => document.getElementById(id);
-  const names = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
-  const cc = {retune:22, flex:23, humanize:24, vibrato:25, inputGain:27, outputLevel:28, root:20, scale:21};
-  const scaleValues = {0:0,1:1,2:2};
-  const MIDI_CHANNEL = 0;
-  let midiAccess = null, midiOutput = null, boundInputs = [];
-  let audioContext = null, analyser = null, micStream = null, meterFrame = 0, meterStarting = false;
-  let lastInbound = new Map();
-  const keyboardNotes = Array.from({length:27},(_,i)=>48+i);
+const WHITE = [53,55,57,59,60,62,64,65,67,69,71,72,74,76,77,79];
+const BLACK = [[54,6.25,''],[56,12.5,''],[58,18.75,''],[61,31.25,''],[63,37.5,''],[66,50,''],[68,56.25,''],[70,62.5,''],[73,75,''],[75,81.25,''],[78,93.75,'']];
+const NOTE_NAMES = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
+const MIDI_CHANNEL = 0;
+const CC = {root:20,scale:21,retune:22,flex:23,humanize:24,vibrato:25,inputGain:27,outputLevel:28,bypass:29};
+const SCALE_MASKS = {0:0xAB5,1:0x5AD,2:0xFFF};
+const $ = (id) => document.getElementById(id);
+const state = {
+  sourceMode:'mic',deviceId:'',running:false,octaveShift:0,targetNote:null,
+  retune:24,flex:48,humanize:12,vibrato:0,inputGain:96,outputLevel:100,
+  root:0,scale:0,bypass:false,monitorEnabled:false,rms:0,peak:0,clipped:false,
+  status:'STOPPED',page:'HOME',master:100
+};
+let audioContext=null,workletNode=null,sourceNode=null,mediaStream=null,fileAudio=null,fileObjectUrl=null;
+let midiAccess=null,midiOutput=null,midiInputs=[],meterFrame=0,startGeneration=0;
+const keyElements=new Map();
+const heldNotes=new Map();
 
-  function midiSend(controller,value){
-    if (!midiOutput) return;
-    midiOutput.send([0xB0 | MIDI_CHANNEL,controller,Math.max(0,Math.min(127,Math.round(value)))]);
-  }
-  function updateReadouts(){
-    $('keyReadout').textContent = names[Number($('root').value)];
-    $('scaleReadout').textContent = $('scale').selectedOptions[0].text.toUpperCase();
-    $('modeLabel').textContent = names[Number($('root').value)]+' / '+$('scale').selectedOptions[0].text.toUpperCase();
-  }
-  function sendControl(id,value){
-    updateReadouts();
-    if(cc[id]!==undefined) midiSend(cc[id], id==='scale'?scaleValues[value]:Number(value));
-  }
-  Object.keys(cc).forEach(id=>{
-    const el=$(id);
-    el.addEventListener('input',()=>{
-      if(el.tagName==='INPUT') el.nextElementSibling.value=el.value;
-      sendControl(id,el.value);
-    });
-    el.addEventListener('change',()=>sendControl(id,el.value));
+function fit(){
+  const w=innerWidth,h=innerHeight,portrait=h>w,aw=portrait?h:w,ah=portrait?w:h;
+  const scale=Math.min(aw/1200,ah/675);
+  $('stage').style.transform=(portrait?'rotate(90deg) ':'')+'scale('+scale+')';
+  $('stage').style.marginTop='-337.5px';
+}
+function drawTft(){
+  const c=$('tft'),x=c.getContext('2d');
+  x.fillStyle='#171b18';x.fillRect(0,0,240,240);
+  x.strokeStyle='#4b5748';x.lineWidth=1;x.strokeRect(7.5,7.5,225,225);
+  x.fillStyle='#e3c88e';x.font='bold 11px ui-monospace,monospace';x.fillText('FM1U  /  VOICE LAB',14,23);
+  x.fillStyle='#b9aa89';x.font='8px ui-monospace,monospace';x.fillText(state.status+'  '+(state.sourceMode==='file'?'FILE':'MIC'),14,38);
+  x.fillStyle='#bba77d';x.fillText('INPUT LEVEL',14,58);
+  x.strokeStyle='#5e674f';x.strokeRect(14,65,210,13);
+  x.fillStyle=state.clipped?'#c65c54':'#d6a75d';x.fillRect(15,66,Math.min(208,state.rms*620),11);
+  x.fillStyle='#bba77d';x.fillText('PEAK',14,94);x.fillStyle='#e3c88e';x.fillText((state.peak*100).toFixed(1)+'%',52,94);
+  x.fillStyle='#bba77d';x.fillText('TARGET PITCH',14,119);
+  x.fillStyle='#f0d7a4';x.font='bold 28px ui-monospace,monospace';
+  const n=state.targetNote===null?'--':NOTE_NAMES[((state.targetNote%12)+12)%12];
+  x.fillText(n,14,151);
+  x.fillStyle='#bba77d';x.font='8px ui-monospace,monospace';
+  x.fillText('MIDI '+(state.targetNote===null?'---':state.targetNote),94,148);
+  x.fillText('KEY '+NOTE_NAMES[state.root]+'   SCALE '+['MAJOR','MINOR','CHROM'][state.scale],14,174);
+  x.fillText('MON '+(state.monitorEnabled?'ON':'OFF')+'   BYP '+(state.bypass?'ON':'OFF'),14,190);
+  x.fillStyle='#d3b47c';x.fillText('VU',14,213);x.strokeStyle='#8c7555';x.beginPath();x.arc(120,214,21,Math.PI,0);x.stroke();
+  const angle=Math.PI+(Math.min(1,state.rms*5)*Math.PI);
+  x.strokeStyle='#e1b66f';x.lineWidth=2;x.beginPath();x.moveTo(120,214);x.lineTo(120+18*Math.cos(angle),214+18*Math.sin(angle));x.stroke();
+  x.fillStyle='#a99577';x.font='7px ui-monospace,monospace';x.fillText('PITCH DSP NOT CONNECTED',144,218);
+}
+function setStatus(text){state.status=text;drawTft();}
+function currentTarget(){
+  let last=null;
+  for(const item of heldNotes.values())last=item.note;
+  return last;
+}
+function updateTarget(){
+  state.targetNote=currentTarget();
+  $('target-readout').textContent='TARGET '+(state.targetNote===null?'—':NOTE_NAMES[((state.targetNote%12)+12)%12]+' / '+state.targetNote);
+  keyElements.forEach((el,note)=>el.classList.toggle('active',[...heldNotes.values()].some(v=>v.note===note)));
+  syncWorkletParams();drawTft();
+}
+function holdNote(id,note,source){
+  heldNotes.delete(id);heldNotes.set(id,{note,source});
+  if(midiOutput)midiOutput.send([0x90|MIDI_CHANNEL,note,100]);
+  updateTarget();
+}
+function releaseNote(id){
+  const entry=heldNotes.get(id);if(!entry)return;
+  heldNotes.delete(id);
+  if(midiOutput)midiOutput.send([0x80|MIDI_CHANNEL,entry.note,0]);
+  updateTarget();
+}
+function releaseAllNotes(){
+  for(const id of [...heldNotes.keys()])releaseNote(id);
+}
+function buildKeybed(){
+  const white=$('white-keys'),black=$('black-keys');
+  WHITE.forEach(note=>{
+    const b=document.createElement('button');b.type='button';b.className='white-key';b.dataset.note=String(note);b.setAttribute('aria-label','Note '+note);
+    white.appendChild(b);keyElements.set(note,b);bindKey(b,note);
   });
-  $('bypass').addEventListener('click',()=>{
-    const on=$('bypass').getAttribute('aria-pressed')!=='true';
-    $('bypass').setAttribute('aria-pressed',String(on));
-    $('bypass').textContent='BYPASS: '+(on?'ON':'OFF');
-    midiSend(29,on?1:0);
+  BLACK.forEach(([note,pos])=>{
+    const b=document.createElement('button');b.type='button';b.className='black-key';b.style.left=pos+'%';b.dataset.note=String(note);b.setAttribute('aria-label','Note '+note);
+    black.appendChild(b);keyElements.set(note,b);bindKey(b,note);
   });
-
-  function renderKeyboard(){
-    const board=$('keyboard');
-    keyboardNotes.forEach((note,index)=>{
-      const key=document.createElement('button'), pc=note%12;
-      key.type='button';
-      key.className='key '+([1,3,6,8,10].includes(pc)?'black':'');
-      key.title='MIDI note '+note+' ('+names[pc]+')';
-      key.textContent=[0,5,10,15,20,25].includes(index)?names[pc]:'';
-      key.addEventListener('click',()=>{
-        board.querySelectorAll('.key.active').forEach(k=>k.classList.remove('active'));
-        key.classList.add('active');
-        /* Visual selection only: do not mutate global key/root CC implicitly. */
-        $('noteReadout').textContent=names[pc];
-      });
-      board.appendChild(key);
-    });
-  }
-
-  function onMidiMessage(event){
-    const [status,data1,data2]=event.data;
-    if((status&0xF0)!==0xB0 || (status&0x0F)!==MIDI_CHANNEL) return;
-    const map=Object.entries(cc).find(([,number])=>number===data1);
-    if(!map) return;
-    const [id]=map;
-    if(lastInbound.get(data1)===data2) return;
-    lastInbound.set(data1,data2);
-    const el=$(id);
-    if(!el) return;
-    const value=id==='scale'?(data2<=0?0:data2===1?1:2):data2;
-    el.value=String(value);
-    if(el.tagName==='INPUT') el.nextElementSibling.value=String(value);
-    updateReadouts();
-  }
-  function setMidiStatus(ok,text){
-    $('midiLed').classList.toggle('on',ok);
-    $('midiStatus').textContent=text;
-  }
-  function refreshMidiPorts(){
-    if(!midiAccess) return;
-    boundInputs.forEach(input=>{if(input.onmidimessage===onMidiMessage)input.onmidimessage=null;});
-    boundInputs=[];
-    const inputs=[...midiAccess.inputs.values()], outputs=[...midiAccess.outputs.values()];
-    inputs.forEach(input=>{input.onmidimessage=onMidiMessage;boundInputs.push(input);});
-    midiOutput=outputs[0]||null;
-    lastInbound.clear();
-    if(inputs.length===0 && outputs.length===0){
-      midiOutput=null; setMidiStatus(false,'NO MIDI PORTS'); $('midiButton').textContent='CONNECT MIDI'; return;
+}
+function bindKey(button,baseNote){
+  const activePointers=new Set();
+  button.addEventListener('pointerdown',e=>{
+    e.preventDefault();button.setPointerCapture?.(e.pointerId);activePointers.add(e.pointerId);
+    holdNote('ui:'+e.pointerId,baseNote+state.octaveShift*12,'ui');
+  });
+  const end=e=>{if(!activePointers.has(e.pointerId))return;activePointers.delete(e.pointerId);releaseNote('ui:'+e.pointerId);};
+  button.addEventListener('pointerup',end);button.addEventListener('pointercancel',end);button.addEventListener('lostpointercapture',end);
+}
+function sendCc(id,value){
+  if(!midiOutput||CC[id]===undefined)return;
+  const v=id==='scale'?Number(value):Math.max(0,Math.min(127,Math.round(Number(value))));
+  midiOutput.send([0xB0|MIDI_CHANNEL,CC[id],v]);
+}
+function syncWorkletParams(){
+  if(!workletNode)return;
+  workletNode.port.postMessage({type:'params',version:1,mode:state.targetNote===null?'scale':'target-key',
+    activeTargetMidi:state.targetNote,fallbackMode:'scale',rootPc:state.root,scaleMask:SCALE_MASKS[state.scale],
+    retune:state.retune,flex:state.flex,humanize:state.humanize,vibrato:state.vibrato,
+    inputGain:state.inputGain,outputLevel:state.outputLevel,monitorEnabled:state.monitorEnabled,bypass:state.bypass});
+}
+function syncControls(){
+  ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel'].forEach(id=>{
+    const el=$(id);if(!el)return;
+    state[id]=Number(el.value);
+    if(el.tagName==='INPUT'){$(id+'-value')&&($(id+'-value').textContent=el.value);}
+  });
+  drawTft();syncWorkletParams();
+}
+function refreshInputDevices(){
+  if(!navigator.mediaDevices?.enumerateDevices)return Promise.resolve();
+  return navigator.mediaDevices.enumerateDevices().then(devices=>{
+    const select=$('mic-device'),old=state.deviceId;
+    select.replaceChildren(new Option('SYSTEM DEFAULT',''));
+    devices.filter(d=>d.kind==='audioinput').forEach((d,i)=>select.add(new Option(d.label||'INPUT '+(i+1),d.deviceId)));
+    if(old&&devices.some(d=>d.deviceId===old))select.value=old;else{select.value='';state.deviceId='';}
+  }).catch(()=>{});
+}
+function stopMeterLoop(){if(meterFrame){cancelAnimationFrame(meterFrame);meterFrame=0;}}
+async function stopAudio(){
+  startGeneration++;state.running=false;stopMeterLoop();
+  try{sourceNode?.disconnect();}catch{} try{workletNode?.disconnect();}catch{}
+  sourceNode=null;
+  if(workletNode){workletNode.port.onmessage=null;workletNode=null;}
+  if(mediaStream){mediaStream.getTracks().forEach(t=>t.stop());mediaStream=null;}
+  if(fileAudio){fileAudio.pause();fileAudio.removeAttribute('src');fileAudio.load();fileAudio=null;}
+  if(fileObjectUrl){URL.revokeObjectURL(fileObjectUrl);fileObjectUrl=null;}
+  if(audioContext){const ctx=audioContext;audioContext=null;await ctx.close().catch(()=>{});}
+  state.rms=0;state.peak=0;state.clipped=false;state.monitorEnabled=false;
+  $('monitor-button').setAttribute('aria-pressed','false');$('monitor-button').textContent='MONITOR OFF';
+  $('audio-led').classList.remove('on');$('audio-status').textContent='INPUT OFF';
+  setStatus('STOPPED');
+}
+async function startAudio(){
+  await stopAudio();
+  const generation=++startGeneration,selectedFile=$('audio-file').files?.[0];
+  if(state.sourceMode==='file'&&!selectedFile){setStatus('NO FILE SELECTED');return;}
+  if(!window.isSecureContext){setStatus('HTTPS REQUIRED');return;}
+  const Ctx=window.AudioContext||window.webkitAudioContext;
+  if(!Ctx){setStatus('WEB AUDIO UNAVAILABLE');return;}
+  try{
+    audioContext=new Ctx({latencyHint:'interactive'});
+    await audioContext.audioWorklet.addModule(new URL('./worklet/fm1-media-processor.js',import.meta.url));
+    if(generation!==startGeneration)throw new DOMException('Start cancelled','AbortError');
+    workletNode=new AudioWorkletNode(audioContext,'fm1-media-processor',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1]});
+    workletNode.port.onmessage=e=>{
+      if(e.data?.type==='meter'){state.rms=e.data.rms;state.peak=e.data.peak;state.clipped=e.data.clipped;drawTft();}
+    };
+    if(state.sourceMode==='file'){
+      fileAudio=document.createElement('audio');fileObjectUrl=URL.createObjectURL(selectedFile);
+      fileAudio.src=fileObjectUrl;fileAudio.loop=true;sourceNode=audioContext.createMediaElementSource(fileAudio);
+    }else{
+      const constraints={audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:1,
+        ...(state.deviceId?{deviceId:{exact:state.deviceId}}:{})}};
+      mediaStream=await navigator.mediaDevices.getUserMedia(constraints);
+      if(generation!==startGeneration)throw new DOMException('Start cancelled','AbortError');
+      sourceNode=audioContext.createMediaStreamSource(mediaStream);
     }
-    setMidiStatus(true,inputs.length+' IN / '+outputs.length+' OUT · CH 1');
-    $('midiButton').textContent='MIDI CONNECTED';
+    sourceNode.connect(workletNode);workletNode.connect(audioContext.destination);
+    syncWorkletParams();await audioContext.resume();
+    if(fileAudio)await fileAudio.play();
+    if(generation!==startGeneration)throw new DOMException('Start cancelled','AbortError');
+    state.running=true;$('audio-led').classList.add('on');
+    $('audio-status').textContent=state.sourceMode==='file'?'FILE INPUT ACTIVE':'MIC INPUT ACTIVE';
+    setStatus(state.sourceMode==='file'?'FILE INPUT':'MIC INPUT');
+    if(state.sourceMode==='mic')await refreshInputDevices();
+  }catch(error){
+    await stopAudio();
+    setStatus(error.name==='NotAllowedError'?'MIC PERMISSION DENIED':error.name==='NotFoundError'?'NO INPUT DEVICE':error.name==='AbortError'?'START CANCELLED':'AUDIO ERROR');
   }
-  async function connectMidi(){
-    if(!navigator.requestMIDIAccess){setMidiStatus(false,'WEB MIDI UNAVAILABLE');return;}
-    try{
-      midiAccess=await navigator.requestMIDIAccess({sysex:false});
-      refreshMidiPorts();
-      midiAccess.onstatechange=refreshMidiPorts;
-      if(midiOutput){
-        Object.keys(cc).forEach(id=>midiSend(cc[id],id==='scale'?scaleValues[$(id).value]:Number($(id).value)));
-        midiSend(29,$('bypass').getAttribute('aria-pressed')==='true'?1:0);
-      }
-    }catch(error){setMidiStatus(false,error.name==='NotAllowedError'?'MIDI PERMISSION DENIED':'MIDI ERROR');}
+}
+function setMonitor(on){
+  state.monitorEnabled=Boolean(on);
+  $('monitor-button').setAttribute('aria-pressed',String(state.monitorEnabled));
+  $('monitor-button').textContent=state.monitorEnabled?'MONITOR ON':'MONITOR OFF';
+  syncWorkletParams();drawTft();
+}
+function setBypass(on){
+  state.bypass=Boolean(on);$('bypass-button').setAttribute('aria-pressed',String(on));
+  $('bypass-button').textContent=on?'BYPASS ON':'BYPASS';sendCc('bypass',on?1:0);syncWorkletParams();drawTft();
+}
+async function connectMidi(){
+  if(!navigator.requestMIDIAccess){$('midi-status').textContent='WEB MIDI UNAVAILABLE';return;}
+  try{
+    midiAccess=await navigator.requestMIDIAccess({sysex:false});refreshMidi();
+    midiAccess.onstatechange=refreshMidi;
+  }catch(e){$('midi-status').textContent=e.name==='NotAllowedError'?'MIDI PERMISSION DENIED':'MIDI ERROR';}
+}
+function refreshMidi(){
+  if(!midiAccess)return;
+  midiInputs.forEach(i=>{i.onmidimessage=null;});midiInputs=[...midiAccess.inputs.values()];
+  midiInputs.forEach(i=>i.onmidimessage=onMidiMessage);
+  const outputs=[...midiAccess.outputs.values()];midiOutput=outputs[0]||null;
+  $('midi-led').classList.toggle('on',midiInputs.length+outputs.length>0);
+  $('midi-status').textContent=midiInputs.length+' IN / '+outputs.length+' OUT · CH 1';
+  $('midi-connect').textContent=outputs.length?'MIDI CONNECTED':'NO MIDI OUTPUT';
+}
+function onMidiMessage(event){
+  const [status,data1,data2]=event.data,kind=status&0xF0,channel=status&0x0F;
+  if(channel!==MIDI_CHANNEL)return;
+  if(kind===0x90&&data2>0){holdNote('midi:'+channel+':'+data1,data1,'midi');return;}
+  if(kind===0x80||(kind===0x90&&data2===0)){releaseNote('midi:'+channel+':'+data1);return;}
+  if(kind===0xB0){
+    const pair=Object.entries(CC).find(([,cc])=>cc===data1);if(!pair)return;
+    const [id]=pair;if(id==='bypass'){setBypass(data2>0);return;}
+    const el=$(id);if(!el)return;el.value=String(data2);syncControls();
   }
-  $('midiButton').addEventListener('click',connectMidi);
-
-  function stopMeter(){
-    if(meterFrame){cancelAnimationFrame(meterFrame);meterFrame=0;}
-    if(micStream){micStream.getTracks().forEach(track=>track.stop());micStream=null;}
-    analyser=null;
-    if(audioContext){const ctx=audioContext;audioContext=null;ctx.close().catch(()=>{});}
-    $('levelBar').style.width='0%';
-    $('audioLed').classList.remove('on');
-    $('audioStatus').textContent='MIC OFF';
-    $('micButton').textContent='ENABLE MIC METER';
-  }
-  async function startMeter(){
-    if(audioContext || meterStarting) return;
-    if(!navigator.mediaDevices?.getUserMedia){$('audioStatus').textContent='MIC API UNAVAILABLE';return;}
-    meterStarting=true; $('micButton').disabled=true;
-    try{
-      micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
-      audioContext=new AudioContext();
-      await audioContext.resume();
-      analyser=audioContext.createAnalyser(); analyser.fftSize=1024;
-      audioContext.createMediaStreamSource(micStream).connect(analyser);
-      const samples=new Uint8Array(analyser.fftSize);
-      const tick=()=>{
-        if(!analyser)return;
-        analyser.getByteTimeDomainData(samples);
-        let sum=0; for(const sample of samples){const x=(sample-128)/128;sum+=x*x;}
-        $('levelBar').style.width=Math.min(100,Math.sqrt(sum/samples.length)*280)+'%';
-        meterFrame=requestAnimationFrame(tick);
-      };
-      tick(); $('audioLed').classList.add('on');
-      $('audioStatus').textContent='MIC METER ACTIVE'; $('micButton').textContent='STOP MIC METER';
-    }catch(error){
-      stopMeter();
-      $('audioStatus').textContent=error.name==='NotAllowedError'?'MIC PERMISSION DENIED':'MIC ERROR';
-    }finally{meterStarting=false;$('micButton').disabled=false;}
-  }
-  $('micButton').addEventListener('click',()=>{if(audioContext)stopMeter();else startMeter();});
-  window.addEventListener('beforeunload',()=>{
-    stopMeter();
-    boundInputs.forEach(input=>{if(input.onmidimessage===onMidiMessage)input.onmidimessage=null;});
-    if(midiAccess)midiAccess.onstatechange=null;
+}
+function bindKnobs(){
+  document.querySelectorAll('[data-knob]').forEach(knob=>{
+    const id=knob.dataset.knob;
+    if(!['retune','flex','humanize','vibrato','master'].includes(id))return;
+    let startY=0,startValue=0;
+    knob.addEventListener('pointerdown',e=>{startY=e.clientY;startValue=id==='master'?state.master:state[id];knob.setPointerCapture(e.pointerId);});
+    knob.addEventListener('pointermove',e=>{
+      if(!knob.hasPointerCapture(e.pointerId))return;
+      const value=Math.max(0,Math.min(127,Math.round(startValue+(startY-e.clientY))));
+      if(id==='master'){state.master=value;$('master-value').textContent=value;return;}
+      state[id]=value;$(id).value=value;$(id+'-value').textContent=value;knob.querySelector('i').style.transform='rotate('+(-135+value/127*270)+'deg)';
+      sendCc(id,value);syncWorkletParams();
+    });
   });
-  renderKeyboard(); updateReadouts();
-})();
+}
+function bindUi(){
+  $('source-mode').addEventListener('change',e=>{state.sourceMode=e.target.value;if(state.running)startAudio();});
+  $('mic-device').addEventListener('change',e=>{state.deviceId=e.target.value;if(state.running)startAudio();});
+  $('start-button').addEventListener('click',startAudio);$('stop-button').addEventListener('click',stopAudio);
+  $('monitor-button').addEventListener('click',()=>setMonitor(!state.monitorEnabled));
+  $('bypass-button').addEventListener('click',()=>setBypass(!state.bypass));
+  $('midi-connect').addEventListener('click',connectMidi);
+  ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel'].forEach(id=>$(id).addEventListener('input',()=>{syncControls();sendCc(id,$(id).value);}));
+  $('oct-down').addEventListener('click',()=>{state.octaveShift=Math.max(-2,state.octaveShift-1);});
+  $('oct-up').addEventListener('click',()=>{state.octaveShift=Math.min(2,state.octaveShift+1);});
+  document.querySelectorAll('[data-page]').forEach(b=>b.addEventListener('click',()=>{
+    document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x===b));state.page=b.dataset.page;
+    $('engine-status').textContent=state.page+' PAGE · PITCH DSP NOT YET CONNECTED';
+  }));
+  $('save-button').addEventListener('click',()=>{$('engine-status').textContent='PRESET STORAGE NOT IMPLEMENTED';});
+  window.addEventListener('blur',releaseAllNotes);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){releaseAllNotes();stopAudio();}});
+  window.addEventListener('pagehide',()=>{releaseAllNotes();stopAudio();});
+}
+buildKeybed();bindKnobs();bindUi();syncControls();fit();drawTft();
+addEventListener('resize',fit);addEventListener('orientationchange',fit);
