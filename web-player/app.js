@@ -1,5 +1,59 @@
 const WHITE = [48,50,52,53,55,57,59,60,62,64,65,67,69,71,72,74];
 const BLACK = [[49,6.25,'OP1'],[51,12.5,'OP2'],[54,18.75,'OP3'],[56,31.25,'OP4'],[58,37.5,'OP5'],[61,50,'OP6'],[63,56.25,'PIT'],[66,62.5,'GLD'],[68,75,'MONO'],[70,81.25,'POLY'],[73,93.75,'']];
+
+const FACTORY_PRESETS = [
+  {name:'Studio Clean',root:0,scale:0,retune:18,flex:70,humanize:42,vibrato:12,inputGain:92,outputLevel:96,feedbackEnabled:false},
+  {name:'Natural Tune',root:0,scale:0,retune:28,flex:82,humanize:68,vibrato:18,inputGain:94,outputLevel:96,feedbackEnabled:false},
+  {name:'Hard Tune',root:0,scale:0,retune:0,flex:0,humanize:0,vibrato:0,inputGain:96,outputLevel:92,feedbackEnabled:false},
+  {name:'Modern Rap',root:0,scale:1,retune:2,flex:8,humanize:4,vibrato:0,inputGain:98,outputLevel:94,feedbackEnabled:true},
+  {name:'Pop Lead',root:0,scale:0,retune:14,flex:48,humanize:26,vibrato:8,inputGain:94,outputLevel:100,feedbackEnabled:true},
+  {name:'Ballad',root:0,scale:0,retune:38,flex:90,humanize:76,vibrato:24,inputGain:90,outputLevel:96,feedbackEnabled:true},
+  {name:'Radio Voice',root:0,scale:2,retune:48,flex:110,humanize:90,vibrato:0,inputGain:88,outputLevel:92,feedbackEnabled:false},
+  {name:'Vocal Double',root:0,scale:0,retune:24,flex:48,humanize:20,vibrato:10,inputGain:94,outputLevel:94,feedbackEnabled:true},
+  {name:'Octave Stack',root:0,scale:2,retune:12,flex:24,humanize:8,vibrato:0,inputGain:96,outputLevel:88,feedbackEnabled:false},
+  {name:'Choir / Harmony',root:0,scale:0,retune:24,flex:50,humanize:36,vibrato:12,inputGain:92,outputLevel:90,feedbackEnabled:false},
+  {name:'Robot / Vocoder',root:0,scale:2,retune:0,flex:0,humanize:0,vibrato:0,inputGain:100,outputLevel:84,feedbackEnabled:false},
+  {name:'Telephone / Character',root:0,scale:2,retune:42,flex:100,humanize:80,vibrato:0,inputGain:90,outputLevel:88,feedbackEnabled:false}
+];
+const USER_PRESET_COUNT = 4;
+const PAGE_KNOBS = {
+  HOME:['inputGain','outputLevel','retune','flex'],
+  PITCH:['retune','flex','humanize','vibrato'],
+  INPUT:['inputGain','outputLevel','inputGain','outputLevel'],
+  FX:['feedbackEnabled','outputLevel','vibrato','humanize'],
+  ECHO:['feedbackEnabled','vibrato','humanize','outputLevel'],
+  SCALE:['root','scale','retune','flex'],
+  MIDI:['inputGain','outputLevel','retune','vibrato'],
+  ARP:['retune','flex','humanize','vibrato'],
+  SEQ:['retune','flex','humanize','vibrato']
+};
+let selectedPreset=0;
+let selectedSlot=0;
+let selectedParameter=0;
+let algorithmIndex=0;
+const ALGORITHM_LABELS=['VOICE ANALYSIS','SCALE TRACK','TARGET NOTE'];
+function presetSnapshot(p){return {name:String(p.name||'User').slice(0,24),root:Number(p.root),scale:Number(p.scale),retune:Number(p.retune),flex:Number(p.flex),humanize:Number(p.humanize),vibrato:Number(p.vibrato),inputGain:Number(p.inputGain),outputLevel:Number(p.outputLevel),feedbackEnabled:Boolean(p.feedbackEnabled)};}
+function showPreset(){const p=selectedPreset<12?FACTORY_PRESETS[selectedPreset]:loadUserPreset(selectedPreset-12);$('engine-status').textContent='PRESET '+String(selectedPreset+1).padStart(2,'0')+' / '+(p?.name||'EMPTY USER SLOT')+' · '+(selectedPreset<12?'FACTORY':'USER');}
+function loadUserPreset(index){try{const all=JSON.parse(localStorage.getItem('fm1une.userPresets.v1')||'[]');return all[index]||null;}catch{return null;}}
+function loadPreset(index){selectedPreset=(index+16)%16;const p=selectedPreset<12?FACTORY_PRESETS[selectedPreset]:loadUserPreset(selectedPreset-12);if(!p){showPreset();return false;}
+  for(const id of ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel']){if($(id))$(id).value=String(p[id]);}
+  syncControls();setFeedback(Boolean(p.feedbackEnabled));showPreset();drawTft();return true;
+}
+function saveUserPreset(){const index=selectedPreset>=12?selectedPreset-12:selectedSlot;let all;try{all=JSON.parse(localStorage.getItem('fm1une.userPresets.v1')||'[]');}catch{all=[];}
+  all=Array.isArray(all)?all:[];all[index]=presetSnapshot({...state,name:'USER '+(index+1)});try{localStorage.setItem('fm1une.userPresets.v1',JSON.stringify(all));selectedPreset=12+index;$('engine-status').textContent='SAVED USER SLOT '+(index+1)+' · LOCAL DEVICE STORAGE';}catch{$('engine-status').textContent='SAVE FAILED · BROWSER STORAGE UNAVAILABLE';}
+}
+function setPage(page){state.page=page;document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x.dataset.page===page));const ids=PAGE_KNOBS[page]||PAGE_KNOBS.HOME;document.querySelectorAll('[data-knob^="knob"]').forEach((el,i)=>{const id=ids[i];el.dataset.control=id;el.setAttribute('aria-label','KNOB'+(i+1)+' '+id);});$('engine-status').textContent=page+' PAGE · KNOBS 1–4 ASSIGNED';}
+function adjustControl(id,delta){if(id==='feedbackEnabled'){setFeedback(delta>0?!state.feedbackEnabled:!state.feedbackEnabled);return;}
+  if(id==='root'||id==='scale'){const el=$(id);const max=id==='root'?11:2;el.value=String((Number(el.value)+Math.sign(delta)+max+1)%(max+1));syncControls();sendCc(id,el.value);return;}
+  const el=$(id);if(!el)return;const value=Math.max(0,Math.min(127,Number(el.value)+delta));el.value=String(value);syncControls();sendCc(id,value);
+}
+function bindUtilityKnobs(){document.querySelectorAll('[data-knob]').forEach(knob=>{
+  const id=knob.dataset.knob;if(['retune','flex','humanize','vibrato','inputGain','outputLevel'].includes(id))return;
+  let y=0,step=0;knob.addEventListener('pointerdown',e=>{y=e.clientY;step=0;knob.setPointerCapture(e.pointerId);});
+  knob.addEventListener('pointermove',e=>{if(!knob.hasPointerCapture(e.pointerId))return;const next=Math.trunc((y-e.clientY)/3);if(next!==step){const d=next-step;step=next;if(id==='presets')loadPreset(selectedPreset+d);else if(id==='select'){selectedParameter=(selectedParameter+d+4)%4;$('engine-status').textContent='SELECTED KNOB '+(selectedParameter+1);}else if(id==='algorithm'){algorithmIndex=(algorithmIndex+d+ALGORITHM_LABELS.length)%ALGORITHM_LABELS.length;$('engine-status').textContent='MODE '+ALGORITHM_LABELS[algorithmIndex]+' · ANALYSIS / TARGET POLICY';}else if(id==='master')adjustControl('outputLevel',d);}});
+  knob.addEventListener('click',()=>{if(id==='presets')loadPreset(selectedPreset);else if(id==='select'){const ids=PAGE_KNOBS[state.page]||PAGE_KNOBS.HOME;adjustControl(ids[selectedParameter],1);}else if(id==='algorithm'){$('engine-status').textContent=ALGORITHM_LABELS[algorithmIndex]+' · NO AUDIO PITCH SHIFTER YET';}});
+});}
+
 const NOTE_NAMES = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
 const MIDI_CHANNEL = 0;
 const CC = {root:20,scale:21,retune:22,flex:23,humanize:24,vibrato:25,inputGain:27,outputLevel:28,bypass:29};
@@ -259,7 +313,7 @@ function onMidiMessage(event){
 }
 function bindKnobs(){
   document.querySelectorAll('[data-knob]').forEach(knob=>{
-    const id=knob.dataset.knob;
+    const id=knob.dataset.control||knob.dataset.knob;
     if(!['retune','flex','humanize','vibrato','inputGain','outputLevel'].includes(id))return;
     let startY=0,startValue=0;
     knob.addEventListener('pointerdown',e=>{startY=e.clientY;startValue=state[id];knob.setPointerCapture(e.pointerId);});
@@ -283,16 +337,15 @@ function bindUi(){
   $('bypass-button').addEventListener('click',()=>setBypass(!state.bypass));
   $('midi-connect').addEventListener('click',connectMidi);
   ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel'].forEach(id=>$(id).addEventListener('input',()=>{syncControls();sendCc(id,$(id).value);}));
-  $('oct-down').addEventListener('click',()=>{state.octaveShift=Math.max(-2,state.octaveShift-1);});
-  $('oct-up').addEventListener('click',()=>{state.octaveShift=Math.min(2,state.octaveShift+1);});
+  $('oct-down').addEventListener('click',()=>{state.octaveShift=Math.max(-2,state.octaveShift-1);updateTarget();});
+  $('oct-up').addEventListener('click',()=>{state.octaveShift=Math.min(2,state.octaveShift+1);updateTarget();});
   document.querySelectorAll('[data-page]').forEach(b=>b.addEventListener('click',()=>{
-    document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x===b));state.page=b.dataset.page;
-    $('engine-status').textContent=state.page+' PAGE · LIVE F0 ANALYSIS · CORRECTION DSP PENDING';
+    setPage(b.dataset.page);
   }));
-  $('save-button').addEventListener('click',()=>{$('engine-status').textContent='PRESET STORAGE NOT IMPLEMENTED';});
+  $('save-button').addEventListener('click',saveUserPreset);
   window.addEventListener('blur',releaseAllNotes);
   document.addEventListener('visibilitychange',()=>{if(document.hidden){releaseAllNotes();stopAudio();}});
   window.addEventListener('pagehide',()=>{releaseAllNotes();stopAudio();});
 }
-buildKeybed();bindKnobs();bindUi();syncControls();fit();drawTft();
+buildKeybed();bindKnobs();bindUtilityKnobs();bindUi();syncControls();setPage('HOME');loadPreset(0);fit();drawTft();
 addEventListener('resize',fit);addEventListener('orientationchange',fit);
