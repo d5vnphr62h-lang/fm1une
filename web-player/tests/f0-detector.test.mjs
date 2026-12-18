@@ -216,3 +216,70 @@ test('ENV processing is bypassed when bypass is enabled', () => {
   processor.process([[input]], [[output]]);
   assert.ok(output.every(sample => Math.abs(sample - 0.25) < 1e-6));
 });
+
+
+test('pitch shifter moves a 440 Hz input toward the held C5 target on both buses', () => {
+  const processor = createProcessor();
+  processor.port.onmessage({ data: {
+    type: 'params', version: 1, mode: 'target-key', activeTargetMidi: 72,
+    fallbackMode: 'scale', rootPc: 0, scaleMask: 0xAB5,
+    retune: 0, flex: 0, humanize: 0, vibrato: 0,
+    inputGain: 127, outputLevel: 127, gateThreshold: 0,
+    compThreshold: 127, compRatio: 0, compMakeup: 0,
+    monitorEnabled: true, feedbackEnabled: false, bypass: false, algorithm: 0
+  }});
+  const captured = [];
+  let cursor = 0;
+  for (let block = 0; block < 160; block++) {
+    const input = new Float32Array(128);
+    const monitor = new Float32Array(128);
+    const record = new Float32Array(128);
+    for (let i = 0; i < 128; i++, cursor++) {
+      input[i] = 0.18 * Math.sin(2 * Math.PI * 440 * cursor / 48000);
+    }
+    processor.process([[input]], [[monitor], [record]]);
+    if (block >= 96) {
+      for (let i = 0; i < 128; i++) {
+        captured.push(monitor[i]);
+        assert.ok(Math.abs(monitor[i] - record[i]) < 1e-7,
+          'monitor and record buses must share the corrected signal');
+      }
+    }
+  }
+  assert.ok(processor.pitchRatioTarget > 1.17 && processor.pitchRatioTarget < 1.21,
+    'A4 to C5 should request approximately a three-semitone upward shift');
+  const signal = captured.slice(-4096);
+  let bestHz = 0, bestPower = -1;
+  for (let hz = 510; hz <= 535; hz += 0.5) {
+    let real = 0, imaginary = 0;
+    for (let i = 0; i < signal.length; i++) {
+      const phase = 2 * Math.PI * hz * i / 48000;
+      real += signal[i] * Math.cos(phase);
+      imaginary -= signal[i] * Math.sin(phase);
+    }
+    const power = real * real + imaginary * imaginary;
+    if (power > bestPower) { bestPower = power; bestHz = hz; }
+  }
+  assert.ok(bestHz >= 518 && bestHz <= 529,
+    'expected shifted fundamental near C5 (523.25 Hz), received ' + bestHz + ' Hz');
+});
+
+test('pitch shifter returns to unity ratio after unvoiced input', () => {
+  const processor = createProcessor();
+  processor.port.onmessage({ data: {
+    type: 'params', version: 1, mode: 'target-key', activeTargetMidi: 72,
+    rootPc: 0, scaleMask: 0xAB5, retune: 0, flex: 0,
+    inputGain: 127, outputLevel: 127, monitorEnabled: true, bypass: false
+  }});
+  let cursor = 0;
+  for (let block = 0; block < 48; block++) {
+    const input = new Float32Array(128);
+    for (let i = 0; i < 128; i++, cursor++) input[i] = 0.18 * Math.sin(2 * Math.PI * 440 * cursor / 48000);
+    processor.process([[input]], [[new Float32Array(128)], [new Float32Array(128)]]);
+  }
+  assert.ok(processor.pitchRatioTarget > 1.1);
+  for (let block = 0; block < 100; block++) {
+    processor.process([[new Float32Array(128)]], [[new Float32Array(128)], [new Float32Array(128)]]);
+  }
+  assert.equal(processor.pitchRatioTarget, 1);
+});
