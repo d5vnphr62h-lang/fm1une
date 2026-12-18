@@ -27,7 +27,7 @@ const PAGE_KNOBS = {
   SCALE:['root','scale','retune','flex'],
   MIDI:['inputGain','outputLevel','retune','vibrato'],
   ARP:['retune','flex','humanize','vibrato'],
-  SEQ:['retune','flex','humanize','vibrato']
+  SEQ:['seqBpm','seqSwing','seqLength','seqLoop']
 };
 let selectedPreset=0;
 let selectedSlot=0;
@@ -56,7 +56,7 @@ function setPage(page){
   state.page=page;
   document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x.dataset.page===page));
   const ids=PAGE_KNOBS[page]||PAGE_KNOBS.HOME;
-  const labels={inputGain:'INPUT GAIN',outputLevel:'OUTPUT LEVEL',retune:'RETUNE',flex:'FLEX',humanize:'HUMANIZE',vibrato:'VIBRATO',root:'KEY ROOT',scale:'SCALE',gateThreshold:'GATE THRESH',compThreshold:'COMP THRESH',compRatio:'COMP RATIO',compMakeup:'MAKEUP GAIN',eqHighpass:'HIGH-PASS',eqLowMid:'LOW-MID',eqPresence:'PRESENCE',eqAir:'AIR'};
+  const labels={inputGain:'INPUT GAIN',outputLevel:'OUTPUT LEVEL',retune:'RETUNE',flex:'FLEX',humanize:'HUMANIZE',vibrato:'VIBRATO',root:'KEY ROOT',scale:'SCALE',gateThreshold:'GATE THRESH',compThreshold:'COMP THRESH',compRatio:'COMP RATIO',compMakeup:'MAKEUP GAIN',eqHighpass:'HIGH-PASS',eqLowMid:'LOW-MID',eqPresence:'PRESENCE',eqAir:'AIR',seqBpm:'SEQ BPM',seqSwing:'SEQ SWING',seqLength:'SEQ LENGTH',seqLoop:'SEQ LOOP'};
   document.querySelectorAll('.right-knob-row [data-knob]').forEach((el,i)=>{
     const id=ids[i];
     el.dataset.control=id;
@@ -67,7 +67,13 @@ function setPage(page){
     if(label)label.textContent='KNOB'+(i+1)+' · '+(labels[id]||id).toUpperCase();
     if(output)output.textContent=$(id)?.value??String(state[id]??'—');
   });
-  $('engine-status').textContent=(page==='ARP'||page==='SEQ')?page+' · NOT IMPLEMENTED YET':page+' PAGE · KNOBS 1–4 ASSIGNED';
+  if(page==='SEQ'){
+    $('engine-status').textContent='SEQ · '+Math.round(40+state.seqBpm*(200/127))+' BPM · '+Math.round(state.seqSwing*(75/127))+'% SWING · '+(1+Math.round(state.seqLength*15/127))+' STEPS';
+    if(state.running){syncSequence();startSequence();}
+  }else{
+    if(state.sequencePlaying)stopSequence();
+    $('engine-status').textContent=page==='ARP'?'ARP · NOT IMPLEMENTED YET':page+' PAGE · KNOBS 1–4 ASSIGNED';
+  }
 }
 function adjustControl(id,delta){if(id==='feedbackEnabled'){setFeedback(delta>0?!state.feedbackEnabled:!state.feedbackEnabled);return;}
   if(id==='root'||id==='scale'){const el=$(id);const max=id==='root'?11:2;el.value=String((Number(el.value)+Math.sign(delta)+max+1)%(max+1));syncControls();sendCc(id,el.value);return;}
@@ -81,8 +87,25 @@ function bindUtilityKnobs(){document.querySelectorAll('[data-knob]').forEach(kno
 });}
 
 const NOTE_NAMES = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
-const MIDI_CHANNEL = 0;
-const CC = {root:20,scale:21,retune:22,flex:23,humanize:24,vibrato:25,inputGain:27,outputLevel:28,bypass:29,eqHighpass:30,eqLowMid:31,eqPresence:32,eqAir:33};
+const MIDI_CHANNEL = 0;\nconst DEFAULT_SEQUENCE_STEPS = [
+  {note:60,tie:false,retune_ms:12,fx_punch:'none'},
+  {note:60,tie:true,retune_ms:12,fx_punch:'none'},
+  {note:64,tie:false,retune_ms:15,fx_punch:'none'},
+  {note:-1,tie:false,retune_ms:40,fx_punch:'none'},
+  {note:67,tie:false,retune_ms:10,fx_punch:'delay_throw'},
+  {note:67,tie:true,retune_ms:10,fx_punch:'none'},
+  {note:65,tie:false,retune_ms:20,fx_punch:'none'},
+  {note:64,tie:false,retune_ms:20,fx_punch:'none'},
+  {note:62,tie:false,retune_ms:18,fx_punch:'none'},
+  {note:-1,tie:false,retune_ms:40,fx_punch:'none'},
+  {note:60,tie:false,retune_ms:8,fx_punch:'oct_down'},
+  {note:60,tie:true,retune_ms:8,fx_punch:'none'},
+  {note:64,tie:false,retune_ms:15,fx_punch:'none'},
+  {note:67,tie:false,retune_ms:12,fx_punch:'none'},
+  {note:72,tie:false,retune_ms:6,fx_punch:'delay_throw'},
+  {note:-1,tie:false,retune_ms:40,fx_punch:'none'}
+];
+const CC = {root:20,scale:21,retune:22,flex:23,humanize:24,vibrato:25,inputGain:27,outputLevel:28,bypass:29,eqHighpass:30,eqLowMid:31,eqPresence:32,eqAir:33,seqBpm:34,seqSwing:35,seqLength:36,seqLoop:37};
 const SCALE_MASKS = {0:0xAB5,1:0x5AD,2:0xFFF};
 const $ = (id) => document.getElementById(id);
 const state = {
@@ -90,7 +113,7 @@ const state = {
   retune:24,flex:48,humanize:12,vibrato:0,inputGain:96,outputLevel:100,
   gateThreshold:24,compThreshold:76,compRatio:24,compMakeup:0,eqHighpass:24,eqLowMid:64,eqPresence:64,eqAir:0,
   root:0,scale:0,bypass:false,monitorEnabled:false,feedbackEnabled:false,recording:false,rms:0,peak:0,clipped:false,f0Hz:0,detectedMidi:null,pitchConfidence:0,pitchTargetMidi:null,pitchCents:0,correctionRatio:1,
-  status:'STOPPED',page:'HOME',master:100
+  seqBpm:50,seqSwing:14,seqLength:127,seqLoop:127,sequencePlaying:false,\n  status:'STOPPED',page:'HOME',master:100
 };
 let audioContext=null,workletNode=null,sourceNode=null,mediaStream=null,fileAudio=null,fileObjectUrl=null,recordDestination=null,mediaRecorder=null,recordChunks=[];
 let midiAccess=null,midiOutput=null,midiInputs=[],meterFrame=0,startGeneration=0;
@@ -189,8 +212,33 @@ function syncWorkletParams(){
     retune:state.retune,flex:state.flex,humanize:state.humanize,vibrato:state.vibrato,
     inputGain:state.inputGain,outputLevel:state.outputLevel,gateThreshold:state.gateThreshold,compThreshold:state.compThreshold,compRatio:state.compRatio,compMakeup:state.compMakeup,eqHighpass:state.eqHighpass,eqLowMid:state.eqLowMid,eqPresence:state.eqPresence,eqAir:state.eqAir,monitorEnabled:state.monitorEnabled,feedbackEnabled:state.feedbackEnabled,bypass:state.bypass,algorithm:algorithmIndex});
 }
+function syncSequence(){
+  if(!workletNode)return;
+  const length=1+Math.round(state.seqLength*15/127);
+  workletNode.port.postMessage({type:'sequence',sequence:{
+    bpm:40+state.seqBpm*(200/127),swing:state.seqSwing*(0.75/127),
+    length,loop:state.seqLoop>=64,steps:DEFAULT_SEQUENCE_STEPS.slice(0,length)
+  }});
+}
+function startSequence(){
+  if(!workletNode)return;
+  syncSequence();
+  state.sequencePlaying=true;
+  workletNode.port.postMessage({type:'transport',action:'start'});
+  if(state.page==='SEQ')$('start-button').textContent='SEQ STOP';
+}
+function stopSequence(){
+  if(!workletNode)return;
+  state.sequencePlaying=false;
+  workletNode.port.postMessage({type:'transport',action:'stop'});
+  if(state.page==='SEQ')$('start-button').textContent='SEQ PLAY';
+}
+function toggleSequence(){
+  if(!state.running){startAudio();return;}
+  if(state.sequencePlaying)stopSequence();else startSequence();
+}
 function syncControls(){
-  ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup','eqHighpass','eqLowMid','eqPresence','eqAir'].forEach(id=>{
+  ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup','eqHighpass','eqLowMid','eqPresence','eqAir','seqBpm','seqSwing','seqLength','seqLoop'].forEach(id=>{
     const el=$(id);if(!el)return;
     state[id]=Number(el.value);
     if(el.tagName==='INPUT'&&$(id+'-value'))$(id+'-value').textContent=el.value;
@@ -208,7 +256,7 @@ function refreshInputDevices(){
 }
 function stopMeterLoop(){if(meterFrame){cancelAnimationFrame(meterFrame);meterFrame=0;}}
 async function stopAudio(){
-  startGeneration++;state.running=false;stopMeterLoop();
+  startGeneration++;state.running=false;state.sequencePlaying=false;stopMeterLoop();
   if(mediaRecorder&&mediaRecorder.state!=='inactive'){try{mediaRecorder.stop();}catch{}} else {mediaRecorder=null;recordChunks=[];}
   recordDestination=null;state.recording=false;
   $('record-button').setAttribute('aria-pressed','false');$('record-button').textContent='REC';
@@ -258,6 +306,11 @@ async function startAudio(){
         state.correctionRatio=Number.isFinite(e.data.correctionRatio)?e.data.correctionRatio:1;
         drawTft();
       }
+      if(e.data?.type==='seq:state'){
+        state.sequencePlaying=Boolean(e.data.running);
+        if(state.page==='SEQ'&&state.running)$('start-button').textContent=state.sequencePlaying?'SEQ STOP':'SEQ PLAY';
+        if(!state.sequencePlaying&&state.page==='SEQ')$('engine-status').textContent='SEQUENCE STOPPED · FX PUNCH MARKERS ARE METADATA';
+      }
     };
     if(state.sourceMode==='file'){
       fileAudio=document.createElement('audio');fileObjectUrl=URL.createObjectURL(selectedFile);
@@ -271,10 +324,10 @@ async function startAudio(){
     }
     sourceNode.connect(workletNode);workletNode.connect(audioContext.destination);
     recordDestination=audioContext.createMediaStreamDestination();workletNode.connect(recordDestination,1,0);
-    setMonitor(state.sourceMode==='file');syncWorkletParams();await audioContext.resume();
+    setMonitor(state.sourceMode==='file');syncWorkletParams();syncSequence();if(state.page==='SEQ')startSequence();await audioContext.resume();
     if(fileAudio)await fileAudio.play();
     if(generation!==startGeneration)throw new DOMException('Start cancelled','AbortError');
-    state.running=true;$('start-button').setAttribute('aria-pressed','true');$('start-button').textContent='STOP';$('audio-led').classList.add('on');
+    state.running=true;$('start-button').setAttribute('aria-pressed','true');$('start-button').textContent=state.page==='SEQ'?'SEQ STOP':'STOP';$('audio-led').classList.add('on');
     $('audio-status').textContent=state.sourceMode==='file'?'FILE INPUT ACTIVE':'MIC INPUT ACTIVE';
     setStatus(state.sourceMode==='file'?'FILE INPUT':'MIC INPUT');
     if(state.sourceMode==='mic')await refreshInputDevices();
@@ -355,7 +408,7 @@ function bindKnobs(){
     knob.addEventListener('pointermove',e=>{
       if(!knob.hasPointerCapture(e.pointerId))return;
       const id=knob.dataset.control||knob.dataset.knob;
-      if(!['retune','flex','humanize','vibrato','inputGain','outputLevel','root','scale','gateThreshold','compThreshold','compRatio','compMakeup','eqHighpass','eqLowMid','eqPresence','eqAir'].includes(id))return;
+      if(!['retune','flex','humanize','vibrato','inputGain','outputLevel','root','scale','gateThreshold','compThreshold','compRatio','compMakeup','eqHighpass','eqLowMid','eqPresence','eqAir','seqBpm','seqSwing','seqLength','seqLoop'].includes(id))return;
       const max=id==='root'?11:id==='scale'?2:127;
       const value=Math.max(0,Math.min(max,Math.round(startValue+(startY-e.clientY))));
       state[id]=value;$(id).value=String(value);if($(id+'-value'))$(id+'-value').textContent=value;
@@ -368,14 +421,14 @@ function bindKnobs(){
 function bindUi(){
   $('source-mode').addEventListener('change',e=>{state.sourceMode=e.target.value;if(state.running)startAudio();});
   $('mic-device').addEventListener('change',e=>{state.deviceId=e.target.value;if(state.running)startAudio();});
-  $('start-button').addEventListener('click',()=>state.running?stopAudio():startAudio());
+  $('start-button').addEventListener('click',()=>{if(state.page==='SEQ'){toggleSequence();return;}state.running?stopAudio():startAudio();});
   $('record-button').addEventListener('click',()=>state.recording?stopRecording():startRecording());
   $('monitor-button').addEventListener('click',()=>setMonitor(!state.monitorEnabled));
   $('feedback-button').addEventListener('click',()=>setFeedback(!state.feedbackEnabled));
   $('output-route').addEventListener('change',e=>{const route=e.target.value;$('engine-status').textContent=route==='system'?'OUTPUT ROUTED BY IOS / BROWSER':route==='speaker'?'SELECT SPEAKER IN IOS OUTPUT ROUTER':'SELECT BLUETOOTH IN IOS OUTPUT ROUTER';});
   $('bypass-button').addEventListener('click',()=>setBypass(!state.bypass));
   $('midi-connect').addEventListener('click',connectMidi);
-  ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup'].forEach(id=>$(id).addEventListener('input',()=>{syncControls();sendCc(id,$(id).value);}));
+  ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup','seqBpm','seqSwing','seqLength','seqLoop'].forEach(id=>$(id).addEventListener('input',()=>{syncControls();sendCc(id,$(id).value);}));
   $('oct-down').addEventListener('click',()=>{state.octaveShift=Math.max(-2,state.octaveShift-1);updateTarget();});
   $('oct-up').addEventListener('click',()=>{state.octaveShift=Math.min(2,state.octaveShift+1);updateTarget();});
   document.querySelectorAll('[data-page]').forEach(b=>b.addEventListener('click',()=>{
