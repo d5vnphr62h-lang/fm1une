@@ -1,2 +1,45 @@
-# fm1une
-Autotune on fm1 
+# FM1U WebPlayer
+
+FM1U (spoken as “FM Tune”) is an original, license-clean voice input, pitch-correction and vocal-production project built around the M-VAVE FM-1 control layout. The product is deliberately split into three technically separate tracks: (1) FM1U Live Media Player, (2) GarageBand integration, and (3) a native FM1U AUv3 extension. A portable DSP core is shared where practical; browser, MIDI/transport, and native AU audio adapters remain separate.
+
+## Product architecture
+
+- **FM1U Live Media Player:** standalone browser app for microphone/file input, live analysis, vocal processing, meters, presets and recording/export.
+- **GarageBand integration:** separate MIDI, recording workflow, transport and eventual host-audio adapters. MIDI is control data, not vocal audio.
+- **FM1U Audio Unit:** native iOS AUv3 Voice Processor Effect for GarageBand and other AUv3 hosts. A browser page cannot appear as a native AUv3 plug-in.
+- **Shared DSP:** portable C/C++ source with WebAssembly and native AU build targets; no UI or platform audio lifecycle in the DSP core.
+
+See [product architecture](docs/PRODUCT_ARCHITECTURE.md), [future feature roadmap](docs/FUTURE_FEATURE_ROADMAP.md), [firmware engineering scaffold](firmware/README.md), and [AUv3 / GarageBand integration plan](docs/AUV3_GARAGEBAND_INTEGRATION.md).
+
+## Project goals
+
+1. **FM1U WebPlayer:** real-time vocal processing in a browser, with the recognizable FM-1 landscape control surface and exact 27-key visual keyboard.
+2. **Standalone firmware:** self-contained operation on the FM-1, gated on verified hardware, SDK/ABI, audio I/O, memory map, and recovery procedure.
+3. **Two-way MIDI:** USB-MIDI and BLE-MIDI where supported, with parameter feedback and DAW integration. GarageBand for iOS is a priority compatibility target, not an assumed capability.
+4. **Original DSP:** pitch detection, scale-aware correction, retune/glide, humanize/vibrato, and further vocal effects implemented independently, without copying Antares code, presets, assets, or protected implementation details.
+
+## Current implementation status
+
+- Portable C11 pitch quantization and pitch-slew primitive: included.
+- Unit tests for scale snapping, octave offsets, and bounded slew: included.
+- Browser control-surface and MIDI protocol prototype: initial scaffold; not yet a pitch-correcting audio engine.
+- FM-1 firmware: architecture only; **not flashable**.
+- USB-C/BLE and GarageBand interoperability: requires hardware and platform validation.
+
+## Web deployment
+
+A GitHub Pages workflow is defined at `.github/workflows/pages.yml`. It publishes **only** `web-player/` after a push to the default branch `main` or a manual workflow dispatch from `main`. Feature-branch pushes run validation but do not attempt a Pages deployment; merge the reviewed feature branch into `main` to publish. Before upload it checks the browser app and AudioWorklet syntax and runs the F0/monitor and portable C DSP tests. It does not package firmware or local build output. Repository Pages settings must be enabled and configured to use GitHub Actions before the first deployment.
+
+## Build
+
+```sh
+make test
+```
+
+The C core has no dynamic allocation in its per-step function. It is intentionally independent of Web Audio, MIDI, and device-specific firmware code.
+
+## Safety and integration gate
+
+Do not flash an experimental image until the exact FM-1 hardware revision, firmware SDK/ABI, audio path, memory map, bootloader behavior, and tested stock-firmware rollback path are documented. Do not assume the FM-1 exposes raw microphone/audio input or enough DSP throughput for a full vocal processor until measured.
+
+See [architecture](docs/ARCHITECTURE.md), [MIDI protocol](docs/MIDI_PROTOCOL.md), [handover notes](docs/HANDOVER.md), the [FM1U visual design proposal](docs/FM1U_VISUAL_DESIGN.md), and the [standalone HTML visual review brief](docs/FM1U_VISUAL_REVIEW.html).

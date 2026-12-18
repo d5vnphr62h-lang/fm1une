@@ -1,0 +1,168 @@
+class Fm1MediaProcessor extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.params = {
+      version: 1, mode: 'scale', activeTargetMidi: null, fallbackMode: 'scale',
+      rootPc: 0, scaleMask: 0xAB5, retune: 24, flex: 48, humanize: 12, vibrato: 0,
+      inputGain: 96, outputLevel: 100, monitorEnabled: false, bypass: false
+    };
+    this.sampleCount = 0;
+    this.sumSquares = 0;
+    this.peak = 0;
+    this.analysisSize = 2048;
+    this.analysisBuffer = new Float32Array(this.analysisSize * 2);
+    this.writeIndex = 0;
+    this.samplesSinceAnalysis = 0;
+    this.analysisSamples = 0;
+    this.analysisFrame = new Float32Array(this.analysisSize);
+    this.difference = new Float64Array(Math.floor(this.analysisSize / 2));
+    this.cmnd = new Float64Array(Math.floor(this.analysisSize / 2));
+    this.port.onmessage = ({ data }) => {
+      if (!data || typeof data !== 'object' || data.type !== 'params' || data.version !== 1) return;
+      const next = { ...this.params };
+      const integer = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
+      if (['target-key','scale','bypass'].includes(data.mode)) next.mode = data.mode;
+      if (data.activeTargetMidi === null || integer(data.activeTargetMidi, 0, 127)) next.activeTargetMidi = data.activeTargetMidi;
+      if (['scale','bypass'].includes(data.fallbackMode)) next.fallbackMode = data.fallbackMode;
+      if (integer(data.rootPc,0,11)) next.rootPc = data.rootPc;
+      if (integer(data.scaleMask,0,4095)) next.scaleMask = data.scaleMask;
+      for (const key of ['retune','flex','humanize','vibrato','inputGain','outputLevel']) {
+        if (integer(data[key],0,127)) next[key] = data[key];
+      }
+      if (typeof data.monitorEnabled === 'boolean') next.monitorEnabled = data.monitorEnabled;
+      if (typeof data.bypass === 'boolean') next.bypass = data.bypass;
+      this.params = next;
+    };
+  }
+
+  estimatePitch() {
+    const n = this.analysisSize;
+    if (this.analysisSamples < n) return;
+    const start = (this.writeIndex - n + this.analysisBuffer.length) % this.analysisBuffer.length;
+    let energy = 0;
+    for (let i = 0; i < n; i++) {
+      const sample = this.analysisBuffer[(start + i) % this.analysisBuffer.length];
+      this.analysisFrame[i] = sample;
+      energy += sample * sample;
+    }
+    const rms = Math.sqrt(energy / n);
+    if (rms < 0.008) {
+      this.port.postMessage({ type: 'pitch', f0Hz: 0, confidence: 0, midi: null, targetMidi: null, cents: 0 });
+      return;
+    }
+
+    // YIN difference function. Decimated comparisons keep the analysis bounded
+    // enough for a real-time worklet while retaining a 65–1000 Hz voice range.
+    const minLag = Math.max(2, Math.floor(sampleRate / 1000));
+    const maxLag = Math.min(Math.floor(sampleRate / 65), Math.floor(n / 2) - 1);
+    const difference = this.difference;
+    difference.fill(0, 0, maxLag + 1);
+    const stride = 4;
+    for (let lag = minLag; lag <= maxLag; lag++) {
+      let sum = 0;
+      for (let i = 0; i < n - maxLag; i += stride) {
+        const delta = this.analysisFrame[i] - this.analysisFrame[i + lag];
+        sum += delta * delta;
+      }
+      difference[lag] = sum;
+    }
+
+    let running = 0;
+    const cmnd = this.cmnd;
+    cmnd.fill(1, 0, maxLag + 1);
+    for (let lag = minLag; lag <= maxLag; lag++) {
+      running += difference[lag];
+      cmnd[lag] = running > 0 ? difference[lag] * (lag - minLag + 1) / running : 1;
+    }
+
+    let candidate = -1;
+    for (let lag = minLag + 1; lag < maxLag; lag++) {
+      if (cmnd[lag] < 0.15) {
+        while (lag + 1 <= maxLag && cmnd[lag + 1] < cmnd[lag]) lag++;
+        candidate = lag;
+        break;
+      }
+    }
+    if (candidate < 0) {
+      let best = 1;
+      for (let lag = minLag; lag <= maxLag; lag++) {
+        if (cmnd[lag] < best) { best = cmnd[lag]; candidate = lag; }
+      }
+      if (candidate < 0 || best > 0.35) {
+        this.port.postMessage({ type: 'pitch', f0Hz: 0, confidence: 0, midi: null });
+        return;
+      }
+    }
+
+    const left = cmnd[Math.max(minLag, candidate - 1)];
+    const center = cmnd[candidate];
+    const right = cmnd[Math.min(maxLag, candidate + 1)];
+    const denominator = left - 2 * center + right;
+    const correction = Math.abs(denominator) > 1e-12 ? 0.5 * (left - right) / denominator : 0;
+    const period = candidate + Math.max(-1, Math.min(1, correction));
+    const f0Hz = sampleRate / period;
+    const confidence = Math.max(0, Math.min(1, 1 - center));
+    const midi = 69 + 12 * Math.log2(f0Hz / 440);
+    const targetMidi = this.params.activeTargetMidi !== null
+      ? this.params.activeTargetMidi
+      : this.quantizeMidi(midi);
+    const cents = (midi - targetMidi) * 100;
+    this.port.postMessage({ type: 'pitch', f0Hz, confidence, midi, targetMidi, cents });
+  }
+
+  quantizeMidi(midi) {
+    if (!Number.isFinite(midi)) return null;
+    const input = Math.round(midi);
+    const mask = this.params.scaleMask & 0x0fff;
+    if (!mask) return input;
+    const root = this.params.rootPc;
+    for (let distance = 0; distance <= 6; distance++) {
+      const down = input - distance;
+      const downPc = ((down - root) % 12 + 12) % 12;
+      if (mask & (1 << downPc)) return down;
+      if (distance) {
+        const up = input + distance;
+        const upPc = ((up - root) % 12 + 12) % 12;
+        if (mask & (1 << upPc)) return up;
+      }
+    }
+    return input;
+  }
+
+  process(inputs, outputs) {
+    const input = inputs[0]?.[0];
+    const output = outputs[0]?.[0];
+    if (!output) return true;
+    if (!input) { output.fill(0); return true; }
+
+    const inputGain = this.params.inputGain / 127;
+    const outputGain = this.params.outputLevel / 127;
+    // Until the shared pitch-shifter is integrated, the worklet is an analyser
+    // and explicitly gated unity monitor only. No correction is implied here.
+    const audible = this.params.monitorEnabled;
+    for (let i = 0; i < output.length; i++) {
+      const sample = input[i] * inputGain;
+      const abs = Math.abs(sample);
+      if (abs > this.peak) this.peak = abs;
+      this.sumSquares += sample * sample;
+      this.sampleCount++;
+      this.analysisBuffer[this.writeIndex] = sample;
+      this.analysisSamples = Math.min(this.analysisSamples + 1, this.analysisSize * 2);
+      this.writeIndex = (this.writeIndex + 1) % this.analysisBuffer.length;
+      this.samplesSinceAnalysis++;
+      output[i] = audible ? sample * outputGain : 0;
+
+      if (this.sampleCount >= 1024) {
+        const rms = Math.sqrt(this.sumSquares / this.sampleCount);
+        this.port.postMessage({ type:'meter', rms, peak:this.peak, clipped:this.peak >= 0.99 });
+        this.sampleCount = 0; this.sumSquares = 0; this.peak = 0;
+      }
+      if (this.samplesSinceAnalysis >= this.analysisSize) {
+        this.samplesSinceAnalysis = 0;
+        this.estimatePitch();
+      }
+    }
+    return true;
+  }
+}
+registerProcessor('fm1-media-processor', Fm1MediaProcessor);

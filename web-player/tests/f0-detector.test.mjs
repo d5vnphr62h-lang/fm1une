@@ -1,0 +1,97 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+
+const source = readFileSync(new URL('../worklet/fm1-media-processor.js', import.meta.url), 'utf8');
+
+class TestAudioWorkletProcessor {
+  constructor() {
+    this.messages = [];
+    this.port = {
+      onmessage: null,
+      postMessage: (message) => this.messages.push(message)
+    };
+  }
+}
+
+function createProcessor(rate = 48000) {
+  let Processor;
+  vm.runInNewContext(source, {
+    AudioWorkletProcessor: TestAudioWorkletProcessor,
+    sampleRate: rate,
+    registerProcessor: (_name, constructor) => { Processor = constructor; }
+  });
+  return new Processor();
+}
+
+function feedTone(processor, hz, sampleCount = 8192, rate = 48000) {
+  let cursor = 0;
+  while (cursor < sampleCount) {
+    const length = Math.min(128, sampleCount - cursor);
+    const input = new Float32Array(length);
+    for (let i = 0; i < length; i++, cursor++) {
+      input[i] = 0.25 * Math.sin(2 * Math.PI * hz * cursor / rate);
+    }
+    processor.process([[input]], [[new Float32Array(length)]]);
+  }
+  return processor.messages.filter((message) => message.type === 'pitch').at(-1);
+}
+
+for (const hz of [110, 220, 440, 880]) {
+  test('YIN estimates ' + hz + ' Hz sine within 1%', () => {
+    const processor = createProcessor();
+    const result = feedTone(processor, hz);
+    assert.ok(result && result.f0Hz > 0, 'expected voiced pitch result');
+    assert.ok(Math.abs(result.f0Hz - hz) / hz < 0.01,
+      'expected ' + hz + ' Hz, received ' + result.f0Hz);
+    assert.ok(result.confidence > 0.8);
+  });
+}
+
+test('silence is reported as unvoiced', () => {
+  const processor = createProcessor();
+  for (let i = 0; i < 32; i++) {
+    processor.process([[new Float32Array(128)]], [[new Float32Array(128)]]);
+  }
+  const result = processor.messages.filter((message) => message.type === 'pitch').at(-1);
+  assert.equal(result.f0Hz, 0);
+  assert.equal(result.midi, null);
+});
+
+test('monitor output is silent until explicitly enabled', () => {
+  const processor = createProcessor();
+  const input = new Float32Array(128).fill(0.25);
+  const output = new Float32Array(128);
+  processor.process([[input]], [[output]]);
+  assert.ok(output.every((sample) => sample === 0));
+});
+
+test('active keyboard target is reported separately from detected pitch', () => {
+  const processor = createProcessor();
+  processor.port.onmessage({ data: {
+    type: 'params', version: 1, mode: 'target-key', activeTargetMidi: 60,
+    fallbackMode: 'scale', rootPc: 0, scaleMask: 0xAB5,
+    retune: 24, flex: 48, humanize: 12, vibrato: 0,
+    inputGain: 127, outputLevel: 127, monitorEnabled: false, bypass: false
+  }});
+  const result = feedTone(processor, 440);
+  assert.equal(result.targetMidi, 60);
+  assert.ok(Math.abs(result.midi - 69) < 0.02);
+  assert.ok(Math.abs(result.cents - 900) < 2);
+});
+
+test('explicit monitor enable passes attenuated input audio', () => {
+  const processor = createProcessor();
+  processor.port.onmessage({ data: {
+    type: 'params', version: 1, mode: 'scale', activeTargetMidi: null,
+    fallbackMode: 'scale', rootPc: 0, scaleMask: 0xAB5,
+    retune: 24, flex: 48, humanize: 12, vibrato: 0,
+    inputGain: 127, outputLevel: 127, monitorEnabled: true, bypass: false
+  }});
+  const input = new Float32Array(128).fill(0.25);
+  const output = new Float32Array(128);
+  processor.process([[input]], [[output]]);
+  assert.ok(output.some((sample) => sample > 0));
+  assert.ok(output.every((sample) => sample <= 0.25));
+});

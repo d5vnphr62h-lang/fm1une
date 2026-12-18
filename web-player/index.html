@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#211719">
+  <title>FM1U WebPlayer — Voice Production</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <div id="stage">
+    <main class="fm1-chassis" aria-label="FM-1U voice production control surface">
+      <header class="top-rail">
+        <div class="brand-lockup">
+          <span class="brand-mark">FM1U</span>
+          <span class="brand-sub">VOICE PRODUCTION SYSTEM</span>
+        </div>
+        <div class="top-status">
+          <span class="status-lamp" id="audio-led"></span><span id="audio-status">INPUT OFF</span>
+          <span class="status-lamp" id="midi-led"></span><span id="midi-status">MIDI OFFLINE</span>
+        </div>
+      </header>
+
+      <section class="top-deck">
+        <div class="left-bank">
+          <div class="knob-row two">
+            <div class="knob-unit"><span class="knob-label">MASTER</span><button class="knob-cap" data-knob="outputLevel" aria-label="Master output level"><i></i></button><output id="master-value">100</output></div>
+            <div class="knob-unit"><span class="knob-label">INPUT GAIN</span><button class="knob-cap" data-knob="inputGain" aria-label="Input gain"><i></i></button><output id="inputGain-value">96</output></div>
+          </div>
+          <div class="knob-row two">
+            <div class="knob-unit"><span class="knob-label">PRESETS</span><button class="knob-cap" data-knob="presets" aria-label="Preset selector"><i></i></button><output>USER</output></div>
+            <div class="knob-unit"><span class="knob-label">ALGORITHM</span><button class="knob-cap" data-knob="algorithm" aria-label="Algorithm selector"><i></i></button><output>VOICE</output></div>
+          </div>
+          <div class="octave-row">
+            <button class="hardware-button" id="oct-down">OCT −</button>
+            <button class="hardware-button" id="oct-up">OCT +</button>
+          </div>
+          <div class="left-caption">ANALOG-INSPIRED DIGITAL CONTROL</div>
+        </div>
+
+        <div class="screen-well">
+          <div class="screen-bezel">
+            <canvas id="tft" width="240" height="240" aria-label="Voice input and pitch display"></canvas>
+          </div>
+          <div class="screen-caption">VOICE / PITCH MONITOR</div>
+        </div>
+
+        <div class="right-bank">
+          <div class="knob-row four">
+            <div class="knob-unit"><span class="knob-label">RETUNE</span><button class="knob-cap small" data-knob="retune" aria-label="Retune speed"><i></i></button><output id="retune-value">24</output></div>
+            <div class="knob-unit"><span class="knob-label">FLEX</span><button class="knob-cap small" data-knob="flex" aria-label="Flex"><i></i></button><output id="flex-value">48</output></div>
+            <div class="knob-unit"><span class="knob-label">HUMAN</span><button class="knob-cap small" data-knob="humanize" aria-label="Humanize"><i></i></button><output id="humanize-value">12</output></div>
+            <div class="knob-unit"><span class="knob-label">VIBRATO</span><button class="knob-cap small" data-knob="vibrato" aria-label="Vibrato"><i></i></button><output id="vibrato-value">0</output></div>
+          </div>
+          <div class="button-matrix">
+            <button class="hardware-button" data-page="INPUT">INPUT</button>
+            <button class="hardware-button" data-page="PITCH">PITCH</button>
+            <button class="hardware-button" data-page="ECHO">ECHO</button>
+            <button class="hardware-button" data-page="FX">FX</button>
+            <button class="hardware-button" data-page="SCALE">SCALE</button>
+            <button class="hardware-button" data-page="MIDI">MIDI</button>
+            <button class="hardware-button active" data-page="HOME">HOME</button>
+            <button class="hardware-button" id="save-button">SAVE</button>
+            <button class="hardware-button" id="bypass-button" aria-pressed="false">BYPASS</button>
+            <button class="hardware-button" id="monitor-button" aria-pressed="false">MONITOR OFF</button>
+            <button class="hardware-button" id="start-button">START</button>
+            <button class="hardware-button" id="stop-button">STOP</button>
+          </div>
+          <div class="right-caption">RETUNE · VOICE · EFFECTS</div>
+        </div>
+      </section>
+
+      <section class="media-strip" aria-label="Audio source controls">
+        <label class="media-field"><span>SOURCE</span><select id="source-mode"><option value="mic">MIC / LAVALIER</option><option value="file">AUDIO FILE</option></select></label>
+        <label class="media-field"><span>INPUT DEVICE</span><select id="mic-device"><option value="">SYSTEM DEFAULT</option></select></label>
+        <label class="media-field file-field"><span>FILE</span><input id="audio-file" type="file" accept="audio/*"></label>
+        <label class="media-field compact"><span>KEY</span><select id="root"><option value="0">C</option><option value="1">C♯</option><option value="2">D</option><option value="3">D♯</option><option value="4">E</option><option value="5">F</option><option value="6">F♯</option><option value="7">G</option><option value="8">G♯</option><option value="9">A</option><option value="10">A♯</option><option value="11">B</option></select></label>
+        <label class="media-field compact"><span>SCALE</span><select id="scale"><option value="0">MAJOR</option><option value="1">MINOR</option><option value="2">CHROMATIC</option></select></label>
+        <button id="midi-connect" class="hardware-button">MIDI CONNECT</button>
+      </section>
+
+      <section class="keybed-well" aria-label="FM-1 27-key control keyboard">
+        <div class="keybed-heading"><span>27-KEY CONTROL KEYBOARD</span><span id="target-readout">TARGET —</span><span>NOTE HOLD / RELEASE</span></div>
+        <div class="keybed-inner" id="keybed">
+          <div class="white-keys" id="white-keys"></div>
+          <div class="black-keys-layer" id="black-keys"></div>
+        </div>
+      </section>
+
+      <div class="state-controls" hidden aria-hidden="true">
+        <input id="retune" type="range" min="0" max="127" value="24">
+        <input id="flex" type="range" min="0" max="127" value="48">
+        <input id="humanize" type="range" min="0" max="127" value="12">
+        <input id="vibrato" type="range" min="0" max="127" value="0">
+        <input id="inputGain" type="range" min="0" max="127" value="96">
+        <input id="outputLevel" type="range" min="0" max="127" value="100">
+        <output id="outputLevel-value">100</output>
+      </div>
+      <footer class="bottom-rail">
+        <span>FM1U WEBPLAYER · VOICE PRODUCTION</span>
+        <span id="engine-status">CAPTURE / METER READY · PITCH DSP NOT YET CONNECTED</span>
+      </footer>
+    </main>
+  </div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

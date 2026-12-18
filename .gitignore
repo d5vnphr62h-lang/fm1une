@@ -1,0 +1,12 @@
+/build/
+/build-*/
+*.o
+*.a
+*.so
+*.dylib
+*.wasm
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

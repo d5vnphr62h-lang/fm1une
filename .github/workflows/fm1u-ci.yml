@@ -1,0 +1,29 @@
+name: FM1U WebPlayer checks
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [feat/fm1une-bootstrap-0.1]
+
+permissions:
+  contents: read
+
+jobs:
+  web-and-dsp-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check browser application syntax
+        run: node --check web-player/app.js
+      - name: Check AudioWorklet syntax
+        run: node --check web-player/worklet/fm1-media-processor.js
+      - name: Test F0, target-key and monitor safety
+        run: node --test web-player/tests/f0-detector.test.mjs
+      - name: Run C DSP unit tests
+        run: make clean test
