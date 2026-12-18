@@ -4,7 +4,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     this.params = {
       version: 1, mode: 'scale', activeTargetMidi: null, fallbackMode: 'scale',
       rootPc: 0, scaleMask: 0xAB5, retune: 24, flex: 48, humanize: 12, vibrato: 0,
-      inputGain: 96, outputLevel: 100, monitorEnabled: false, feedbackEnabled: false, bypass: false
+      inputGain: 96, outputLevel: 100, monitorEnabled: false, feedbackEnabled: false, bypass: false, algorithm: 0
     };
     this.sampleCount = 0;
     this.sumSquares = 0;
@@ -19,6 +19,9 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     this.cmnd = new Float64Array(Math.floor(this.analysisSize / 2));
     this.feedbackBuffer = new Float32Array(Math.max(1, Math.floor(sampleRate * 0.28)));
     this.feedbackIndex = 0;
+    this.robotPhase = 0;
+    this.telephoneLow = 0;
+    this.telephoneHigh = 0;
     this.port.onmessage = ({ data }) => {
       if (!data || typeof data !== 'object' || data.type !== 'params' || data.version !== 1) return;
       const next = { ...this.params };
@@ -34,6 +37,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       if (typeof data.monitorEnabled === 'boolean') next.monitorEnabled = data.monitorEnabled;
       if (typeof data.feedbackEnabled === 'boolean') next.feedbackEnabled = data.feedbackEnabled;
       if (typeof data.bypass === 'boolean') next.bypass = data.bypass;
+      if (integer(data.algorithm,0,2)) next.algorithm = data.algorithm;
       this.params = next;
     };
   }
@@ -156,17 +160,32 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       this.writeIndex = (this.writeIndex + 1) % this.analysisBuffer.length;
       this.samplesSinceAnalysis++;
       // Build the capture/effects signal independently of the speaker monitor.
-      let capture = sample * outputGain;
+      let effected = sample;
+      if (!this.params.bypass && this.params.algorithm === 1) {
+        effected *= Math.sin(this.robotPhase);
+        this.robotPhase += 2 * Math.PI * 42 / sampleRate;
+        if (this.robotPhase >= 2 * Math.PI) this.robotPhase -= 2 * Math.PI;
+      } else if (!this.params.bypass && this.params.algorithm === 2) {
+        const hpCoefficient = Math.exp(-2 * Math.PI * 280 / sampleRate);
+        const lpCoefficient = 1 - Math.exp(-2 * Math.PI * 3400 / sampleRate);
+        this.telephoneHigh = hpCoefficient * (this.telephoneHigh + effected - this.telephoneLow);
+        this.telephoneLow += lpCoefficient * (this.telephoneHigh - this.telephoneLow);
+        effected = this.telephoneLow;
+      }
+      let capture = effected * outputGain;
       if (!this.params.bypass && feedbackAllowed) {
         const delayed = this.feedbackBuffer[this.feedbackIndex];
         const feedback = Math.max(0, Math.min(0.55, outputGain * 0.55));
         capture += delayed * feedback;
-        this.feedbackBuffer[this.feedbackIndex] = Math.max(-1, Math.min(1, sample + delayed * feedback));
+        this.feedbackBuffer[this.feedbackIndex] = Math.max(-1, Math.min(1, effected + delayed * feedback));
       } else {
         this.feedbackBuffer[this.feedbackIndex] = 0;
       }
       this.feedbackIndex = (this.feedbackIndex + 1) % this.feedbackBuffer.length;
-      if (!this.params.bypass) capture = Math.tanh(capture * (feedbackAllowed ? 1.35 : 1.15)) / (feedbackAllowed ? 1.35 : 1.15);
+      if (!this.params.bypass) {
+        const drive = this.params.algorithm === 1 ? 2.8 : (feedbackAllowed ? 1.35 : 1.15);
+        capture = Math.tanh(capture * drive) / drive;
+      }
       // Monitoring is a separate gate; muting the iPhone speaker never mutes REC.
       if (output) output[i] = audible ? capture : 0;
       // Independent capture bus carries input plus optional delay feedback.
