@@ -2,11 +2,14 @@
 
 #include "fm1_pitch.h"
 #include "fm1_sequence.h"
+#include "fm1_pitch_shifter.h"
 
 #include <math.h>
 #include <stdint.h>
+#include <string.h>
 
 static Fm1PitchSlew pitch_state;
+static Fm1PitchShifter pitch_shifter;
 static Fm1PitchGuard pitch_guard;
 
 void fm1_wasm_pitch_guard_reset(void)
@@ -21,6 +24,25 @@ float fm1_wasm_pitch_guard_update(float hz, float confidence)
     return filtered_hz;
 }
 
+
+int fm1_wasm_pitch_shifter_init(unsigned sample_rate)
+{
+    if (!fm1_pitch_shifter_init(&pitch_shifter, (uint32_t)sample_rate)) {
+        memset(&pitch_shifter, 0, sizeof(pitch_shifter));
+        return 0;
+    }
+    return 1;
+}
+
+void fm1_wasm_pitch_shifter_reset(void)
+{
+    fm1_pitch_shifter_reset(&pitch_shifter);
+}
+
+float fm1_wasm_pitch_shifter_process(float input, float ratio)
+{
+    return fm1_pitch_shifter_process(&pitch_shifter, input, ratio);
+}
 
 int fm1_wasm_quantize_midi(int midi_note, unsigned root_pc, unsigned scale_mask)
 {
