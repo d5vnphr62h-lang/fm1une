@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FM1U WebPlayer — Visual Review Brief</title>
+<style>
+:root{--case:#23272e;--nickel:#c6ccd4;--ivory:#eceef0;--slate:#546c86;--copper:#c47a42;--signal:#c44840;--bg:#11151a;--panel:#1a2028;--line:#3a4653;--muted:#aab4bf}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ivory);font:15px/1.55 system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:1100px;margin:auto;padding:32px 22px 60px}h1,h2,h3{line-height:1.15}h1{font-size:clamp(32px,5vw,54px);margin:8px 0}h2{font-size:25px;margin:36px 0 14px}h3{font-size:17px;margin:0 0 8px}.eyebrow{letter-spacing:.18em;color:var(--copper);font-size:11px;font-weight:800}.lead{color:var(--nickel);max-width:780px;font-size:18px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;margin:14px 0}.swatches{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px}.swatch{border-radius:10px;overflow:hidden;border:1px solid #ffffff24;background:#141920}.color{height:74px}.swatch div:last-child{padding:10px;font-size:12px}.swatch b{display:block;font-size:13px}.muted{color:var(--muted)}code{color:#f4c38f;background:#11161d;padding:2px 5px;border-radius:4px}.device{background:linear-gradient(145deg,#313943,#20262e 60%,#171c22);border:2px solid #080b0f;border-radius:18px;padding:18px;box-shadow:0 16px 35px #0008}.device-top{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #59616b;padding-bottom:12px;margin-bottom:16px}.logo{font-size:22px;font-weight:900;letter-spacing:.14em}.screen{width:min(100%,360px);aspect-ratio:1;margin:0 auto;background:#151c24;border:9px solid #87909a;border-radius:8px;padding:16px;color:var(--ivory);font:12px ui-monospace,monospace;box-shadow:inset 0 0 20px #000}.meter{height:15px;border:1px solid #74808d;margin:8px 0 16px;background:linear-gradient(90deg,var(--copper) 0 64%,#29313a 64%)}.big{font-size:42px;font-weight:bold;color:var(--copper);margin:8px 0}.screen-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}.screen-grid div{border-top:1px solid #48525d;padding-top:7px}.keys{display:flex;height:88px;gap:3px;margin-top:16px}.keys span{flex:1;background:var(--ivory);border-radius:0 0 5px 5px}.keys span:nth-child(2n){background:#20252d;border:1px solid #87909a;max-width:14px;height:60%;margin:0 -8px;z-index:2}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.card{background:#1b222b;border:1px solid var(--line);border-radius:12px;padding:16px}.tag{display:inline-block;font-size:10px;letter-spacing:.1em;color:var(--copper);border:1px solid #8a5939;border-radius:99px;padding:3px 8px;margin-bottom:8px}table{width:100%;border-collapse:collapse;font-size:14px}td,th{text-align:left;padding:10px;border-bottom:1px solid var(--line)}th{color:var(--nickel)}ul{padding-left:20px}li{margin:6px 0}.questions li{margin:12px 0}
+</style>
+</head>
+<body><main>
+<div class="eyebrow">PRODUCT DESIGN REVIEW · WORKING PROPOSAL</div>
+<h1>FM1U WebPlayer</h1>
+<p class="lead">FM Tune — an original voice-input, pitch-correction and vocal-production instrument built around the physical M-VAVE FM-1 control layout.</p>
+<div class="panel"><b>Scope boundary</b><p>This is the FM1U WebPlayer, not the M55 Pocket or M55 Media WebPlayer. Preserve the recognizable FM-1 landscape chassis, controls and exact 27-key layout. Rework only visual language, labels, colors and mini-display graphics. The references below are inspiration, not a request to reproduce any manufacturer's product design.</p></div>
+<h2>1. Reference language</h2>
+<div class="grid">
+<div class="card"><span class="tag">MICROPHONE INPUT</span><h3>Ribbon / velocity</h3><p>RCA 44-BX and 44-A: sculptural grille, chrome and warm bronze, strong physical presence.</p></div>
+<div class="card"><span class="tag">VOCAL CAPTURE</span><h3>Studio condenser</h3><p>Neumann U47 / U87: nickel grille, dark body, restrained precision.</p></div>
+<div class="card"><span class="tag">BROADCAST</span><h3>Dynamic microphones</h3><p>Electro-Voice RE20 / Shure SM7B: matte black, charcoal, professional voice production.</p></div>
+<div class="card"><span class="tag">MONITORING</span><h3>Studio loudspeakers</h3><p>Yamaha NS-10M: black cabinet and off-white woofer. Genelec / PMC / JBL language: dark enclosures and metal trim.</p></div>
+<div class="card"><span class="tag">DYNAMICS</span><h3>LA-2A / 1176</h3><p>Light grey aluminium, brushed metal, dark edges, analog meter typography.</p></div>
+<div class="card"><span class="tag">CONSOLE</span><h3>Neve / API language</h3><p>Slate-grey panels, restrained blue/red accents, tactile two-tone knobs.</p></div>
+</div>
+<h2>2. Proposed color system</h2>
+<p class="muted">RGB values supplied in the project moodboard. Pantone references are approximate associations, not measured physical matches.</p>
+<div class="swatches">
+<div class="swatch"><div class="color" style="background:#23272e"></div><div><b>Studio charcoal</b>#23272E · RGB 35, 39, 46<br>Chassis and dark surfaces</div></div>
+<div class="swatch"><div class="color" style="background:#c6ccd4"></div><div><b>Brushed nickel</b>#C6CCD4 · RGB 198, 204, 212<br>Bezel, trim and metal controls</div></div>
+<div class="swatch"><div class="color" style="background:#eceef0"></div><div><b>Speaker ivory</b>#ECEEF0 · RGB 236, 238, 240<br>White keys and high-contrast text</div></div>
+<div class="swatch"><div class="color" style="background:#546c86"></div><div><b>Console slate blue</b>#546C86 · RGB 84, 108, 134<br>Secondary controls and selection</div></div>
+<div class="swatch"><div class="color" style="background:#c47a42"></div><div><b>Copper / VU amber</b>#C47A42 · RGB 196, 122, 66<br>Meter activity and active notes</div></div>
+<div class="swatch"><div class="color" style="background:#c44840"></div><div><b>Signal vermilion</b>#C44840 · RGB 196, 72, 64<br>Clip, record and warning only</div></div>
+</div>
+<div class="panel"><h3>Suggested key treatment</h3><p>White keys: speaker ivory. Black keys: studio charcoal with a fine nickel edge. Held/active key: copper amber. Secondary selected state: slate blue. Vermilion reserved for clip, recording or warnings.</p><div class="keys"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div></div>
+<h2>3. Mini-display concept</h2>
+<div class="device">
+ <div class="device-top"><div><div class="logo">FM1U</div><small>VOICE PRODUCTION SYSTEM</small></div><small>INPUT ● · MIDI ○</small></div>
+ <div class="screen">
+  <div>HOME / VOICE MONITOR</div><div class="meter"></div>
+  <div style="display:flex;justify-content:space-between"><span>INPUT PEAK</span><b>−8.4 dB</b></div>
+  <div class="big">A♭</div><div>DETECTED / TARGET PITCH</div>
+  <div class="screen-grid"><div>KEY<br><b>C MINOR</b></div><div>RETUNE<br><b>24</b></div><div>MONITOR<br><b>OFF</b></div><div>DSP<br><b>NOT ACTIVE</b></div></div>
+  <div style="margin-top:22px;border-top:1px solid #48525d;padding-top:8px;color:#c47a42">VU  ▰▰▰▰▰▱▱▱</div>
+ </div>
+</div>
+<p class="muted">Illustrative screen composition only. Values are placeholders, not live readings or implemented DSP output. The TFT should feel like a compact hardware meter, not a shrunken webpage.</p>
+<h2>4. Proposed screen pages</h2>
+<div class="grid">
+<div class="card"><span class="tag">HOME</span><h3>Voice monitor</h3><p>Input VU/peak, detected pitch (once implemented), target note, key/scale, source and monitor state. Show DSP status honestly.</p></div>
+<div class="card"><span class="tag">INPUT</span><h3>Microphone / input</h3><p>Mic, lavalier or file source; device and permission state; gain, RMS, peak and clipping. Original microphone capsule motif.</p></div>
+<div class="card"><span class="tag">PITCH</span><h3>Pitch correction</h3><p>Detected note, confidence, target note, cents deviation, retune and flex. Clearly separate detected pitch from corrected output.</p></div>
+<div class="card"><span class="tag">SCALE</span><h3>Key and scale</h3><p>Root note, scale mask, 12-note wheel or piano strip, held target-key state and fallback mode.</p></div>
+<div class="card"><span class="tag">ECHO</span><h3>Delay / echo</h3><p>Delay time, feedback/repeats, wet/dry and timing. Mark unavailable until the DSP actually exists.</p></div>
+<div class="card"><span class="tag">FX</span><h3>Vocal effects</h3><p>Available effects and bypass states. Do not expose controls that do not yet change the audio.</p></div>
+<div class="card"><span class="tag">MIDI</span><h3>Control connectivity</h3><p>Input/output connection, channel, incoming note and CC activity, plus browser/OS capability state.</p></div>
+</div>
+<h2>5. Interaction and safety constraints</h2>
+<ul>
+<li>Microphone monitoring is OFF by default and requires explicit user activation.</li>
+<li>No silent microphone-to-speaker routing or unintentional feedback path.</li>
+<li>Do not imply pitch correction, echo or effects are active before the relevant DSP is implemented.</li>
+<li>Keep every screen readable when the 1200 × 675 interface is scaled down to phone dimensions.</li>
+<li>Keep the original FM-1 control positions and exact 27-key geometry.</li>
+<li>Use original icons, meters, labels and panel details; do not copy proprietary artwork, presets, Antares branding or another product's exact trade dress.</li>
+</ul>
+<h2>6. Questions for independent review</h2>
+<ol class="questions">
+<li>Does the six-color palette feel coherent? Which color should dominate and which should be reduced?</li>
+<li>Which identity should lead: broadcast console, vintage studio processor, or microphone/monitoring equipment?</li>
+<li>Should the mini-display be primarily a VU meter, oscilloscope, pitch analyzer, or a hybrid?</li>
+<li>What is the best HOME-screen information hierarchy for live vocal use?</li>
+<li>Are the key colors and active states distinguishable at small phone scale?</li>
+<li>Which page concepts are missing or unnecessary for a first testable release?</li>
+<li>Which elements risk looking too close to a specific commercial product and should be made more original?</li>
+</ol>
+<div class="panel"><b>Review instruction</b><p>Return concrete recommendations, not a complete redesign. Separate high-priority usability corrections from optional visual refinements. Keep the physical FM-1 layout and 27-key count unchanged.</p></div>
+</main></body></html>
