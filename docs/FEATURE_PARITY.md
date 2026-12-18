@@ -27,6 +27,7 @@ Rule: a feature is not called shared/complete until the same portable implementa
 - Node WebAssembly parity tests compare quantization, pitch ratio and sequence timing/advance directly against a native C reference-vector executable.
 - AudioWorklet startup fails closed if the shared WASM module or required exports are missing.
 - WebPlayer uses the shared WASM functions for scale quantization, pitch-ratio retune and sequence timing/advance.
+- `web-player/tests/feature-parity.test.mjs` verifies that every row labelled shared has canonical C, WASM and firmware-adapter call sites.
 
 ## Required migration order
 
