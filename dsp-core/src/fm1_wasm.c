@@ -7,6 +7,20 @@
 #include <stdint.h>
 
 static Fm1PitchSlew pitch_state;
+static Fm1PitchGuard pitch_guard;
+
+void fm1_wasm_pitch_guard_reset(void)
+{
+    fm1_pitch_guard_init(&pitch_guard);
+}
+
+float fm1_wasm_pitch_guard_update(float hz, float confidence)
+{
+    float filtered_hz = 0.0f;
+    (void)fm1_pitch_guard_filter(&pitch_guard, hz, confidence, &filtered_hz);
+    return filtered_hz;
+}
+
 
 int fm1_wasm_quantize_midi(int midi_note, unsigned root_pc, unsigned scale_mask)
 {
