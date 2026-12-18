@@ -22,6 +22,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     this.robotPhase = 0;
     this.telephoneLow = 0;
     this.telephoneHigh = 0;
+    this.telephoneInput = 0;
     this.port.onmessage = ({ data }) => {
       if (!data || typeof data !== 'object' || data.type !== 'params' || data.version !== 1) return;
       const next = { ...this.params };
@@ -145,8 +146,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
 
     const inputGain = this.params.inputGain / 127;
     const outputGain = this.params.outputLevel / 127;
-    // Until the shared pitch-shifter is integrated, the worklet is an analyser
-    // and explicitly gated unity monitor only. No correction is implied here.
+    // Pitch estimation and the selected audible character effect share this live path.
     const audible = this.params.monitorEnabled;
     const feedbackAllowed = this.params.feedbackEnabled;
     for (let i = 0; i < output.length; i++) {
@@ -168,7 +168,8 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       } else if (!this.params.bypass && this.params.algorithm === 2) {
         const hpCoefficient = Math.exp(-2 * Math.PI * 280 / sampleRate);
         const lpCoefficient = 1 - Math.exp(-2 * Math.PI * 3400 / sampleRate);
-        this.telephoneHigh = hpCoefficient * (this.telephoneHigh + effected - this.telephoneLow);
+        this.telephoneHigh = hpCoefficient * (this.telephoneHigh + effected - this.telephoneInput);
+        this.telephoneInput = effected;
         this.telephoneLow += lpCoefficient * (this.telephoneHigh - this.telephoneLow);
         effected = this.telephoneLow;
       }
