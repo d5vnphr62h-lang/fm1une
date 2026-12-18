@@ -107,7 +107,7 @@ function syncControls(){
   ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel'].forEach(id=>{
     const el=$(id);if(!el)return;
     state[id]=Number(el.value);
-    if(el.tagName==='INPUT'){$(id+'-value')&&($(id+'-value').textContent=el.value);}
+    if(el.tagName==='INPUT'&&$(id+'-value'))$(id+'-value').textContent=el.value;
   });
   drawTft();syncWorkletParams();
 }
@@ -215,14 +215,14 @@ function onMidiMessage(event){
 function bindKnobs(){
   document.querySelectorAll('[data-knob]').forEach(knob=>{
     const id=knob.dataset.knob;
-    if(!['retune','flex','humanize','vibrato','master'].includes(id))return;
+    if(!['retune','flex','humanize','vibrato','inputGain'].includes(id))return;
     let startY=0,startValue=0;
-    knob.addEventListener('pointerdown',e=>{startY=e.clientY;startValue=id==='master'?state.master:state[id];knob.setPointerCapture(e.pointerId);});
+    knob.addEventListener('pointerdown',e=>{startY=e.clientY;startValue=state[id];knob.setPointerCapture(e.pointerId);});
     knob.addEventListener('pointermove',e=>{
       if(!knob.hasPointerCapture(e.pointerId))return;
       const value=Math.max(0,Math.min(127,Math.round(startValue+(startY-e.clientY))));
-      if(id==='master'){state.master=value;state.outputLevel=value;$('master-value').textContent=value;sendCc('outputLevel',value);syncWorkletParams();return;}
-      state[id]=value;$(id).value=value;$(id+'-value').textContent=value;knob.querySelector('i').style.transform='rotate('+(-135+value/127*270)+'deg)';
+      state[id]=value;$(id).value=String(value);if($(id+'-value'))$(id+'-value').textContent=value;
+      knob.querySelector('i').style.transform='rotate('+(-135+value/127*270)+'deg)';
       sendCc(id,value);syncWorkletParams();
     });
   });
