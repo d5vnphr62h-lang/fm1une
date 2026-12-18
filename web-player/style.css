@@ -174,3 +174,12 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .black-key .slot{width:7px;height:24px;border-radius:4px;background:#171c22;margin-bottom:6px;box-shadow:inset 0 1px 2px #000d}
 .black-key .sub{font-size:10px;font-weight:800;letter-spacing:.03em;color:#e2a36f;line-height:1}
 .key-dot{position:absolute;top:104px;width:5px;height:5px;border-radius:50%;background:#c6ccd4;transform:translateX(-50%);pointer-events:none}
+
+
+/* FM1U transport, monitoring and recording controls */
+#record-button[aria-pressed="true"]{background:linear-gradient(180deg,#c44840,#7f2928);color:#fff}
+#start-button[aria-pressed="true"]{background:linear-gradient(180deg,#c47a42,#8c5734);color:#201516}
+#feedback-button[aria-pressed="true"]{background:linear-gradient(180deg,#c44840,#7f2928);color:#fff}
+#output-route{max-width:92px}
+.media-strip{gap:5px}
+.media-strip .hardware-button{white-space:nowrap}
