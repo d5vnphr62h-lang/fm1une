@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
-const nativeVectors = JSON.parse(execFileSync(new URL('../../build/print_fm1_wasm_vectors', import.meta.url), { encoding: 'utf8' }));
+const nativeVectorTool = fileURLToPath(new URL('../../build/print_fm1_wasm_vectors', import.meta.url));
+const nativeVectors = JSON.parse(execFileSync(nativeVectorTool, { encoding: 'utf8' }));
 const wasmBytes = readFileSync(new URL('../fm1-dsp.wasm', import.meta.url));
 const wasmModule = new WebAssembly.Module(wasmBytes);
 assert.deepEqual(WebAssembly.Module.imports(wasmModule), [],
