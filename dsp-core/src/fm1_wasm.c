@@ -52,24 +52,16 @@ float fm1_wasm_pitch_ratio_update(unsigned source_midi_note,
         return 1.0f;
     }
 
-    const int source_pc = (int)(source_midi_note % 12u);
-    const int target_pc = target_midi_note % 12;
-    int delta = target_pc - source_pc;
-    if (delta > 6) delta -= 12;
-    else if (delta < -6) delta += 12;
-    const int octave_offset =
-        (target_midi_note - (int)source_midi_note - delta) / 12;
-
     const Fm1ScaleContext context = {
         .root_pc = 0u,
         .scale_mask = 0x0FFFu,
         .dt_s = dt_s
     };
 
-    return fm1_pitch_slew_ratio(&pitch_state, &context,
-                                (uint8_t)source_midi_note, target_pc,
-                                octave_offset, (uint8_t)retune,
-                                modulation_cents);
+    return fm1_pitch_slew_note_ratio(&pitch_state, &context,
+                                     (uint8_t)source_midi_note,
+                                     target_midi_note, (uint8_t)retune,
+                                     modulation_cents);
 }
 
 uint32_t fm1_wasm_sequence_step_samples(float bpm,
