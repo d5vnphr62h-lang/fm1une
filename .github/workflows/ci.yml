@@ -29,6 +29,9 @@ jobs:
           sudo apt-get install -y emscripten
       - name: Build native C and WebAssembly DSP
         run: make clean test wasm
+      - name: Run AddressSanitizer and UndefinedBehaviorSanitizer
+        run: |
+          make BUILD_DIR=build-sanitize CFLAGS="-O1 -g -Wall -Wextra -Wpedantic -Werror -std=c11 -fsanitize=address,undefined -fno-omit-frame-pointer" test
       - name: Test WebAssembly parity
         run: node --test web-player/tests/wasm-parity.test.mjs
       - name: Test F0 detector, monitor safety and independent record bus
