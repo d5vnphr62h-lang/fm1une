@@ -25,7 +25,7 @@
         <div class="left-bank">
           <div class="knob-row two">
             <div class="knob-unit"><span class="knob-label">MASTER</span><button class="knob-cap" data-knob="master" aria-label="Master level"><i></i></button><output id="master-value">100</output></div>
-            <div class="knob-unit"><span class="knob-label">SELECT</span><button class="knob-cap" data-knob="select" aria-label="Select control"><i></i></button><output id="select-value">01</output></div>
+            <div class="knob-unit"><span class="knob-label">INPUT GAIN</span><button class="knob-cap" data-knob="inputGain" aria-label="Input gain"><i></i></button><output id="inputGain-value">96</output></div>
           </div>
           <div class="knob-row two">
             <div class="knob-unit"><span class="knob-label">PRESETS</span><button class="knob-cap" data-knob="presets" aria-label="Preset selector"><i></i></button><output>USER</output></div>
@@ -87,6 +87,15 @@
         </div>
       </section>
 
+      <div class="state-controls" hidden aria-hidden="true">
+        <input id="retune" type="range" min="0" max="127" value="24">
+        <input id="flex" type="range" min="0" max="127" value="48">
+        <input id="humanize" type="range" min="0" max="127" value="12">
+        <input id="vibrato" type="range" min="0" max="127" value="0">
+        <input id="inputGain" type="range" min="0" max="127" value="96">
+        <input id="outputLevel" type="range" min="0" max="127" value="100">
+        <output id="outputLevel-value">100</output>
+      </div>
       <footer class="bottom-rail">
         <span>FM1U WEBPLAYER · VOICE PRODUCTION</span>
         <span id="engine-status">CAPTURE / METER READY · PITCH DSP NOT YET CONNECTED</span>
