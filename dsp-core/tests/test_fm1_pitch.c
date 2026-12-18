@@ -51,7 +51,7 @@ int main(void)
     ratio = settle_ratio(&minus_four, &context, 60u, 0, -4);
     assert(near(ratio, 0.0625f, 0.0001f));
 
-    Fm1PitchSlew g_to_c = {0};
+    Fm1PitchSlew absolute_up = {0};\n    for (int i = 0; i < 300; ++i) {\n        ratio = fm1_pitch_slew_note_ratio(&absolute_up, &context, 69u, 72, 0u, 0.005f, 0.0f);\n    }\n    assert(near(ratio, exp2f(3.0f / 12.0f), 0.001f));\n    Fm1PitchSlew absolute_down = {0};\n    for (int i = 0; i < 300; ++i) {\n        ratio = fm1_pitch_slew_note_ratio(&absolute_down, &context, 69u, 48, 0u, 0.005f, 0.0f);\n    }\n    assert(near(ratio, exp2f(-21.0f / 12.0f), 0.001f));\n\n    Fm1PitchSlew g_to_c = {0};
     ratio = settle_ratio(&g_to_c, &context, 67u, 0, 0);
     assert(near(ratio, exp2f(5.0f / 12.0f), 0.001f));
 
