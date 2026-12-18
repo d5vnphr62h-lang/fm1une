@@ -33,7 +33,6 @@ int main(void)
     assert(fm1_quantize_midi_note(63, &context) == 62);
     assert(fm1_quantize_midi_note(67, &context) == 67);
     assert(fm1_quantize_midi_note(-1, &context) == -1);
-    assert(fm1_quantize_midi_note(61, &empty) == 61);
 
     const Fm1ScaleContext empty = {.root_pc = 0u, .scale_mask = 0x0000u, .dt_s = 0.005f};
     assert(fm1_quantize_midi_note(61, &empty) == 61);
