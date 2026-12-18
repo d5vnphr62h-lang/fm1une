@@ -21,6 +21,15 @@ int main(void)
     assert(fm1_wasm_quantize_midi(61, 0u, 0u) == 61);
     assert(fm1_wasm_quantize_midi(-1, 0u, c_major) == -1);
 
+    fm1_wasm_pitch_guard_reset();
+    assert(fm1_wasm_pitch_guard_update(220.0f, 0.60f) == 0.0f);
+    assert(nearf(fm1_wasm_pitch_guard_update(220.0f, 0.80f), 220.0f, 0.001f));
+    assert(nearf(fm1_wasm_pitch_guard_update(440.0f, 0.95f), 220.0f, 0.001f));
+    (void)fm1_wasm_pitch_guard_update(440.0f, 0.95f);
+    (void)fm1_wasm_pitch_guard_update(441.0f, 0.95f);
+    assert(nearf(fm1_wasm_pitch_guard_update(439.5f, 0.95f), 439.5f, 0.001f));
+    assert(fm1_wasm_pitch_guard_update(440.0f, 0.50f) == 0.0f);
+
     fm1_wasm_pitch_ratio_reset();
     float ratio = 1.0f;
     for (unsigned i = 0u; i < 300u; ++i) {
