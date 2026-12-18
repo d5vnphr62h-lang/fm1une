@@ -36,7 +36,7 @@ int main(void)
 
     fm1_wasm_pitch_ratio_reset();
     assert(fm1_wasm_pitch_ratio_update(69u, -1, 0u, 0.005f, 0.0f) == 1.0f);
-    assert(fm1_wasm_pitch_ratio_update(69u, 72, 0u, NAN, 0.0f) == 1.0f);
+    assert(fm1_wasm_pitch_ratio_update(69u, 72, 0u, 0.005f, NAN) == 1.0f);\n\n    fm1_wasm_pitch_ratio_reset();\n    for (unsigned i = 0u; i < 300u; ++i) {\n        ratio = fm1_wasm_pitch_ratio_update(69u, 72, 0u, NAN, 0.0f);\n    }\n    assert(nearf(ratio, exp2f(3.0f / 12.0f), 0.001f));
 
     assert(fm1_wasm_sequence_step_samples(120.0f, 0.0f, 16u, 0u, 48000u) == 6000u);
     assert(fm1_wasm_sequence_step_samples(120.0f, 0.5f, 16u, 0u, 48000u) == 7500u);
