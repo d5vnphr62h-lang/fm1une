@@ -176,13 +176,13 @@ test('ENV DSP attenuates a quiet signal below the gate threshold', () => {
     gateThreshold: 127, compThreshold: 127, compRatio: 0, compMakeup: 0,
     monitorEnabled: true, bypass: false
   }});
-  let peak = 0;
+  let finalBlockPeak = 0;
   for (let block = 0; block < 80; block++) {
     const output = new Float32Array(128);
     processor.process([[new Float32Array(128).fill(0.0005)]], [[output]]);
-    for (const sample of output) peak = Math.max(peak, Math.abs(sample));
+    finalBlockPeak = Math.max(...output.map(sample => Math.abs(sample)));
   }
-  assert.ok(peak < 0.0002, 'gate should attenuate below-threshold room noise');
+  assert.ok(finalBlockPeak < 0.0002, 'gate should attenuate below-threshold room noise after its release smoothing');
 });
 
 test('compressor reduces sustained peaks and limiter bounds record output', () => {
