@@ -22,6 +22,9 @@ typedef struct {
 /* Returns the nearest enabled absolute pitch class (0..11). Empty mask passes input through. */
 int fm1_quantize_pitch_class(int pitch_class, const Fm1ScaleContext *context);
 
+/* Quantizes an absolute MIDI note while preserving its nearest octave. */
+int fm1_quantize_midi_note(int midi_note, const Fm1ScaleContext *context);
+
 /*
  * Returns target frequency / source frequency. source_midi_note is the input
  * note anchor; target_pitch_class is quantized against context. octave_offset
