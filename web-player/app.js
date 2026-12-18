@@ -20,7 +20,7 @@ const PAGE_KNOBS = {
   HOME:['inputGain','outputLevel','retune','flex'],
   PITCH:['retune','flex','humanize','vibrato'],
   INPUT:['inputGain','outputLevel','inputGain','outputLevel'],
-  FX:['feedbackEnabled','outputLevel','vibrato','humanize'],
+  FX:['outputLevel','retune','vibrato','humanize'],
   ECHO:['feedbackEnabled','vibrato','humanize','outputLevel'],
   SCALE:['root','scale','retune','flex'],
   MIDI:['inputGain','outputLevel','retune','vibrato'],
@@ -42,7 +42,7 @@ function loadPreset(index){selectedPreset=(index+16)%16;const p=selectedPreset<1
 function saveUserPreset(){const index=selectedPreset>=12?selectedPreset-12:selectedSlot;let all;try{all=JSON.parse(localStorage.getItem('fm1une.userPresets.v1')||'[]');}catch{all=[];}
   all=Array.isArray(all)?all:[];all[index]=presetSnapshot({...state,name:'USER '+(index+1)});try{localStorage.setItem('fm1une.userPresets.v1',JSON.stringify(all));selectedPreset=12+index;$('engine-status').textContent='SAVED USER SLOT '+(index+1)+' · LOCAL DEVICE STORAGE';}catch{$('engine-status').textContent='SAVE FAILED · BROWSER STORAGE UNAVAILABLE';}
 }
-function setPage(page){state.page=page;document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x.dataset.page===page));const ids=PAGE_KNOBS[page]||PAGE_KNOBS.HOME;document.querySelectorAll('.right-knob-row [data-knob]').forEach((el,i)=>{const id=ids[i];el.dataset.control=id;el.setAttribute('aria-label','KNOB'+(i+1)+' '+id);});$('engine-status').textContent=page+' PAGE · KNOBS 1–4 ASSIGNED';}
+function setPage(page){state.page=page;document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x.dataset.page===page));const ids=PAGE_KNOBS[page]||PAGE_KNOBS.HOME;document.querySelectorAll('.right-knob-row [data-knob]').forEach((el,i)=>{const id=ids[i];el.dataset.control=id;el.setAttribute('aria-label','KNOB'+(i+1)+' '+id);});$('engine-status').textContent=(page==='ARP'||page==='SEQ')?page+' · NOT IMPLEMENTED YET':page+' PAGE · KNOBS 1–4 ASSIGNED';}
 function adjustControl(id,delta){if(id==='feedbackEnabled'){setFeedback(delta>0?!state.feedbackEnabled:!state.feedbackEnabled);return;}
   if(id==='root'||id==='scale'){const el=$(id);const max=id==='root'?11:2;el.value=String((Number(el.value)+Math.sign(delta)+max+1)%(max+1));syncControls();sendCc(id,el.value);return;}
   const el=$(id);if(!el)return;const value=Math.max(0,Math.min(127,Number(el.value)+delta));el.value=String(value);syncControls();sendCc(id,value);
