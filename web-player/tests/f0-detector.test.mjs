@@ -166,3 +166,53 @@ test('telephone algorithm filters the live audio output', () => {
   assert.ok(monitor.some((sample, i) => Math.abs(sample - input[i]) > 1e-4));
   assert.deepEqual([...monitor], [...record]);
 });
+
+
+test('ENV DSP attenuates a quiet signal below the gate threshold', () => {
+  const processor = createProcessor();
+  processor.port.onmessage({ data: {
+    type: 'params', version: 1, mode: 'scale', activeTargetMidi: null,
+    rootPc: 0, scaleMask: 0xAB5, inputGain: 127, outputLevel: 127,
+    gateThreshold: 127, compThreshold: 127, compRatio: 0, compMakeup: 0,
+    monitorEnabled: true, bypass: false
+  }});
+  let peak = 0;
+  for (let block = 0; block < 80; block++) {
+    const output = new Float32Array(128);
+    processor.process([[new Float32Array(128).fill(0.0005)]], [[output]]);
+    for (const sample of output) peak = Math.max(peak, Math.abs(sample));
+  }
+  assert.ok(peak < 0.0002, 'gate should attenuate below-threshold room noise');
+});
+
+test('compressor reduces sustained peaks and limiter bounds record output', () => {
+  const processor = createProcessor();
+  processor.port.onmessage({ data: {
+    type: 'params', version: 1, mode: 'scale', activeTargetMidi: null,
+    rootPc: 0, scaleMask: 0xAB5, inputGain: 127, outputLevel: 127,
+    gateThreshold: 0, compThreshold: 0, compRatio: 127, compMakeup: 0,
+    monitorEnabled: true, bypass: false
+  }});
+  let peak = 0;
+  for (let block = 0; block < 100; block++) {
+    const input = new Float32Array(128);
+    for (let i = 0; i < input.length; i++) input[i] = 0.9 * Math.sin(2 * Math.PI * 440 * (block * 128 + i) / 48000);
+    const record = new Float32Array(128);
+    processor.process([[input]], [[new Float32Array(128)], [record]]);
+    for (const sample of record) peak = Math.max(peak, Math.abs(sample));
+  }
+  assert.ok(peak <= 0.89126, 'limiter must cap output below -1 dBFS');
+  assert.ok(peak < 0.75, 'strong compression should reduce sustained peaks');
+});
+
+test('ENV processing is bypassed when bypass is enabled', () => {
+  const processor = createProcessor();
+  processor.port.onmessage({ data: {
+    type: 'params', version: 1, mode: 'scale', activeTargetMidi: null,
+    inputGain: 127, outputLevel: 127, gateThreshold: 127, compThreshold: 0,
+    compRatio: 127, compMakeup: 127, monitorEnabled: true, bypass: true
+  }});
+  const input = new Float32Array(128).fill(0.25), output = new Float32Array(128);
+  processor.process([[input]], [[output]]);
+  assert.ok(output.every(sample => Math.abs(sample - 0.25) < 1e-6));
+});
