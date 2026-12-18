@@ -66,6 +66,24 @@ uint32_t fm1_sequence_step_samples(const Fm1Sequence *sequence,
     return (uint32_t)(samples + 0.5);
 }
 
+int16_t fm1_sequence_resolve_note(int16_t last_note, int16_t step_note,
+                                  uint8_t tie, int16_t *next_last_note)
+{
+    if (next_last_note == NULL) return -1;
+
+    if (tie != 0u && last_note >= 0 && last_note <= 127) {
+        *next_last_note = last_note;
+        return last_note;
+    }
+    if (step_note >= 0 && step_note <= 127) {
+        *next_last_note = step_note;
+        return step_note;
+    }
+
+    *next_last_note = -1;
+    return -1;
+}
+
 int fm1_sequence_next_index(const Fm1Sequence *sequence,
                             uint8_t current_index,
                             uint8_t *next_index)
