@@ -13,6 +13,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       quantizeMidi: getExport('fm1_wasm_quantize_midi'),
       resetPitch: getExport('fm1_wasm_pitch_ratio_reset'),
       pitchRatio: getExport('fm1_wasm_pitch_ratio_update'),
+      sequenceResolveNote: getExport('fm1_wasm_sequence_resolve_note'),
       sequenceStepSamples: getExport('fm1_wasm_sequence_step_samples'),
       sequenceNextIndex: getExport('fm1_wasm_sequence_next_index')
     };
@@ -158,18 +159,12 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
 
   applySequenceStep() {
     const step = this.sequence.steps[this.sequenceIndex];
-    if (step.tie && this.sequenceLastNote >= 0) {
-      this.sequenceTargetMidi = this.sequenceLastNote;
-      this.sequenceRest = false;
-    } else if (step.note >= 0) {
-      this.sequenceTargetMidi = step.note;
-      this.sequenceLastNote = step.note;
-      this.sequenceRest = false;
-    } else {
-      this.sequenceTargetMidi = null;
-      this.sequenceLastNote = -1;
-      this.sequenceRest = true;
-    }
+    const resolvedNote = this.sharedDsp.sequenceResolveNote(
+      this.sequenceLastNote, step.note, step.tie ? 1 : 0
+    );
+    this.sequenceTargetMidi = resolvedNote >= 0 ? resolvedNote : null;
+    this.sequenceLastNote = resolvedNote;
+    this.sequenceRest = resolvedNote < 0;
     this.sequenceFxPunch = step.fx_punch;
     this.sequenceRetune = Math.max(0, Math.min(127, Math.round(step.retune_ms * 127 / 500)));
   }
