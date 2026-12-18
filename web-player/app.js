@@ -215,7 +215,7 @@ function onMidiMessage(event){
 function bindKnobs(){
   document.querySelectorAll('[data-knob]').forEach(knob=>{
     const id=knob.dataset.knob;
-    if(!['retune','flex','humanize','vibrato','inputGain'].includes(id))return;
+    if(!['retune','flex','humanize','vibrato','inputGain','outputLevel'].includes(id))return;
     let startY=0,startValue=0;
     knob.addEventListener('pointerdown',e=>{startY=e.clientY;startValue=state[id];knob.setPointerCapture(e.pointerId);});
     knob.addEventListener('pointermove',e=>{
