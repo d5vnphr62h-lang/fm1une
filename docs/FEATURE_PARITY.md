@@ -24,7 +24,7 @@ Rule: a feature is not called shared/complete until the same portable implementa
 - Strict native C11 build with `-Wall -Wextra -Wpedantic -Werror`.
 - Native unit tests for pitch quantization, absolute-note pitch slew, sequence sanitization/timing/advance, WASM ABI wrappers and firmware runtime adapter.
 - Emscripten build of a self-contained WebAssembly module from the same C sources.
-- Node WebAssembly parity tests for quantization, pitch ratio and sequence timing/advance.
+- Node WebAssembly parity tests compare quantization, pitch ratio and sequence timing/advance directly against a native C reference-vector executable.
 - AudioWorklet startup fails closed if the shared WASM module or required exports are missing.
 - WebPlayer uses the shared WASM functions for scale quantization, pitch-ratio retune and sequence timing/advance.
 
