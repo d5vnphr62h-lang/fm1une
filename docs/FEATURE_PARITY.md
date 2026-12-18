@@ -1,0 +1,48 @@
+# FM1UNE feature parity matrix
+
+Last reviewed: 2026-12-19  
+Rule: a feature is not called shared/complete until the same portable implementation is used by the WebPlayer and the firmware adapter, with native and WebAssembly tests.
+
+| Feature | WebPlayer | Firmware adapter | Canonical implementation | Status |
+|---|---|---|---|---|
+| Scale/key MIDI quantization | WebAssembly export | Native C adapter | `dsp-core/src/fm1_pitch.c` | Shared and tested |
+| Absolute target-note pitch slew / retune | WebAssembly export | Native C adapter | `dsp-core/src/fm1_pitch.c` | Shared and tested |
+| Sequence BPM/swing step timing | WASM export built; transport integration pending | Native C runtime | `dsp-core/src/fm1_sequence.c` | Core shared; Web transport pending |
+| Sequence advance / loop handling | WASM export built; transport integration pending | Native C runtime | `dsp-core/src/fm1_sequence.c` | Core shared; Web transport pending |
+| YIN F0 tracking and voiced confidence | JavaScript AudioWorklet | Not implemented | Web-only legacy implementation | Not at parity |
+| Dual-head time-domain pitch shifter | JavaScript AudioWorklet | Not implemented | Web-only legacy implementation | Not at parity |
+| Input high-pass, gate and compressor | JavaScript AudioWorklet | Not implemented | Web-only legacy implementation | Not at parity |
+| Four-band EQ | JavaScript AudioWorklet | Not implemented | Web-only legacy implementation | Not at parity |
+| Robot / telephone / feedback effects | JavaScript AudioWorklet | Not implemented | Web-only legacy implementation | Not at parity |
+| Microphone/file capture, monitor and recording | Browser adapter | Hardware audio path unverified | Platform adapters | Platform-specific; firmware blocked on hardware facts |
+| 27-key visual control surface | Browser UI | Physical 27-key map not verified | UI/HAL adapters | Visual constraint retained; physical map unverified |
+| Firmware build / flashing | Not applicable | No verified vendor target | Hardware SDK required | Not buildable/flashable |
+
+## Verified in this branch
+
+- Strict native C11 build with `-Wall -Wextra -Wpedantic -Werror`.
+- Native unit tests for pitch quantization, absolute-note pitch slew, sequence sanitization/timing/advance, WASM ABI wrappers and firmware runtime adapter.
+- Emscripten build of a self-contained WebAssembly module from the same C sources.
+- Node WebAssembly parity tests for quantization, pitch ratio and sequence timing/advance.
+- AudioWorklet startup fails closed if the shared WASM module or required exports are missing.
+- WebPlayer uses the shared WASM functions for scale quantization and pitch-ratio retune.
+
+## Required migration order
+
+1. Connect the WebPlayer sequence transport to the WASM sequence timing/advance exports.
+2. Port the time-domain pitch shifter to the shared C core and use it in both WebAssembly and native firmware adapters.
+3. Port input conditioning, gate, compressor, limiter and EQ into the shared core.
+4. Port the existing robot/telephone/feedback effects where they are appropriate for the device budget.
+5. Add recorded-voice/noise/transient fixtures and compare native C, WASM and hardware output.
+6. Only then assess whether the exact FM-1 hardware can run the complete profile; measure CPU, RAM, latency and thermal behavior.
+
+## Acceptance rule for future work
+
+Every new feature must include:
+- one portable implementation in `dsp-core/`;
+- a WebAssembly adapter used by the WebPlayer;
+- a native adapter used by firmware;
+- deterministic native and WASM tests using the same vectors;
+- explicit hardware validation status where hardware behavior is involved.
+
+A feature may be labelled "Web-only" during migration, but it must never be described as firmware-equivalent until the matrix and tests prove it.
