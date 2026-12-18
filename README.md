@@ -17,6 +17,10 @@ An original, license-clean vocal pitch-correction project for the M-VAVE FM-1. T
 - FM-1 firmware: architecture only; **not flashable**.
 - USB-C/BLE and GarageBand interoperability: requires hardware and platform validation.
 
+## Web deployment
+
+A GitHub Pages workflow is defined at `.github/workflows/pages.yml`. It publishes **only** `web-player/` after a push to `main` or a manual workflow dispatch. The workflow syntax-checks `web-player/app.js` and uploads that directory as the Pages artifact; it does not package firmware or local build output. Repository Pages settings must be configured to use GitHub Actions before the first deployment.
+
 ## Build
 
 ```sh
