@@ -88,7 +88,7 @@ const state = {
   sourceMode:'mic',deviceId:'',running:false,octaveShift:0,targetNote:null,
   retune:24,flex:48,humanize:12,vibrato:0,inputGain:96,outputLevel:100,
   gateThreshold:24,compThreshold:76,compRatio:24,compMakeup:0,
-  root:0,scale:0,bypass:false,monitorEnabled:false,feedbackEnabled:false,recording:false,rms:0,peak:0,clipped:false,f0Hz:0,detectedMidi:null,pitchConfidence:0,pitchTargetMidi:null,pitchCents:0,
+  root:0,scale:0,bypass:false,monitorEnabled:false,feedbackEnabled:false,recording:false,rms:0,peak:0,clipped:false,f0Hz:0,detectedMidi:null,pitchConfidence:0,pitchTargetMidi:null,pitchCents:0,correctionRatio:1,
   status:'STOPPED',page:'HOME',master:100
 };
 let audioContext=null,workletNode=null,sourceNode=null,mediaStream=null,fileAudio=null,fileObjectUrl=null,recordDestination=null,mediaRecorder=null,recordChunks=[];
@@ -126,7 +126,7 @@ function drawTft(){
   x.fillText('CONF '+Math.round(state.pitchConfidence*100)+'%',14,190);
   x.fillText('KEY '+NOTE_NAMES[state.root]+'  '+['MAJOR','MINOR','CHROM'][state.scale],105,190);
   x.fillText('MON '+(state.monitorEnabled?'ON':'OFF')+'  BYP '+(state.bypass?'ON':'OFF'),14,207);
-  x.fillStyle='#c47a42';x.font='bold 7px ui-monospace,monospace';x.fillText('MODE '+ALGORITHM_LABELS[algorithmIndex]+' · F0 ANALYSIS',14,229);
+  x.fillStyle='#c47a42';x.font='bold 7px ui-monospace,monospace';x.fillText('MODE '+ALGORITHM_LABELS[algorithmIndex]+' · PITCH SHIFT',14,229);
 }
 function setStatus(text){state.status=text;drawTft();}
 function currentTarget(){
@@ -245,6 +245,7 @@ async function startAudio(){
         state.pitchTargetMidi=Number.isFinite(e.data.targetMidi)?e.data.targetMidi:null;
         state.pitchConfidence=Number.isFinite(e.data.confidence)?e.data.confidence:0;
         state.pitchCents=Number.isFinite(e.data.cents)?e.data.cents:0;
+        state.correctionRatio=Number.isFinite(e.data.correctionRatio)?e.data.correctionRatio:1;
         drawTft();
       }
     };
