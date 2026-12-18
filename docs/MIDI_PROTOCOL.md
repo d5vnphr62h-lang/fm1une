@@ -28,7 +28,7 @@ The browser prototype sends and accepts Control Change messages on MIDI channel 
 | 29 | Bypass | 0–1 | Outbound only; no DSP bypass or inbound UI sync |
 | 30 | Preset | 0–15 | Proposed only; not implemented |
 
-The 27-key on-screen keyboard is visual note selection only in 0.1. Clicking a key does not transmit CC 20 and does not send MIDI Note On/Off. A future target-key mode will use MIDI Note On/Off as absolute pitch targets, separate from CC key/scale quantization; this is specified in `LIVE_AUDIO_TARGET_MODE.md` but is not implemented yet.
+The 27-key on-screen keyboard sends MIDI Note On on pointer-down and the matching Note Off on pointer-up/cancel (channel 1, velocity 100). These notes are currently control events only; the WebPlayer stores the most recently held note as a target selection, but the AudioWorklet does not yet apply pitch correction. This target-note path is separate from CC key/scale quantization.
 
 ## Bidirectional state
 
@@ -48,4 +48,4 @@ The full project mapping may reserve CC 26 for formant mode and CC 30 for preset
 
 ## Implementation boundary
 
-The current browser prototype is a control-surface demonstration only. It has no F0 detector, pitch shifter, AudioWorklet DSP, BLE-MIDI-specific adapter, or standalone FM-1 firmware. Microphone access is used only for a level meter.
+The current browser prototype includes AudioWorklet capture/metering and a provisional YIN-based fundamental-frequency estimator for a 65–1000 Hz range. It does not yet include a pitch shifter or completed vocal DSP. BLE-MIDI-specific behavior and standalone FM-1 firmware remain unverified/unimplemented. Microphone access is used for analysis and an explicitly gated monitor path.
