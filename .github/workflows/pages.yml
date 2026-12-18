@@ -27,14 +27,20 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Install Emscripten
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y emscripten
       - name: Syntax-check WebPlayer and AudioWorklet
         run: |
           node --check web-player/app.js
           node --check web-player/worklet/fm1-media-processor.js
+      - name: Build native and WebAssembly DSP
+        run: make clean test wasm
+      - name: Test WebAssembly parity
+        run: node --test web-player/tests/wasm-parity.test.mjs
       - name: Test F0 and monitor safety
         run: node --test web-player/tests/f0-detector.test.mjs
-      - name: Test portable DSP core
-        run: make clean test
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
