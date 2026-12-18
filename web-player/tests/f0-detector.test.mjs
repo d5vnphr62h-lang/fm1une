@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-const source = readFileSync(new URL('../worklet/fm1-media-processor.js', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../worklet/fm1-media-processor.js', import.meta.url), 'utf8');\nconst sharedDspModule = new WebAssembly.Module(readFileSync(new URL('../fm1-dsp.wasm', import.meta.url)));
 
 class TestAudioWorkletProcessor {
   constructor() {
@@ -28,7 +28,7 @@ function loadProcessorConstructor(rate = 48000) {
 
 function createProcessor(rate = 48000, module = null) {
   const Processor = loadProcessorConstructor(rate);
-  return new Processor(module ? { processorOptions: { dspModule: module } } : {});
+  return new Processor({ processorOptions: { dspModule: module ?? sharedDspModule } });
 }
 
 test('AudioWorklet refuses to start without the shared DSP WebAssembly module', () => {
