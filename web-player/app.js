@@ -8,10 +8,10 @@ const $ = (id) => document.getElementById(id);
 const state = {
   sourceMode:'mic',deviceId:'',running:false,octaveShift:0,targetNote:null,
   retune:24,flex:48,humanize:12,vibrato:0,inputGain:96,outputLevel:100,
-  root:0,scale:0,bypass:false,monitorEnabled:false,rms:0,peak:0,clipped:false,f0Hz:0,detectedMidi:null,pitchConfidence:0,pitchTargetMidi:null,pitchCents:0,
+  root:0,scale:0,bypass:false,monitorEnabled:false,feedbackEnabled:false,recording:false,rms:0,peak:0,clipped:false,f0Hz:0,detectedMidi:null,pitchConfidence:0,pitchTargetMidi:null,pitchCents:0,
   status:'STOPPED',page:'HOME',master:100
 };
-let audioContext=null,workletNode=null,sourceNode=null,mediaStream=null,fileAudio=null,fileObjectUrl=null;
+let audioContext=null,workletNode=null,sourceNode=null,mediaStream=null,fileAudio=null,fileObjectUrl=null,recordDestination=null,mediaRecorder=null,recordChunks=[];
 let midiAccess=null,midiOutput=null,midiInputs=[],meterFrame=0,startGeneration=0;
 const keyElements=new Map();
 const heldNotes=new Map();
@@ -106,7 +106,7 @@ function syncWorkletParams(){
   workletNode.port.postMessage({type:'params',version:1,mode:state.targetNote===null?'scale':'target-key',
     activeTargetMidi:state.targetNote,fallbackMode:'scale',rootPc:state.root,scaleMask:SCALE_MASKS[state.scale],
     retune:state.retune,flex:state.flex,humanize:state.humanize,vibrato:state.vibrato,
-    inputGain:state.inputGain,outputLevel:state.outputLevel,monitorEnabled:state.monitorEnabled,bypass:state.bypass});
+    inputGain:state.inputGain,outputLevel:state.outputLevel,monitorEnabled:state.monitorEnabled,feedbackEnabled:state.feedbackEnabled,bypass:state.bypass});
 }
 function syncControls(){
   ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel'].forEach(id=>{
@@ -128,6 +128,9 @@ function refreshInputDevices(){
 function stopMeterLoop(){if(meterFrame){cancelAnimationFrame(meterFrame);meterFrame=0;}}
 async function stopAudio(){
   startGeneration++;state.running=false;stopMeterLoop();
+  if(mediaRecorder&&mediaRecorder.state!=='inactive'){try{mediaRecorder.stop();}catch{}} mediaRecorder=null;recordDestination=null;recordChunks=[];state.recording=false;
+  $('record-button').setAttribute('aria-pressed','false');$('record-button').textContent='REC';
+  $('start-button').setAttribute('aria-pressed','false');$('start-button').textContent='PLAY/STOP';
   try{sourceNode?.disconnect();}catch{} try{workletNode?.disconnect();}catch{}
   sourceNode=null;
   if(workletNode){workletNode.port.onmessage=null;workletNode=null;}
@@ -135,7 +138,8 @@ async function stopAudio(){
   if(fileAudio){fileAudio.pause();fileAudio.removeAttribute('src');fileAudio.load();fileAudio=null;}
   if(fileObjectUrl){URL.revokeObjectURL(fileObjectUrl);fileObjectUrl=null;}
   if(audioContext){const ctx=audioContext;audioContext=null;await ctx.close().catch(()=>{});}
-  state.rms=0;state.peak=0;state.clipped=false;state.f0Hz=0;state.detectedMidi=null;state.pitchConfidence=0;state.pitchTargetMidi=null;state.pitchCents=0;state.monitorEnabled=false;
+  state.rms=0;state.peak=0;state.clipped=false;state.f0Hz=0;state.detectedMidi=null;state.pitchConfidence=0;state.pitchTargetMidi=null;state.pitchCents=0;state.monitorEnabled=false;state.feedbackEnabled=false;
+  $('feedback-button').setAttribute('aria-pressed','false');$('feedback-button').textContent='FB OFF';
   $('monitor-button').setAttribute('aria-pressed','false');$('monitor-button').textContent='MONITOR OFF';
   $('audio-led').classList.remove('on');$('audio-status').textContent='INPUT OFF';
   setStatus('STOPPED');
@@ -174,10 +178,11 @@ async function startAudio(){
       sourceNode=audioContext.createMediaStreamSource(mediaStream);
     }
     sourceNode.connect(workletNode);workletNode.connect(audioContext.destination);
+    recordDestination=audioContext.createMediaStreamDestination();workletNode.connect(recordDestination);
     syncWorkletParams();await audioContext.resume();
     if(fileAudio)await fileAudio.play();
     if(generation!==startGeneration)throw new DOMException('Start cancelled','AbortError');
-    state.running=true;$('audio-led').classList.add('on');
+    state.running=true;$('start-button').setAttribute('aria-pressed','true');$('start-button').textContent='STOP';$('audio-led').classList.add('on');
     $('audio-status').textContent=state.sourceMode==='file'?'FILE INPUT ACTIVE':'MIC INPUT ACTIVE';
     setStatus(state.sourceMode==='file'?'FILE INPUT':'MIC INPUT');
     if(state.sourceMode==='mic')await refreshInputDevices();
@@ -186,6 +191,28 @@ async function startAudio(){
     setStatus(error.name==='NotAllowedError'?'MIC PERMISSION DENIED':error.name==='NotFoundError'?'NO INPUT DEVICE':error.name==='AbortError'?'START CANCELLED':'AUDIO ERROR');
   }
 }
+function setFeedback(on){
+  state.feedbackEnabled=Boolean(on);
+  $('feedback-button').setAttribute('aria-pressed',String(state.feedbackEnabled));
+  $('feedback-button').textContent=state.feedbackEnabled?'FB ON':'FB OFF';
+  syncWorkletParams();drawTft();
+}
+function startRecording(){
+  if(!state.running||!recordDestination){$('engine-status').textContent='START AUDIO BEFORE RECORDING';return;}
+  if(!window.MediaRecorder){$('engine-status').textContent='RECORDING UNAVAILABLE IN THIS BROWSER';return;}
+  try{
+    recordChunks=[];mediaRecorder=new MediaRecorder(recordDestination.stream);
+    mediaRecorder.ondataavailable=e=>{if(e.data&&e.data.size)recordChunks.push(e.data);};
+    mediaRecorder.onstop=()=>{
+      if(!recordChunks.length)return;
+      const blob=new Blob(recordChunks,{type:mediaRecorder?.mimeType||'audio/webm'});
+      const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='FM1U-recording-'+new Date().toISOString().replace(/[:.]/g,'-')+'.webm';a.click();
+      setTimeout(()=>URL.revokeObjectURL(url),30000);recordChunks=[];
+    };
+    mediaRecorder.start();state.recording=true;$('record-button').textContent='REC ●';$('record-button').setAttribute('aria-pressed','true');$('engine-status').textContent='RECORDING PROCESSED OUTPUT';
+  }catch(error){$('engine-status').textContent='RECORD ERROR · '+error.name;}
+}
+function stopRecording(){if(mediaRecorder&&mediaRecorder.state!=='inactive')mediaRecorder.stop();state.recording=false;$('record-button').textContent='REC';$('record-button').setAttribute('aria-pressed','false');}
 function setMonitor(on){
   state.monitorEnabled=Boolean(on);
   $('monitor-button').setAttribute('aria-pressed',String(state.monitorEnabled));
@@ -243,8 +270,11 @@ function bindKnobs(){
 function bindUi(){
   $('source-mode').addEventListener('change',e=>{state.sourceMode=e.target.value;if(state.running)startAudio();});
   $('mic-device').addEventListener('change',e=>{state.deviceId=e.target.value;if(state.running)startAudio();});
-  $('start-button').addEventListener('click',startAudio);$('stop-button').addEventListener('click',stopAudio);
+  $('start-button').addEventListener('click',()=>state.running?stopAudio():startAudio());
+  $('record-button').addEventListener('click',()=>state.recording?stopRecording():startRecording());
   $('monitor-button').addEventListener('click',()=>setMonitor(!state.monitorEnabled));
+  $('feedback-button').addEventListener('click',()=>setFeedback(!state.feedbackEnabled));
+  $('output-route').addEventListener('change',e=>{const route=e.target.value;$('engine-status').textContent=route==='system'?'OUTPUT ROUTED BY IOS / BROWSER':route==='speaker'?'SELECT SPEAKER IN IOS OUTPUT ROUTER':'SELECT BLUETOOTH IN IOS OUTPUT ROUTER';});
   $('bypass-button').addEventListener('click',()=>setBypass(!state.bypass));
   $('midi-connect').addEventListener('click',connectMidi);
   ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel'].forEach(id=>$(id).addEventListener('input',()=>{syncControls();sendCc(id,$(id).value);}));
