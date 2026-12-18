@@ -43,6 +43,15 @@ int main(void)
     assert(fm1_sequence_step_samples(&sequence, 48000u, 0u) == 7500u);
     assert(fm1_sequence_step_samples(&sequence, 48000u, 1u) == 4500u);
 
+    int16_t last_note = -1;
+    assert(fm1_sequence_resolve_note(last_note, 60, 0u, &last_note) == 60);
+    assert(last_note == 60);
+    assert(fm1_sequence_resolve_note(last_note, 67, 1u, &last_note) == 60);
+    assert(last_note == 60);
+    assert(fm1_sequence_resolve_note(last_note, -1, 0u, &last_note) == -1);
+    assert(last_note == -1);
+    assert(fm1_sequence_resolve_note(60, 64, 0u, NULL) == -1);
+
     uint8_t next = 99u;
     assert(fm1_sequence_next_index(&sequence, 14u, &next) == 1);
     assert(next == 15u);
