@@ -87,7 +87,8 @@ function bindUtilityKnobs(){document.querySelectorAll('[data-knob]').forEach(kno
 });}
 
 const NOTE_NAMES = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
-const MIDI_CHANNEL = 0;\nconst DEFAULT_SEQUENCE_STEPS = [
+const MIDI_CHANNEL = 0;
+const DEFAULT_SEQUENCE_STEPS = [
   {note:60,tie:false,retune_ms:12,fx_punch:'none'},
   {note:60,tie:true,retune_ms:12,fx_punch:'none'},
   {note:64,tie:false,retune_ms:15,fx_punch:'none'},
@@ -113,7 +114,8 @@ const state = {
   retune:24,flex:48,humanize:12,vibrato:0,inputGain:96,outputLevel:100,
   gateThreshold:24,compThreshold:76,compRatio:24,compMakeup:0,eqHighpass:24,eqLowMid:64,eqPresence:64,eqAir:0,
   root:0,scale:0,bypass:false,monitorEnabled:false,feedbackEnabled:false,recording:false,rms:0,peak:0,clipped:false,f0Hz:0,detectedMidi:null,pitchConfidence:0,pitchTargetMidi:null,pitchCents:0,correctionRatio:1,
-  seqBpm:50,seqSwing:14,seqLength:127,seqLoop:127,sequencePlaying:false,\n  status:'STOPPED',page:'HOME',master:100
+  seqBpm:50,seqSwing:14,seqLength:127,seqLoop:127,sequencePlaying:false,
+  status:'STOPPED',page:'HOME',master:100
 };
 let audioContext=null,workletNode=null,sourceNode=null,mediaStream=null,fileAudio=null,fileObjectUrl=null,recordDestination=null,mediaRecorder=null,recordChunks=[];
 let midiAccess=null,midiOutput=null,midiInputs=[],meterFrame=0,startGeneration=0;
@@ -243,7 +245,7 @@ function syncControls(){
     state[id]=Number(el.value);
     if(el.tagName==='INPUT'&&$(id+'-value'))$(id+'-value').textContent=el.value;
   });
-  drawTft();syncWorkletParams();
+  drawTft();syncWorkletParams();if(state.page==='SEQ')syncSequence();
 }
 function refreshInputDevices(){
   if(!navigator.mediaDevices?.enumerateDevices)return Promise.resolve();
