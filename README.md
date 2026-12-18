@@ -35,7 +35,7 @@ A GitHub Pages workflow is defined at `.github/workflows/pages.yml`. It publishe
 ## Build
 
 ```sh
-make test wasm-test
+make test wasm-test parity-check
 ```
 
 The C core has no dynamic allocation in its per-step function. It is intentionally independent of Web Audio, MIDI, and device-specific firmware code.
