@@ -137,6 +137,8 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
 
     const inputGain = this.params.inputGain / 127;
     const outputGain = this.params.outputLevel / 127;
+    // Until the shared pitch-shifter is integrated, the worklet is an analyser
+    // and explicitly gated unity monitor only. No correction is implied here.
     const audible = this.params.monitorEnabled;
     for (let i = 0; i < output.length; i++) {
       const sample = input[i] * inputGain;
