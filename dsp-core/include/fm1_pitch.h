@@ -29,7 +29,7 @@ int fm1_quantize_pitch_class(int pitch_class, const Fm1ScaleContext *context);
  * Invalid pointers or non-finite modulation return 1.0f. Invalid dt_s uses 5 ms.
  * A non-finite or out-of-range initialized state is reset before processing.
  */
-float fm1_pitch_slew_ratio(Fm1PitchSlew *state,
+/* Absolute MIDI-note target variant; target note is not scale-quantized. */\nfloat fm1_pitch_slew_note_ratio(Fm1PitchSlew *state,\n                                const Fm1ScaleContext *context,\n                                uint8_t source_midi_note,\n                                int target_midi_note,\n                                uint8_t retune,\n                                float modulation_cents);\n\nfloat fm1_pitch_slew_ratio(Fm1PitchSlew *state,
                            const Fm1ScaleContext *context,
                            uint8_t source_midi_note,
                            int target_pitch_class,
