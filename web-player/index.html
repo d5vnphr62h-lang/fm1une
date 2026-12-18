@@ -42,7 +42,7 @@
             <button class="hardware-button" data-page="PITCH">SEL</button>
             <button class="hardware-button" data-page="ENV">ENV</button>
             <button class="hardware-button" data-page="ECHO">LFO</button>
-            <button class="hardware-button" data-page="SCALE">EDIT</button>
+            <button class="hardware-button" data-page="EQ">EDIT</button>
             <button class="hardware-button" data-page="MIDI">GLO</button>
             <button class="hardware-button active" data-page="HOME">HOME</button>
             <button class="hardware-button" id="save-button">SAVE</button>
@@ -87,6 +87,10 @@
         <input id="compThreshold" type="range" min="0" max="127" value="76">
         <input id="compRatio" type="range" min="0" max="127" value="24">
         <input id="compMakeup" type="range" min="0" max="127" value="0">
+        <input id="eqHighpass" type="range" min="0" max="127" value="24">
+        <input id="eqLowMid" type="range" min="0" max="127" value="64">
+        <input id="eqPresence" type="range" min="0" max="127" value="64">
+        <input id="eqAir" type="range" min="0" max="127" value="0">
         <output id="outputLevel-value">100</output>
       </div>
       <footer class="bottom-rail">
