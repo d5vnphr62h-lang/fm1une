@@ -2,9 +2,9 @@
 
 ## Live Media Player
 - The browser currently captures microphone/lavalier or audio-file input and runs a provisional YIN-style F0 estimator in an AudioWorklet. The estimator has synthetic sine-wave tests, but has not yet been validated against recorded singing, consonants, breathy voice, vibrato, background noise or real iPhone audio.
-- The current AudioWorklet output is an opt-in unity monitor with attenuation-only input/output gain. It does **not** pitch-shift or pitch-correct the audio. The live pitch target and cents display are analysis telemetry, not evidence of audible correction.
-- Formant preservation, retune/glide application to audio, flex-tune behavior, humanize, vibrato processing, echo/FX, recording/export and persistent preset management are not implemented.
-- Microphone monitoring is OFF by default. Enabling it can create acoustic feedback; use headphones and begin at low output level.
+- The AudioWorklet output is an opt-in monitor with input/output gain and a bounded feedback-mode toggle. It does **not** pitch-shift or pitch-correct the audio. The REC control records the current processed-output bus (currently monitored pass-through), not a pitch-corrected signal. The live pitch target and cents display are analysis telemetry, not evidence of audible correction.
+- Formant preservation, retune/glide application to audio, flex-tune behavior, humanize, vibrato processing, echo/FX and persistent preset management are not implemented. Recording is a first-pass browser MediaRecorder export and requires iPhone validation.
+- Microphone monitoring is OFF by default. Feedback mode is a separate explicit control and remains output-bounded; it is not a guarantee of safe acoustic behavior. Use low output levels. Bluetooth output is subject to iOS routing and codec latency; the web app cannot reliably force the iPhone speaker or a specific Bluetooth device on iOS.
 - Browser capture requires a secure context and a user gesture. Device selection labels and input routing depend on browser/OS support.
 - iOS Chrome and Safari use platform WebKit. Microphone and Web Audio behavior must be tested on the target iPhone/iOS version; browser success on desktop is not proof of iPhone behavior.
 - Web MIDI is available only in supported browser/OS combinations. iOS support must be verified on the target device.
