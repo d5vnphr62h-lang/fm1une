@@ -3,11 +3,12 @@
 ## Objective
 Deliver FM1U as a native iOS Audio Unit Extension that can be inserted into a GarageBand vocal/audio track as an effect. The browser WebPlayer remains independently usable; it is not embedded as an AU and does not become an AU merely by running in Safari or Chrome.
 
-## Product split
-1. **FM1U WebPlayer** — browser-based capture, tuner/analysis, live control surface, portable prototype and quick testing.
-2. **FM1U AUv3 Effect** — native audio input/output extension for GarageBand. This is the first native AU target because the primary use case is processing a live vocal/audio track.
-3. **FM1U Companion App** — optional containing app for onboarding, preset management, permissions, diagnostics, and standalone testing.
-4. **Shared DSP** — portable C/C++ DSP library shared between WebAssembly/WebAudio and AUv3 where practical. Platform-specific audio I/O, UI, MIDI and lifecycle code remains in adapters.
+## Three product tracks
+1. **FM1U Live Media Player** — standalone browser application for capture, tuner/analysis, live controls, vocal processing and recording/export.
+2. **GarageBand integration** — separate MIDI, recording workflow, transport and eventual host-audio adapters. MIDI is control data, not vocal audio.
+3. **FM1U Audio Unit** — native iOS Audio Unit Extension for GarageBand and other AUv3 hosts. The initial target is a Voice Processor Effect because the primary use case is processing a live vocal/audio track.
+
+**Shared DSP** is a cross-cutting library, not a fourth product. The AUv3 extension requires a containing iOS app target for packaging/signing, but that container is not a separate FM1U product. Platform-specific audio I/O, UI, MIDI and lifecycle code remains in adapters.
 
 ## GarageBand workflow target
 - Create or open a GarageBand project.
