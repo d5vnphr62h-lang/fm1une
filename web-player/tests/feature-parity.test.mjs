@@ -17,7 +17,8 @@ test('every feature labelled shared has a canonical portable C implementation', 
     'Absolute target-note pitch slew / retune',
     'Sequence BPM/swing step timing',
     'Sequence advance / loop handling',
-    'Sequence tie/rest semantics'
+    'Sequence tie/rest semantics',
+    'Voiced-confidence hysteresis and octave-jump guard'
   ]) {
     const row = parity.split('\n').find((line) => line.startsWith('| ' + label + ' |'));
     assert.ok(row, 'missing parity row: ' + label);
@@ -25,6 +26,7 @@ test('every feature labelled shared has a canonical portable C implementation', 
   }
   assert.match(pitch, /int fm1_quantize_midi_note\(/);
   assert.match(pitch, /float fm1_pitch_slew_note_ratio\(/);
+  assert.match(pitch, /int fm1_pitch_guard_filter\(/);
   assert.match(sequence, /uint32_t fm1_sequence_step_samples\(/);
   assert.match(sequence, /int fm1_sequence_next_index\(/);
   assert.match(sequence, /int16_t fm1_sequence_resolve_note\(/);
@@ -34,6 +36,7 @@ test('WebAssembly and firmware adapters call the canonical C functions', () => {
   for (const symbol of [
     'fm1_quantize_midi_note',
     'fm1_pitch_slew_note_ratio',
+    'fm1_pitch_guard_filter',
     'fm1_sequence_step_samples',
     'fm1_sequence_next_index',
     'fm1_sequence_resolve_note'
@@ -47,6 +50,7 @@ test('WebPlayer uses WASM for every feature currently marked shared', () => {
   for (const call of [
     'this.sharedDsp.quantizeMidi',
     'this.sharedDsp.pitchRatio',
+    'this.sharedDsp.pitchGuardUpdate',
     'this.sharedDsp.sequenceStepSamples',
     'this.sharedDsp.sequenceNextIndex',
     'this.sharedDsp.sequenceResolveNote'
