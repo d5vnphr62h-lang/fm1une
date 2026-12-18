@@ -27,6 +27,7 @@ test('every feature labelled shared has a canonical portable C implementation', 
   assert.match(pitch, /float fm1_pitch_slew_note_ratio\(/);
   assert.match(sequence, /uint32_t fm1_sequence_step_samples\(/);
   assert.match(sequence, /int fm1_sequence_next_index\(/);
+  assert.match(sequence, /int16_t fm1_sequence_resolve_note\(/);
 });
 
 test('WebAssembly and firmware adapters call the canonical C functions', () => {
@@ -34,7 +35,8 @@ test('WebAssembly and firmware adapters call the canonical C functions', () => {
     'fm1_quantize_midi_note',
     'fm1_pitch_slew_note_ratio',
     'fm1_sequence_step_samples',
-    'fm1_sequence_next_index'
+    'fm1_sequence_next_index',
+    'fm1_sequence_resolve_note'
   ]) {
     assert.ok(wasm.includes(symbol), 'WASM adapter missing ' + symbol);
     assert.ok(firmware.includes(symbol), 'firmware adapter missing ' + symbol);
@@ -46,7 +48,8 @@ test('WebPlayer uses WASM for every feature currently marked shared', () => {
     'this.sharedDsp.quantizeMidi',
     'this.sharedDsp.pitchRatio',
     'this.sharedDsp.sequenceStepSamples',
-    'this.sharedDsp.sequenceNextIndex'
+    'this.sharedDsp.sequenceNextIndex',
+    'this.sharedDsp.sequenceResolveNote'
   ]) assert.ok(worklet.includes(call), 'AudioWorklet missing ' + call);
   assert.match(app, /loadSharedDspModule/);
   assert.match(app, /processorOptions:\{dspModule:sharedDspModule\}/);
