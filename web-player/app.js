@@ -1,5 +1,5 @@
-const WHITE = [53,55,57,59,60,62,64,65,67,69,71,72,74,76,77,79];
-const BLACK = [[54,6.25,'OP1'],[56,12.5,'OP2'],[58,18.75,'OP3'],[61,31.25,'OP4'],[63,37.5,'OP5'],[66,50,'OP6'],[68,56.25,'PIT'],[70,62.5,'GLO'],[73,75,'MONO'],[75,81.25,'POLY'],[78,93.75,'']];
+const WHITE = [48,50,52,53,55,57,59,60,62,64,65,67,69,71,72,74];
+const BLACK = [[49,6.25,'OP1'],[51,12.5,'OP2'],[54,18.75,'OP3'],[56,31.25,'OP4'],[58,37.5,'OP5'],[61,50,'OP6'],[63,56.25,'PIT'],[66,62.5,'GLD'],[68,75,'MONO'],[70,81.25,'POLY'],[73,93.75,'']];
 const NOTE_NAMES = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
 const MIDI_CHANNEL = 0;
 const CC = {root:20,scale:21,retune:22,flex:23,humanize:24,vibrato:25,inputGain:27,outputLevel:28,bypass:29};
@@ -80,10 +80,12 @@ function buildKeybed(){
     const b=document.createElement('button');b.type='button';b.className='white-key';b.dataset.note=String(note);b.setAttribute('aria-label','Note '+note);
     white.appendChild(b);keyElements.set(note,b);bindKey(b,note);
   });
-  BLACK.forEach(([note,pos])=>{
-    const b=document.createElement('button');b.type='button';b.className='black-key';b.style.left=pos+'%';b.dataset.note=String(note);b.setAttribute('aria-label','Note '+note);
+  BLACK.forEach(([note,pos,label])=>{
+    const b=document.createElement('button');b.type='button';b.className='black-key';b.style.left=pos+'%';b.dataset.note=String(note);b.setAttribute('aria-label','Note '+note+(label?' '+label:''));
+    b.innerHTML='<span class="slot"></span><span class="sub">'+label+'</span>';
     black.appendChild(b);keyElements.set(note,b);bindKey(b,note);
   });
+  [25,43.75,68.75,87.5].forEach(pos=>{const dot=document.createElement('span');dot.className='key-dot';dot.style.left=pos+'%';black.appendChild(dot);});
 }
 function bindKey(button,baseNote){
   const activePointers=new Set();
