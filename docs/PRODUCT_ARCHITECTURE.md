@@ -95,9 +95,12 @@ Planned reusable modules:
 7. Parameter/state serialization contract shared by web, MIDI and AU adapters.
 
 Build targets:
-- Web: compile portable C/C++ to WebAssembly and call it from the AudioWorklet.
+- Web: compile the portable C11 core to a self-contained WebAssembly module and pass the compiled module to the AudioWorklet.
+- Firmware: compile the exact same C sources natively and call them from `firmware/portable/`; no device SDK headers enter `dsp-core/`.
 - AUv3: link the same source as a native static library/framework.
-- FM-1 hardware: only after exact hardware revision, SDK, memory, audio I/O and recovery path are verified. No flashable firmware is implied by the browser or AU targets.
+- FM-1 hardware: only after exact hardware revision, SDK, memory, audio I/O and recovery path are verified. No flashable firmware is implied by the host adapter, browser or AU targets.
+
+Current shared coverage is deliberately limited and tracked in [FEATURE_PARITY.md](FEATURE_PARITY.md): scale quantization and absolute-note pitch slew are consumed by both WebAssembly and the native firmware adapter. Sequence timing/advance are built/tested in both targets, but the WebPlayer transport is not yet connected. Existing browser YIN, pitch shifting, dynamics, EQ and character effects remain web-only until ported to the shared C core.
 
 Real-time contract:
 - no heap allocation, locks, file I/O or logging in render callbacks;
@@ -114,6 +117,7 @@ Real-time contract:
 | Shared DSP | C unit tests, WASM tests, audio fixtures | iPhone performance until profiled |
 | GarageBand adapters | MIDI/host/device test matrix | Audio processing unless AU path is active |
 | AUv3 | Xcode build, AU validation, GarageBand device test | Browser feature parity automatically |
+| FM-1 native adapter | Strict host C11 build and shared-core tests | Does not prove FM-1 MCU compatibility or hardware I/O |
 | FM-1 hardware | Verified SDK/toolchain + hardware bench | Not validated by WebPlayer or AU tests |
 
 ## FM-1 interface invariants
@@ -128,8 +132,11 @@ Real-time contract:
 
 - Browser capture and file input, AudioWorklet pass-through, RMS/peak metering and explicit monitor-off default: implemented prototype.
 - YIN-style F0 estimate and pitch telemetry: provisional prototype; needs voice/noise fixture and device validation.
-- Portable C quantization and pitch-ratio slew primitive: implemented and unit-tested.
-- Audible pitch shifting/formant preservation: not implemented yet.
+- Portable C11 scale quantization, absolute-note pitch slew, sequence timing and sequence advance: implemented and tested natively.
+- Self-contained WebAssembly build of the shared C core: built in CI; WebPlayer uses it for quantization and pitch-ratio retune.
+- Host-buildable native firmware adapter: implemented and tested against the same C core; no verified vendor target or hardware HAL exists.
+- Audible first-pass dual-head time-domain pitch shifting: implemented in the WebPlayer AudioWorklet only; not yet ported to the shared C core and not firmware-equivalent.
+- Formant preservation: not implemented.
 - GarageBand MIDI/transport integration: architecture and protocol work only; host behavior not yet verified.
 - Native AUv3 target: not yet present; no signed/buildable extension claimed.
 - FM-1 firmware: not flashable; hardware and SDK constraints remain open.
