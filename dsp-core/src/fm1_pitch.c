@@ -126,3 +126,78 @@ float fm1_pitch_slew_note_ratio(Fm1PitchSlew *state,
                                 target_pc, octave_offset, retune,
                                 modulation_cents);
 }
+
+void fm1_pitch_guard_init(Fm1PitchGuard *guard)
+{
+    if (guard == 0) return;
+    guard->voiced = 0u;
+    guard->jump_confirmations = 0u;
+    guard->last_hz = 0.0f;
+    guard->candidate_hz = 0.0f;
+    guard->enter_confidence = 0.72f;
+    guard->exit_confidence = 0.55f;
+    guard->max_jump_ratio = 1.85f;
+}
+
+int fm1_pitch_guard_filter(Fm1PitchGuard *guard,
+                           float hz,
+                           float confidence,
+                           float *out_hz)
+{
+    if (out_hz == 0) return 0;
+    *out_hz = 0.0f;
+    if (guard == 0) return 0;
+
+    const float conf = isfinite(confidence)
+                           ? fminf(1.0f, fmaxf(0.0f, confidence)) : 0.0f;
+    const int valid_hz = isfinite(hz) && hz > 20.0f && hz < 4000.0f;
+
+    if (guard->voiced == 0u) {
+        if (!valid_hz || conf < guard->enter_confidence) return 0;
+        guard->voiced = 1u;
+        guard->last_hz = hz;
+        guard->candidate_hz = 0.0f;
+        guard->jump_confirmations = 0u;
+        *out_hz = hz;
+        return 1;
+    }
+
+    if (!valid_hz || conf < guard->exit_confidence) {
+        guard->voiced = 0u;
+        guard->last_hz = 0.0f;
+        guard->candidate_hz = 0.0f;
+        guard->jump_confirmations = 0u;
+        return 0;
+    }
+
+    const float ratio = hz / guard->last_hz;
+    const float max_ratio = guard->max_jump_ratio;
+    if (ratio > max_ratio || ratio < (1.0f / max_ratio)) {
+        const float candidate_ratio = guard->candidate_hz > 0.0f
+                                          ? hz / guard->candidate_hz : 0.0f;
+        if (guard->candidate_hz > 0.0f &&
+            candidate_ratio >= 0.9f && candidate_ratio <= 1.1f &&
+            conf >= guard->enter_confidence) {
+            if (guard->jump_confirmations < 3u) guard->jump_confirmations++;
+        } else {
+            guard->candidate_hz = hz;
+            guard->jump_confirmations = 1u;
+        }
+
+        if (guard->jump_confirmations >= 3u) {
+            guard->last_hz = hz;
+            guard->candidate_hz = 0.0f;
+            guard->jump_confirmations = 0u;
+            *out_hz = hz;
+        } else {
+            *out_hz = guard->last_hz;
+        }
+        return 1;
+    }
+
+    guard->last_hz = hz;
+    guard->candidate_hz = 0.0f;
+    guard->jump_confirmations = 0u;
+    *out_hz = hz;
+    return 1;
+}
