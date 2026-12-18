@@ -168,3 +168,9 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .bottom-rail{height:12px;flex:0 0 12px;display:flex;align-items:center;justify-content:space-between;padding:0 6px;color:#aab4bf;font-size:7px;letter-spacing:.1em}
 .state-controls{display:none!important}
 @media(max-width:700px){.media-strip{gap:4px}.fm1u-mark{font-size:7px}.media-field{font-size:7px}.top-status{font-size:6px}}
+
+
+/* Exact FM-1 key details: inset slot, legend and alignment marks. */
+.black-key .slot{width:7px;height:24px;border-radius:4px;background:#171c22;margin-bottom:6px;box-shadow:inset 0 1px 2px #000d}
+.black-key .sub{font-size:10px;font-weight:800;letter-spacing:.03em;color:#e2a36f;line-height:1}
+.key-dot{position:absolute;top:104px;width:5px;height:5px;border-radius:50%;background:#c6ccd4;transform:translateX(-50%);pointer-events:none}
