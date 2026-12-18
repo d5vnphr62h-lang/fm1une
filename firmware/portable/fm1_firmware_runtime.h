@@ -18,6 +18,7 @@ typedef struct {
     uint8_t step_index;
     uint8_t running;
     int16_t active_note;
+    int16_t last_note;
 } Fm1FirmwareRuntime;
 
 /* Pure C adapter; no FM-1 SDK or hardware headers are required. */
