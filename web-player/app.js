@@ -42,7 +42,7 @@ function loadPreset(index){selectedPreset=(index+16)%16;const p=selectedPreset<1
 function saveUserPreset(){const index=selectedPreset>=12?selectedPreset-12:selectedSlot;let all;try{all=JSON.parse(localStorage.getItem('fm1une.userPresets.v1')||'[]');}catch{all=[];}
   all=Array.isArray(all)?all:[];all[index]=presetSnapshot({...state,name:'USER '+(index+1)});try{localStorage.setItem('fm1une.userPresets.v1',JSON.stringify(all));selectedPreset=12+index;$('engine-status').textContent='SAVED USER SLOT '+(index+1)+' · LOCAL DEVICE STORAGE';}catch{$('engine-status').textContent='SAVE FAILED · BROWSER STORAGE UNAVAILABLE';}
 }
-function setPage(page){state.page=page;document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x.dataset.page===page));const ids=PAGE_KNOBS[page]||PAGE_KNOBS.HOME;document.querySelectorAll('[data-knob^="knob"]').forEach((el,i)=>{const id=ids[i];el.dataset.control=id;el.setAttribute('aria-label','KNOB'+(i+1)+' '+id);});$('engine-status').textContent=page+' PAGE · KNOBS 1–4 ASSIGNED';}
+function setPage(page){state.page=page;document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x.dataset.page===page));const ids=PAGE_KNOBS[page]||PAGE_KNOBS.HOME;document.querySelectorAll('.right-knob-row [data-knob]').forEach((el,i)=>{const id=ids[i];el.dataset.control=id;el.setAttribute('aria-label','KNOB'+(i+1)+' '+id);});$('engine-status').textContent=page+' PAGE · KNOBS 1–4 ASSIGNED';}
 function adjustControl(id,delta){if(id==='feedbackEnabled'){setFeedback(delta>0?!state.feedbackEnabled:!state.feedbackEnabled);return;}
   if(id==='root'||id==='scale'){const el=$(id);const max=id==='root'?11:2;el.value=String((Number(el.value)+Math.sign(delta)+max+1)%(max+1));syncControls();sendCc(id,el.value);return;}
   const el=$(id);if(!el)return;const value=Math.max(0,Math.min(127,Number(el.value)+delta));el.value=String(value);syncControls();sendCc(id,value);
@@ -313,16 +313,17 @@ function onMidiMessage(event){
 }
 function bindKnobs(){
   document.querySelectorAll('[data-knob]').forEach(knob=>{
-    const id=knob.dataset.control||knob.dataset.knob;
-    if(!['retune','flex','humanize','vibrato','inputGain','outputLevel'].includes(id))return;
     let startY=0,startValue=0;
-    knob.addEventListener('pointerdown',e=>{startY=e.clientY;startValue=state[id];knob.setPointerCapture(e.pointerId);});
+    knob.addEventListener('pointerdown',e=>{startY=e.clientY;const id=knob.dataset.control||knob.dataset.knob;startValue=Number($(id)?.value??state[id]??0);knob.setPointerCapture(e.pointerId);});
     knob.addEventListener('pointermove',e=>{
       if(!knob.hasPointerCapture(e.pointerId))return;
-      const value=Math.max(0,Math.min(127,Math.round(startValue+(startY-e.clientY))));
+      const id=knob.dataset.control||knob.dataset.knob;
+      if(!['retune','flex','humanize','vibrato','inputGain','outputLevel','root','scale'].includes(id))return;
+      const max=id==='root'?11:id==='scale'?2:127;
+      const value=Math.max(0,Math.min(max,Math.round(startValue+(startY-e.clientY))));
       state[id]=value;$(id).value=String(value);if($(id+'-value'))$(id+'-value').textContent=value;
-      knob.querySelector('i').style.transform='rotate('+(-135+value/127*270)+'deg)';
-      sendCc(id,value);syncWorkletParams();
+      knob.querySelector('i').style.transform='rotate('+(-135+value/max*270)+'deg)';
+      sendCc(id,value);syncControls();
     });
   });
 }
