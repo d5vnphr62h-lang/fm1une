@@ -152,23 +152,34 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     // Pitch estimation and the selected audible character effect share this live path.
     const audible = this.params.monitorEnabled;
     const feedbackAllowed = this.params.feedbackEnabled;
+    const processingEnabled = !this.params.bypass;
+    const hpCoefficient = Math.exp(-2 * Math.PI * 70 / sampleRate);
+    const gateThresholdDb = -60 + this.params.gateThreshold * (42 / 127);
+    const gateThreshold = Math.pow(10, gateThresholdDb / 20);
+    const gateAttackCoeff = Math.exp(-1 / (sampleRate * 0.003));
+    const gateReleaseCoeff = Math.exp(-1 / (sampleRate * 0.08));
+    const gateOpenCoeff = Math.exp(-1 / (sampleRate * 0.004));
+    const gateCloseCoeff = Math.exp(-1 / (sampleRate * 0.075));
+    const thresholdDb = -36 + this.params.compThreshold * (30 / 127);
+    const compThreshold = Math.pow(10, thresholdDb / 20);
+    const compRatio = 1 + this.params.compRatio * (7 / 127);
+    const compAttackCoeff = Math.exp(-1 / (sampleRate * 0.008));
+    const compReleaseCoeff = Math.exp(-1 / (sampleRate * 0.12));
+    const makeupGain = Math.pow(10, (this.params.compMakeup * (12 / 127)) / 20);
     for (let i = 0; i < output.length; i++) {
       let sample = input[i] * inputGain;
-      if (!this.params.bypass) {
+      if (processingEnabled) {
         // Input conditioning: 70 Hz one-pole DC/handling-noise high-pass.
-        const hp = Math.exp(-2 * Math.PI * 70 / sampleRate);
-        const hpOut = hp * (this.hpOutput + sample - this.hpInput);
+        const hpOut = hpCoefficient * (this.hpOutput + sample - this.hpInput);
         this.hpInput = sample; this.hpOutput = hpOut; sample = hpOut;
 
         // Soft-knee-free downward expander with smoothed detector and gain.
-        const gateThresholdDb = -60 + this.params.gateThreshold * (42 / 127);
-        const gateThreshold = Math.pow(10, gateThresholdDb / 20);
         const gateDetector = Math.abs(sample);
-        const gateDetectorCoeff = Math.exp(-1 / (sampleRate * (gateDetector > this.gateEnvelope ? 0.003 : 0.08)));
+        const gateDetectorCoeff = gateDetector > this.gateEnvelope ? gateAttackCoeff : gateReleaseCoeff;
         this.gateEnvelope = gateDetectorCoeff * this.gateEnvelope + (1 - gateDetectorCoeff) * gateDetector;
         const gateOpen = this.gateEnvelope >= gateThreshold || (this.gateGain > 0.5 && this.gateEnvelope >= gateThreshold * 0.72);
         const gateTarget = gateOpen ? 1 : 0.025;
-        const gateCoeff = Math.exp(-1 / (sampleRate * (gateOpen ? 0.004 : 0.075)));
+        const gateCoeff = gateOpen ? gateOpenCoeff : gateCloseCoeff;
         this.gateGain = gateCoeff * this.gateGain + (1 - gateCoeff) * gateTarget;
         sample *= this.gateGain;
 
@@ -176,16 +187,12 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
         const detector = Math.abs(sample);
         const detectorCoeff = Math.exp(-1 / (sampleRate * (detector > this.compEnvelope ? 0.008 : 0.12)));
         this.compEnvelope = detectorCoeff * this.compEnvelope + (1 - detectorCoeff) * detector;
-        const thresholdDb = -36 + this.params.compThreshold * (30 / 127);
-        const threshold = Math.pow(10, thresholdDb / 20);
-        const ratio = 1 + this.params.compRatio * (7 / 127);
-        const overDb = this.compEnvelope > threshold ? 20 * Math.log10(this.compEnvelope / threshold) : 0;
-        const reductionDb = overDb * (1 - 1 / ratio);
+        const overDb = this.compEnvelope > compThreshold ? 20 * Math.log10(this.compEnvelope / compThreshold) : 0;
+        const reductionDb = overDb * (1 - 1 / compRatio);
         const targetCompGain = Math.pow(10, -reductionDb / 20);
-        const compCoeff = Math.exp(-1 / (sampleRate * (targetCompGain < this.compGain ? 0.01 : 0.12)));
+        const compCoeff = targetCompGain < this.compGain ? compAttackCoeff : compReleaseCoeff;
         this.compGain = compCoeff * this.compGain + (1 - compCoeff) * targetCompGain;
-        const makeupDb = this.params.compMakeup * (12 / 127);
-        sample *= this.compGain * Math.pow(10, makeupDb / 20);
+        sample *= this.compGain * makeupGain;
       } else {
         this.hpInput = sample; this.hpOutput = 0;
         this.gateEnvelope = 0; this.gateGain = 1;
