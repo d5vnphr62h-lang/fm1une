@@ -8,7 +8,7 @@ const $ = (id) => document.getElementById(id);
 const state = {
   sourceMode:'mic',deviceId:'',running:false,octaveShift:0,targetNote:null,
   retune:24,flex:48,humanize:12,vibrato:0,inputGain:96,outputLevel:100,
-  root:0,scale:0,bypass:false,monitorEnabled:false,rms:0,peak:0,clipped:false,
+  root:0,scale:0,bypass:false,monitorEnabled:false,rms:0,peak:0,clipped:false,f0Hz:0,pitchConfidence:0,
   status:'STOPPED',page:'HOME',master:100
 };
 let audioContext=null,workletNode=null,sourceNode=null,mediaStream=null,fileAudio=null,fileObjectUrl=null;
@@ -32,7 +32,7 @@ function drawTft(){
   x.strokeStyle='#5e674f';x.strokeRect(14,65,210,13);
   x.fillStyle=state.clipped?'#c65c54':'#d6a75d';x.fillRect(15,66,Math.min(208,state.rms*620),11);
   x.fillStyle='#bba77d';x.fillText('PEAK',14,94);x.fillStyle='#e3c88e';x.fillText((state.peak*100).toFixed(1)+'%',52,94);
-  x.fillStyle='#bba77d';x.fillText('TARGET PITCH',14,119);
+  x.fillStyle='#bba77d';x.fillText('LIVE FUNDAMENTAL / TARGET',14,119);
   x.fillStyle='#f0d7a4';x.font='bold 28px ui-monospace,monospace';
   const n=state.targetNote===null?'--':NOTE_NAMES[((state.targetNote%12)+12)%12];
   x.fillText(n,14,151);
@@ -130,7 +130,7 @@ async function stopAudio(){
   if(fileAudio){fileAudio.pause();fileAudio.removeAttribute('src');fileAudio.load();fileAudio=null;}
   if(fileObjectUrl){URL.revokeObjectURL(fileObjectUrl);fileObjectUrl=null;}
   if(audioContext){const ctx=audioContext;audioContext=null;await ctx.close().catch(()=>{});}
-  state.rms=0;state.peak=0;state.clipped=false;state.monitorEnabled=false;
+  state.rms=0;state.peak=0;state.clipped=false;state.f0Hz=0;state.pitchConfidence=0;state.monitorEnabled=false;
   $('monitor-button').setAttribute('aria-pressed','false');$('monitor-button').textContent='MONITOR OFF';
   $('audio-led').classList.remove('on');$('audio-status').textContent='INPUT OFF';
   setStatus('STOPPED');
