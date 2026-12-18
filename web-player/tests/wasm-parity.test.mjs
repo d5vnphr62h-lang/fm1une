@@ -18,6 +18,8 @@ function exported(name) {
 }
 
 const quantize = exported('fm1_wasm_quantize_midi');
+const guardReset = exported('fm1_wasm_pitch_guard_reset');
+const guardUpdate = exported('fm1_wasm_pitch_guard_update');
 const resetPitch = exported('fm1_wasm_pitch_ratio_reset');
 const pitchRatio = exported('fm1_wasm_pitch_ratio_update');
 const stepSamples = exported('fm1_wasm_sequence_step_samples');
@@ -26,8 +28,19 @@ const nextIndex = exported('fm1_wasm_sequence_next_index');
 
 test('WASM exports the complete shared DSP ABI', () => {
   for (const [name, fn] of Object.entries({
-    quantize, resetPitch, pitchRatio, stepSamples, nextIndex, resolveNote
+    quantize, guardReset, guardUpdate, resetPitch, pitchRatio, stepSamples, nextIndex, resolveNote
   })) assert.equal(typeof fn, 'function', name + ' export missing');
+});
+
+test('WASM voiced hysteresis and octave-jump guard match native C vectors', () => {
+  guardReset();
+  assert.equal(guardUpdate(220, 0.60), 0);
+  assert.ok(Math.abs(guardUpdate(220, 0.80) - nativeVectors.guard_enter) < 1e-5);
+  assert.ok(Math.abs(guardUpdate(440, 0.95) - nativeVectors.guard_transient) < 1e-5);
+  guardUpdate(440, 0.95);
+  guardUpdate(441, 0.95);
+  assert.ok(Math.abs(guardUpdate(439.5, 0.95) - nativeVectors.guard_confirm) < 1e-5);
+  assert.equal(guardUpdate(440, 0.50), 0);
 });
 
 test('WASM scale quantization matches native C vectors', () => {
