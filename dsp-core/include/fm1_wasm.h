@@ -10,6 +10,10 @@ extern "C" {
 /* Stable scalar-only ABI shared by browser WebAssembly and native adapters. */
 int fm1_wasm_quantize_midi(int midi_note, unsigned root_pc, unsigned scale_mask);
 
+int fm1_wasm_pitch_shifter_init(unsigned sample_rate);
+void fm1_wasm_pitch_shifter_reset(void);
+float fm1_wasm_pitch_shifter_process(float input, float ratio);
+
 void fm1_wasm_pitch_guard_reset(void);
 float fm1_wasm_pitch_guard_update(float hz, float confidence);
 
