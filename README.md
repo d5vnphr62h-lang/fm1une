@@ -24,7 +24,7 @@ See [product architecture](docs/PRODUCT_ARCHITECTURE.md), [future feature roadma
 - WebPlayer loads the same C core as a self-contained WebAssembly module for scale quantization and pitch-ratio retune.
 - A native firmware adapter uses the same C pitch and sequence primitives; host tests pass, but the vendor FM-1 SDK/audio HAL is not present.
 - The WebPlayer retains first-pass YIN analysis, dual-head pitch shifting, gate, compressor, EQ and character effects in JavaScript; these stages are **not yet firmware-equivalent**.
-- Sequence timing/advance exports are built and tested in WASM; the WebPlayer transport is not yet connected to them.
+- WebPlayer sequence transport uses the same WASM step timing and advance functions as the native firmware adapter; tie/rest handling is tested, while FX punch markers remain metadata only.
 - FM-1 firmware: native adapter scaffold only; **not flashable**.
 - USB-C/BLE and GarageBand interoperability: requires hardware and platform validation.
 
