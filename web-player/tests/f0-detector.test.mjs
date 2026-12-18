@@ -130,3 +130,39 @@ test('bypass disables the feedback and saturation stage', () => {
   assert.ok(monitor.every(sample => Math.abs(sample - 0.25) < 1e-6));
   assert.ok(record.every(sample => Math.abs(sample - 0.25) < 1e-6));
 });
+
+
+test('robot algorithm audibly modulates the live audio output', () => {
+  const processor = createProcessor();
+  processor.port.onmessage({ data: {
+    type: 'params', version: 1, mode: 'scale', activeTargetMidi: null,
+    fallbackMode: 'scale', rootPc: 0, scaleMask: 0xAB5,
+    retune: 24, flex: 48, humanize: 12, vibrato: 0,
+    inputGain: 127, outputLevel: 127, monitorEnabled: true,
+    feedbackEnabled: false, bypass: false, algorithm: 1
+  }});
+  const input = new Float32Array(128).fill(0.25);
+  const monitor = new Float32Array(128);
+  const record = new Float32Array(128);
+  processor.process([[input]], [[monitor], [record]]);
+  assert.ok(monitor.some(sample => Math.abs(sample) < 0.02), 'ring modulation should create audible amplitude variation');
+  assert.ok(monitor.some(sample => Math.abs(sample) > 0.05), 'robot mode should retain an audible carrier-modulated signal');
+  assert.deepEqual([...monitor], [...record], 'monitor and record buses must carry the same processed signal');
+});
+
+test('telephone algorithm filters the live audio output', () => {
+  const processor = createProcessor();
+  processor.port.onmessage({ data: {
+    type: 'params', version: 1, mode: 'scale', activeTargetMidi: null,
+    fallbackMode: 'scale', rootPc: 0, scaleMask: 0xAB5,
+    retune: 24, flex: 48, humanize: 12, vibrato: 0,
+    inputGain: 127, outputLevel: 127, monitorEnabled: true,
+    feedbackEnabled: false, bypass: false, algorithm: 2
+  }});
+  const input = new Float32Array(128).fill(0.25);
+  const monitor = new Float32Array(128);
+  const record = new Float32Array(128);
+  processor.process([[input]], [[monitor], [record]]);
+  assert.ok(monitor.some((sample, i) => Math.abs(sample - input[i]) > 1e-4));
+  assert.deepEqual([...monitor], [...record]);
+});
