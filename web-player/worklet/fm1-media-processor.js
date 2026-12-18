@@ -9,6 +9,11 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     this.sampleCount = 0;
     this.sumSquares = 0;
     this.peak = 0;
+    this.analysisSize = 2048;
+    this.analysisBuffer = new Float32Array(this.analysisSize * 2);
+    this.writeIndex = 0;
+    this.samplesSinceAnalysis = 0;
+    this.analysisFrame = new Float32Array(this.analysisSize);
     this.port.onmessage = ({ data }) => {
       if (!data || typeof data !== 'object' || data.type !== 'params' || data.version !== 1) return;
       const next = { ...this.params };
@@ -27,13 +32,80 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     };
   }
 
+  estimatePitch() {
+    const n = this.analysisSize;
+    const start = (this.writeIndex - n + this.analysisBuffer.length) % this.analysisBuffer.length;
+    let energy = 0;
+    for (let i = 0; i < n; i++) {
+      const sample = this.analysisBuffer[(start + i) % this.analysisBuffer.length];
+      this.analysisFrame[i] = sample;
+      energy += sample * sample;
+    }
+    const rms = Math.sqrt(energy / n);
+    if (rms < 0.008) {
+      this.port.postMessage({ type: 'pitch', f0Hz: 0, confidence: 0, midi: null });
+      return;
+    }
+
+    // YIN difference function. Decimated comparisons keep the analysis bounded
+    // enough for a real-time worklet while retaining a 65–1000 Hz voice range.
+    const minLag = Math.max(2, Math.floor(sampleRate / 1000));
+    const maxLag = Math.min(Math.floor(sampleRate / 65), Math.floor(n / 2) - 1);
+    const difference = new Float64Array(maxLag + 1);
+    const stride = 4;
+    for (let lag = minLag; lag <= maxLag; lag++) {
+      let sum = 0;
+      for (let i = 0; i < n - maxLag; i += stride) {
+        const delta = this.analysisFrame[i] - this.analysisFrame[i + lag];
+        sum += delta * delta;
+      }
+      difference[lag] = sum;
+    }
+
+    let running = 0;
+    const cmnd = new Float64Array(maxLag + 1);
+    for (let lag = minLag; lag <= maxLag; lag++) {
+      running += difference[lag];
+      cmnd[lag] = running > 0 ? difference[lag] * (lag - minLag + 1) / running : 1;
+    }
+
+    let candidate = -1;
+    for (let lag = minLag + 1; lag < maxLag; lag++) {
+      if (cmnd[lag] < 0.15) {
+        while (lag + 1 <= maxLag && cmnd[lag + 1] < cmnd[lag]) lag++;
+        candidate = lag;
+        break;
+      }
+    }
+    if (candidate < 0) {
+      let best = 1;
+      for (let lag = minLag; lag <= maxLag; lag++) {
+        if (cmnd[lag] < best) { best = cmnd[lag]; candidate = lag; }
+      }
+      if (candidate < 0 || best > 0.35) {
+        this.port.postMessage({ type: 'pitch', f0Hz: 0, confidence: 0, midi: null });
+        return;
+      }
+    }
+
+    const left = cmnd[Math.max(minLag, candidate - 1)];
+    const center = cmnd[candidate];
+    const right = cmnd[Math.min(maxLag, candidate + 1)];
+    const denominator = left - 2 * center + right;
+    const correction = Math.abs(denominator) > 1e-12 ? 0.5 * (left - right) / denominator : 0;
+    const period = candidate + Math.max(-1, Math.min(1, correction));
+    const f0Hz = sampleRate / period;
+    const confidence = Math.max(0, Math.min(1, 1 - center));
+    const midi = 69 + 12 * Math.log2(f0Hz / 440);
+    this.port.postMessage({ type: 'pitch', f0Hz, confidence, midi });
+  }
+
   process(inputs, outputs) {
     const input = inputs[0]?.[0];
     const output = outputs[0]?.[0];
     if (!output) return true;
     if (!input) { output.fill(0); return true; }
 
-    // First-pass monitor path is attenuation-only: no hidden preamp or gain boost.
     const inputGain = this.params.inputGain / 127;
     const outputGain = this.params.outputLevel / 127;
     const audible = this.params.monitorEnabled;
@@ -43,12 +115,19 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       if (abs > this.peak) this.peak = abs;
       this.sumSquares += sample * sample;
       this.sampleCount++;
-      // No pitch shifter is connected yet. Monitoring is an explicit, independent gate.
+      this.analysisBuffer[this.writeIndex] = sample;
+      this.writeIndex = (this.writeIndex + 1) % this.analysisBuffer.length;
+      this.samplesSinceAnalysis++;
       output[i] = audible ? sample * outputGain : 0;
+
       if (this.sampleCount >= 1024) {
         const rms = Math.sqrt(this.sumSquares / this.sampleCount);
         this.port.postMessage({ type:'meter', rms, peak:this.peak, clipped:this.peak >= 0.99 });
         this.sampleCount = 0; this.sumSquares = 0; this.peak = 0;
+      }
+      if (this.samplesSinceAnalysis >= this.analysisSize) {
+        this.samplesSinceAnalysis = 0;
+        this.estimatePitch();
       }
     }
     return true;
