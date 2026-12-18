@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101114">
+  <title>FM-1 AutoTune — Control Prototype</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="device" aria-label="FM-1 AutoTune control prototype">
+    <header class="topbar">
+      <div class="brand">M-VAVE <span>FM-1 / AUTOTUNE</span></div>
+      <div class="status"><i id="midiLed"></i><span id="midiStatus">MIDI OFFLINE</span><i id="audioLed"></i><span id="audioStatus">MIC OFF</span></div>
+    </header>
+
+    <section class="screen" aria-live="polite">
+      <div class="screen-head"><span>VOCAL PITCH CONTROL</span><span id="modeLabel">MANUAL / CHROMATIC</span></div>
+      <div class="screen-main">
+        <div><small>INPUT LEVEL</small><div class="meter"><div id="levelBar"></div></div></div>
+        <div class="note-readout"><small>INPUT NOTE</small><strong id="noteReadout">--</strong></div>
+        <div class="screen-meta"><span>KEY <b id="keyReadout">C</b></span><span>SCALE <b id="scaleReadout">MAJOR</b></span><span>STATE <b id="engineState">CONTROL DEMO</b></span></div>
+      </div>
+      <p class="notice">Control-surface prototype — pitch detection/correction audio engine is not connected yet.</p>
+    </section>
+
+    <section class="controls" aria-label="Pitch correction controls">
+      <label class="control"><span>RETUNE</span><input id="retune" type="range" min="0" max="127" value="24"><output>24</output></label>
+      <label class="control"><span>FLEX</span><input id="flex" type="range" min="0" max="127" value="48"><output>48</output></label>
+      <label class="control"><span>HUMANIZE</span><input id="humanize" type="range" min="0" max="127" value="12"><output>12</output></label>
+      <label class="control"><span>VIBRATO</span><input id="vibrato" type="range" min="0" max="127" value="0"><output>0</output></label>
+      <label class="control"><span>INPUT</span><input id="inputGain" type="range" min="0" max="127" value="96"><output>96</output></label>
+      <label class="control"><span>OUTPUT</span><input id="outputLevel" type="range" min="0" max="127" value="100"><output>100</output></label>
+      <label class="control"><span>KEY</span><select id="root"><option value="0">C</option><option value="1">C#</option><option value="2">D</option><option value="3">D#</option><option value="4">E</option><option value="5">F</option><option value="6">F#</option><option value="7">G</option><option value="8">G#</option><option value="9">A</option><option value="10">A#</option><option value="11">B</option></select></label>
+      <label class="control"><span>SCALE</span><select id="scale"><option value="0">Major</option><option value="1">Minor</option><option value="2">Chromatic</option></select></label>
+      <button id="bypass" class="toggle" aria-pressed="false">BYPASS: OFF</button>
+      <button id="micButton" class="action">ENABLE MIC METER</button>
+      <button id="midiButton" class="action">CONNECT MIDI</button>
+    </section>
+
+    <section class="keyboard-wrap" aria-label="27-key FM-1 visual keyboard">
+      <div class="keyboard-title"><span>27-KEY CONTROL KEYBOARD</span><span>VISUAL INPUT / NOTE SELECT</span></div>
+      <div id="keyboard" class="keyboard"></div>
+    </section>
+    <footer><span>FM1UNE · PROTOTYPE 0.1</span><span>NO AUDIO PITCH SHIFT · MIDI CONTROL TEST ONLY</span></footer>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
