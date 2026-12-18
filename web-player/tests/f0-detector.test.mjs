@@ -66,3 +66,32 @@ test('monitor output is silent until explicitly enabled', () => {
   processor.process([[input]], [[output]]);
   assert.ok(output.every((sample) => sample === 0));
 });
+
+test('active keyboard target is reported separately from detected pitch', () => {
+  const processor = createProcessor();
+  processor.port.onmessage({ data: {
+    type: 'params', version: 1, mode: 'target-key', activeTargetMidi: 60,
+    fallbackMode: 'scale', rootPc: 0, scaleMask: 0xAB5,
+    retune: 24, flex: 48, humanize: 12, vibrato: 0,
+    inputGain: 127, outputLevel: 127, monitorEnabled: false, bypass: false
+  }});
+  const result = feedTone(processor, 440);
+  assert.equal(result.targetMidi, 60);
+  assert.equal(result.midi, 69);
+  assert.equal(result.cents, 900);
+});
+
+test('explicit monitor enable passes attenuated input audio', () => {
+  const processor = createProcessor();
+  processor.port.onmessage({ data: {
+    type: 'params', version: 1, mode: 'scale', activeTargetMidi: null,
+    fallbackMode: 'scale', rootPc: 0, scaleMask: 0xAB5,
+    retune: 24, flex: 48, humanize: 12, vibrato: 0,
+    inputGain: 127, outputLevel: 127, monitorEnabled: true, bypass: false
+  }});
+  const input = new Float32Array(128).fill(0.25);
+  const output = new Float32Array(128);
+  processor.process([[input]], [[output]]);
+  assert.ok(output.some((sample) => sample > 0));
+  assert.ok(output.every((sample) => sample <= 0.25));
+});
