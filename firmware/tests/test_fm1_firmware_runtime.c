@@ -86,6 +86,18 @@ int main(void)
     assert(fm1_fw_runtime_filter_pitch(&runtime, 440.0f, 0.95f, &guarded_hz) == 1);
     assert(fabsf(guarded_hz - 220.0f) < 0.001f);
 
+    assert(fm1_fw_runtime_pitch_shift_sample(&runtime, 0.25f, 1.0f, 48000u) == 0.25f);
+    float shifted_sample = 0.0f;
+    for (unsigned i = 0u; i < 12000u; ++i) {
+        const float input = sinf(2.0f * 3.14159265358979323846f *
+                                 440.0f * (float)i / 48000.0f);
+        shifted_sample = fm1_fw_runtime_pitch_shift_sample(
+            &runtime, input, 2.0f, 48000u
+        );
+    }
+    assert(isfinite(shifted_sample));
+    assert(fm1_fw_runtime_pitch_shift_sample(&runtime, 0.25f, 2.0f, 96000u) == 0.25f);
+
     float ratio = 1.0f;
     for (unsigned i = 0u; i < 300u; ++i) {
         ratio = fm1_fw_runtime_pitch_ratio(&runtime, 69u, 72, 0u, 0.0f);
