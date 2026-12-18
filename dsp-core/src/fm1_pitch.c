@@ -83,4 +83,32 @@ float fm1_pitch_slew_ratio(Fm1PitchSlew *state,
     state->target_semitones = target;
     return exp2f(state->current_semitones / 12.0f);
 }
-\nfloat fm1_pitch_slew_note_ratio(Fm1PitchSlew *state,\n                                const Fm1ScaleContext *context,\n                                uint8_t source_midi_note,\n                                int target_midi_note,\n                                uint8_t retune,\n                                float modulation_cents)\n{\n    if (state == 0 || context == 0 || target_midi_note < 0 ||\n        target_midi_note > 127 || !isfinite(modulation_cents)) {\n        return 1.0f;\n    }\n\n    const int source_pc = (int)source_midi_note % 12;\n    const int target_pc = target_midi_note % 12;\n    int delta = target_pc - source_pc;\n    if (delta > 6) delta -= 12;\n    else if (delta < -6) delta += 12;\n    const int octave_offset =\n        (target_midi_note - (int)source_midi_note - delta) / 12;\n\n    Fm1ScaleContext absolute_context = *context;\n    absolute_context.root_pc = 0u;\n    absolute_context.scale_mask = 0x0FFFu;\n\n    return fm1_pitch_slew_ratio(state, &absolute_context, source_midi_note,\n                                target_pc, octave_offset, retune,\n                                modulation_cents);\n}\n
+
+float fm1_pitch_slew_note_ratio(Fm1PitchSlew *state,
+                                const Fm1ScaleContext *context,
+                                uint8_t source_midi_note,
+                                int target_midi_note,
+                                uint8_t retune,
+                                float modulation_cents)
+{
+    if (state == 0 || context == 0 || source_midi_note > 127u ||\n        target_midi_note < 0 ||
+        target_midi_note > 127 || !isfinite(modulation_cents)) {
+        return 1.0f;
+    }
+
+    const int source_pc = (int)source_midi_note % 12;
+    const int target_pc = target_midi_note % 12;
+    int delta = target_pc - source_pc;
+    if (delta > 6) delta -= 12;
+    else if (delta < -6) delta += 12;
+    const int octave_offset =
+        (target_midi_note - (int)source_midi_note - delta) / 12;
+
+    Fm1ScaleContext absolute_context = *context;
+    absolute_context.root_pc = 0u;
+    absolute_context.scale_mask = 0x0FFFu;
+
+    return fm1_pitch_slew_ratio(state, &absolute_context, source_midi_note,
+                                target_pc, octave_offset, retune,
+                                modulation_cents);
+}
