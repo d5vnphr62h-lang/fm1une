@@ -4,7 +4,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     this.params = {
       version: 1, mode: 'scale', activeTargetMidi: null, fallbackMode: 'scale',
       rootPc: 0, scaleMask: 0xAB5, retune: 24, flex: 48, humanize: 12, vibrato: 0,
-      inputGain: 96, outputLevel: 100, monitorEnabled: false, bypass: false
+      inputGain: 96, outputLevel: 100, monitorEnabled: false, feedbackEnabled: false, bypass: false
     };
     this.sampleCount = 0;
     this.sumSquares = 0;
@@ -30,6 +30,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
         if (integer(data[key],0,127)) next[key] = data[key];
       }
       if (typeof data.monitorEnabled === 'boolean') next.monitorEnabled = data.monitorEnabled;
+      if (typeof data.feedbackEnabled === 'boolean') next.feedbackEnabled = data.feedbackEnabled;
       if (typeof data.bypass === 'boolean') next.bypass = data.bypass;
       this.params = next;
     };
@@ -140,6 +141,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     // Until the shared pitch-shifter is integrated, the worklet is an analyser
     // and explicitly gated unity monitor only. No correction is implied here.
     const audible = this.params.monitorEnabled;
+    const feedbackAllowed = this.params.feedbackEnabled;
     for (let i = 0; i < output.length; i++) {
       const sample = input[i] * inputGain;
       const abs = Math.abs(sample);
@@ -150,7 +152,11 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       this.analysisSamples = Math.min(this.analysisSamples + 1, this.analysisSize * 2);
       this.writeIndex = (this.writeIndex + 1) % this.analysisBuffer.length;
       this.samplesSinceAnalysis++;
-      output[i] = audible ? sample * outputGain : 0;
+      let out = audible ? sample * outputGain : 0;
+      // Explicit feedback mode relaxes only the soft limiter; it never disables output bounds.
+      if (audible && !feedbackAllowed) out = Math.tanh(out * 1.15) / 1.15;
+      else if (audible) out = Math.max(-0.95, Math.min(0.95, out));
+      output[i] = out;
 
       if (this.sampleCount >= 1024) {
         const rms = Math.sqrt(this.sumSquares / this.sampleCount);
