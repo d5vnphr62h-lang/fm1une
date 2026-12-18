@@ -2,9 +2,9 @@ name: FM1U WebPlayer CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feat/live-input-gate-compressor]
   push:
-    branches: [main]
+    branches: [main, feat/portable-sequencer-core]
 
 permissions:
   contents: read
