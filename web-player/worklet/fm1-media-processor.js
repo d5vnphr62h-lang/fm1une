@@ -13,7 +13,9 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     this.analysisBuffer = new Float32Array(this.analysisSize * 2);
     this.writeIndex = 0;
     this.samplesSinceAnalysis = 0;
-    this.analysisFrame = new Float32Array(this.analysisSize);\n    this.difference = new Float64Array(Math.floor(this.analysisSize / 2));\n    this.cmnd = new Float64Array(Math.floor(this.analysisSize / 2));
+    this.analysisFrame = new Float32Array(this.analysisSize);
+    this.difference = new Float64Array(Math.floor(this.analysisSize / 2));
+    this.cmnd = new Float64Array(Math.floor(this.analysisSize / 2));
     this.port.onmessage = ({ data }) => {
       if (!data || typeof data !== 'object' || data.type !== 'params' || data.version !== 1) return;
       const next = { ...this.params };
@@ -51,7 +53,8 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     // enough for a real-time worklet while retaining a 65–1000 Hz voice range.
     const minLag = Math.max(2, Math.floor(sampleRate / 1000));
     const maxLag = Math.min(Math.floor(sampleRate / 65), Math.floor(n / 2) - 1);
-    const difference = this.difference;\n    difference.fill(0, 0, maxLag + 1);
+    const difference = this.difference;
+    difference.fill(0, 0, maxLag + 1);
     const stride = 4;
     for (let lag = minLag; lag <= maxLag; lag++) {
       let sum = 0;
@@ -63,7 +66,8 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     }
 
     let running = 0;
-    const cmnd = this.cmnd;\n    cmnd.fill(1, 0, maxLag + 1);
+    const cmnd = this.cmnd;
+    cmnd.fill(1, 0, maxLag + 1);
     for (let lag = minLag; lag <= maxLag; lag++) {
       running += difference[lag];
       cmnd[lag] = running > 0 ? difference[lag] * (lag - minLag + 1) / running : 1;
