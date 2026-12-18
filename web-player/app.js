@@ -26,7 +26,7 @@ function drawTft(){
   const c=$('tft'),x=c.getContext('2d');
   x.fillStyle='#171c22';x.fillRect(0,0,240,240);
   x.strokeStyle='#546c86';x.lineWidth=1;x.strokeRect(7.5,7.5,225,225);
-  x.fillStyle='#c6ccd4';x.font='bold 11px ui-monospace,monospace';x.fillText('FM1U / VOICE PROCESSOR',14,23);
+  x.fillStyle='#c6ccd4';x.font='bold 11px ui-monospace,monospace';x.fillText('FM1UNE / VOICE PROCESSOR',14,23);
   x.fillStyle='#aab4bf';x.font='8px ui-monospace,monospace';x.fillText(state.status+'  '+(state.sourceMode==='file'?'FILE':'MIC'),14,38);
   x.fillText('INPUT RMS',14,56);
   x.strokeStyle='#546c86';x.strokeRect(14,62,210,12);
@@ -206,7 +206,7 @@ function startRecording(){
     mediaRecorder.onstop=()=>{
       if(!recordChunks.length)return;
       const blob=new Blob(recordChunks,{type:mediaRecorder?.mimeType||'audio/webm'});
-      const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='FM1U-recording-'+new Date().toISOString().replace(/[:.]/g,'-')+'.webm';a.click();
+      const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='FM1UNE-recording-'+new Date().toISOString().replace(/[:.]/g,'-')+'.webm';a.click();
       setTimeout(()=>URL.revokeObjectURL(url),30000);recordChunks=[];
     };
     mediaRecorder.start();state.recording=true;$('record-button').textContent='REC ●';$('record-button').setAttribute('aria-pressed','true');$('engine-status').textContent='RECORDING PROCESSED OUTPUT';
