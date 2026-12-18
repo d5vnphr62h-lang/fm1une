@@ -108,7 +108,7 @@ test('record bus carries input while speaker monitor is disabled', () => {
   const input = new Float32Array(128).fill(0.25);
   const monitor = new Float32Array(128);
   const record = new Float32Array(128);
-  processor.process([[input]], [[monitor, record]]);
+  processor.process([[input]], [[monitor], [record]]);
   assert.ok(monitor.every(sample => sample === 0), 'speaker monitor must remain muted');
   assert.ok(record.some(sample => sample > 0.2), 'record bus should contain input signal');
 });
