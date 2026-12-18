@@ -8,12 +8,6 @@
 
 static Fm1PitchSlew pitch_state;
 
-static int wrap_pc(int value)
-{
-    const int remainder = value % 12;
-    return remainder < 0 ? remainder + 12 : remainder;
-}
-
 int fm1_wasm_quantize_midi(int midi_note, unsigned root_pc, unsigned scale_mask)
 {
     if (root_pc > 11u || scale_mask > 0x0FFFu) return midi_note;
@@ -23,14 +17,7 @@ int fm1_wasm_quantize_midi(int midi_note, unsigned root_pc, unsigned scale_mask)
         .scale_mask = (uint16_t)scale_mask,
         .dt_s = 0.005f
     };
-    const int source_pc = wrap_pc(midi_note);
-    const int target_pc = fm1_quantize_pitch_class(source_pc, &context);
-    int delta = target_pc - source_pc;
-
-    if (delta > 6) delta -= 12;
-    else if (delta < -6) delta += 12;
-
-    return midi_note + delta;
+    return fm1_quantize_midi_note(midi_note, &context);
 }
 
 void fm1_wasm_pitch_ratio_reset(void)
