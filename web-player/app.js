@@ -33,7 +33,12 @@ let selectedParameter=0;
 let algorithmIndex=0;
 const ALGORITHM_LABELS=['VOICE ANALYSIS','SCALE TRACK','TARGET NOTE'];
 function presetSnapshot(p){return {name:String(p.name||'User').slice(0,24),root:Number(p.root),scale:Number(p.scale),retune:Number(p.retune),flex:Number(p.flex),humanize:Number(p.humanize),vibrato:Number(p.vibrato),inputGain:Number(p.inputGain),outputLevel:Number(p.outputLevel),feedbackEnabled:Boolean(p.feedbackEnabled)};}
-function showPreset(){const p=selectedPreset<12?FACTORY_PRESETS[selectedPreset]:loadUserPreset(selectedPreset-12);$('engine-status').textContent='PRESET '+String(selectedPreset+1).padStart(2,'0')+' / '+(p?.name||'EMPTY USER SLOT')+' · '+(selectedPreset<12?'FACTORY':'USER');}
+function showPreset(){
+  const p=selectedPreset<12?FACTORY_PRESETS[selectedPreset]:loadUserPreset(selectedPreset-12);
+  const presetOutput=document.querySelector('[data-knob="presets"]')?.closest('.knob-unit')?.querySelector('output');
+  if(presetOutput)presetOutput.textContent=selectedPreset<12?String(selectedPreset+1).padStart(2,'0')+' '+p.name:'U'+(selectedPreset-11)+' '+(p?.name||'EMPTY');
+  $('engine-status').textContent='PRESET '+String(selectedPreset+1).padStart(2,'0')+' / '+(p?.name||'EMPTY USER SLOT')+' · '+(selectedPreset<12?'FACTORY':'USER');
+}
 function loadUserPreset(index){try{const all=JSON.parse(localStorage.getItem('fm1une.userPresets.v1')||'[]');return all[index]||null;}catch{return null;}}
 function loadPreset(index){selectedPreset=(index+16)%16;const p=selectedPreset<12?FACTORY_PRESETS[selectedPreset]:loadUserPreset(selectedPreset-12);if(!p){showPreset();return false;}
   for(const id of ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel']){if($(id))$(id).value=String(p[id]);}
@@ -66,7 +71,7 @@ function adjustControl(id,delta){if(id==='feedbackEnabled'){setFeedback(delta>0?
 function bindUtilityKnobs(){document.querySelectorAll('[data-knob]').forEach(knob=>{
   const id=knob.dataset.knob;if(['retune','flex','humanize','vibrato','inputGain','outputLevel'].includes(id))return;
   let y=0,step=0;knob.addEventListener('pointerdown',e=>{y=e.clientY;step=0;knob.setPointerCapture(e.pointerId);});
-  knob.addEventListener('pointermove',e=>{if(!knob.hasPointerCapture(e.pointerId))return;const next=Math.trunc((y-e.clientY)/3);if(next!==step){const d=next-step;step=next;if(id==='presets')loadPreset(selectedPreset+d);else if(id==='select'){selectedParameter=(selectedParameter+d+4)%4;$('engine-status').textContent='SELECTED KNOB '+(selectedParameter+1);}else if(id==='algorithm'){algorithmIndex=(algorithmIndex+d+ALGORITHM_LABELS.length)%ALGORITHM_LABELS.length;$('engine-status').textContent='MODE '+ALGORITHM_LABELS[algorithmIndex]+' · ANALYSIS / TARGET POLICY';}else if(id==='master')adjustControl('outputLevel',d);}});
+  knob.addEventListener('pointermove',e=>{if(!knob.hasPointerCapture(e.pointerId))return;const next=Math.trunc((y-e.clientY)/3);if(next!==step){const d=next-step;step=next;if(id==='presets')loadPreset(selectedPreset+d);else if(id==='select'){selectedParameter=(selectedParameter+d+4)%4;const out=knob.closest('.knob-unit')?.querySelector('output');if(out)out.textContent='KNOB '+(selectedParameter+1);$('engine-status').textContent='SELECTED KNOB '+(selectedParameter+1);}else if(id==='algorithm'){algorithmIndex=(algorithmIndex+d+ALGORITHM_LABELS.length)%ALGORITHM_LABELS.length;const out=knob.closest('.knob-unit')?.querySelector('output');if(out)out.textContent=ALGORITHM_LABELS[algorithmIndex].replace('VOICE ','');$('engine-status').textContent='MODE '+ALGORITHM_LABELS[algorithmIndex]+' · ANALYSIS / TARGET POLICY';}else if(id==='master')adjustControl('outputLevel',d);}});
   knob.addEventListener('click',()=>{if(id==='presets')loadPreset(selectedPreset);else if(id==='select'){const ids=PAGE_KNOBS[state.page]||PAGE_KNOBS.HOME;adjustControl(ids[selectedParameter],1);}else if(id==='algorithm'){$('engine-status').textContent=ALGORITHM_LABELS[algorithmIndex]+' · NO AUDIO PITCH SHIFTER YET';}});
 });}
 
