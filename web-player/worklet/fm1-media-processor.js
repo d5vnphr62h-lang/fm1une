@@ -17,6 +17,8 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     this.analysisFrame = new Float32Array(this.analysisSize);
     this.difference = new Float64Array(Math.floor(this.analysisSize / 2));
     this.cmnd = new Float64Array(Math.floor(this.analysisSize / 2));
+    this.feedbackBuffer = new Float32Array(Math.max(1, Math.floor(sampleRate * 0.28)));
+    this.feedbackIndex = 0;
     this.port.onmessage = ({ data }) => {
       if (!data || typeof data !== 'object' || data.type !== 'params' || data.version !== 1) return;
       const next = { ...this.params };
@@ -153,9 +155,18 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       this.writeIndex = (this.writeIndex + 1) % this.analysisBuffer.length;
       this.samplesSinceAnalysis++;
       let out = audible ? sample * outputGain : 0;
-      // Explicit feedback mode relaxes only the soft limiter; it never disables output bounds.
-      if (audible && !feedbackAllowed) out = Math.tanh(out * 1.15) / 1.15;
-      else if (audible) out = Math.max(-0.95, Math.min(0.95, out));
+      if (audible && feedbackAllowed) {
+        const delayed = this.feedbackBuffer[this.feedbackIndex];
+        const feedback = Math.max(0, Math.min(0.55, outputGain * 0.55));
+        out += delayed * feedback;
+        this.feedbackBuffer[this.feedbackIndex] = Math.max(-1, Math.min(1, sample + delayed * feedback));
+        this.feedbackIndex = (this.feedbackIndex + 1) % this.feedbackBuffer.length;
+        out = Math.tanh(out * 1.35) / 1.35;
+      } else {
+        this.feedbackBuffer[this.feedbackIndex] = 0;
+        this.feedbackIndex = (this.feedbackIndex + 1) % this.feedbackBuffer.length;
+        out = Math.tanh(out * 1.15) / 1.15;
+      }
       output[i] = out;
 
       if (this.sampleCount >= 1024) {
