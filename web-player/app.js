@@ -48,7 +48,7 @@ function loadPreset(index){selectedPreset=(index+16)%16;const p=selectedPreset<1
   syncControls();setFeedback(Boolean(p.feedbackEnabled));showPreset();drawTft();return true;
 }
 function saveUserPreset(){const index=selectedPreset>=12?selectedPreset-12:selectedSlot;let all;try{all=JSON.parse(localStorage.getItem('fm1une.userPresets.v1')||'[]');}catch{all=[];}
-  all=Array.isArray(all)?all:[];all[index]=presetSnapshot({...state,name:'USER '+(index+1)});try{localStorage.setItem('fm1une.userPresets.v1',JSON.stringify(all));selectedPreset=12+index;$('engine-status').textContent='SAVED USER SLOT '+(index+1)+' · LOCAL DEVICE STORAGE';}catch{$('engine-status').textContent='SAVE FAILED · BROWSER STORAGE UNAVAILABLE';}
+  all=Array.isArray(all)?all:[];all[index]=presetSnapshot({...state,algorithm:algorithmIndex,name:'USER '+(index+1)});try{localStorage.setItem('fm1une.userPresets.v1',JSON.stringify(all));selectedPreset=12+index;$('engine-status').textContent='SAVED USER SLOT '+(index+1)+' · LOCAL DEVICE STORAGE';}catch{$('engine-status').textContent='SAVE FAILED · BROWSER STORAGE UNAVAILABLE';}
 }
 function setPage(page){
   state.page=page;
