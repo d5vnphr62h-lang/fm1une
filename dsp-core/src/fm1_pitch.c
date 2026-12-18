@@ -32,6 +32,18 @@ int fm1_quantize_pitch_class(int pitch_class, const Fm1ScaleContext *context)
     return input;
 }
 
+int fm1_quantize_midi_note(int midi_note, const Fm1ScaleContext *context)
+{
+    const int source_pc = wrap_pc(midi_note);
+    const int target_pc = fm1_quantize_pitch_class(source_pc, context);
+    int delta = target_pc - source_pc;
+
+    if (delta > 6) delta -= 12;
+    else if (delta < -6) delta += 12;
+
+    return midi_note + delta;
+}
+
 float fm1_pitch_slew_ratio(Fm1PitchSlew *state,
                            const Fm1ScaleContext *context,
                            uint8_t source_midi_note,
