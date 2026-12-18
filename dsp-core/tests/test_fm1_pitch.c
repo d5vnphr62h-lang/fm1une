@@ -44,6 +44,13 @@ int main(void)
     assert(near(ratio, 0.5f, 0.001f));
 
     /* target/source: G4 -> nearest C is an upward five-semitone move. */
+    Fm1PitchSlew plus_four = {0};
+    ratio = settle_ratio(&plus_four, &context, 60u, 0, 4);
+    assert(near(ratio, 16.0f, 0.01f));
+    Fm1PitchSlew minus_four = {0};
+    ratio = settle_ratio(&minus_four, &context, 60u, 0, -4);
+    assert(near(ratio, 0.0625f, 0.0001f));
+
     Fm1PitchSlew g_to_c = {0};
     ratio = settle_ratio(&g_to_c, &context, 67u, 0, 0);
     assert(near(ratio, exp2f(5.0f / 12.0f), 0.001f));
