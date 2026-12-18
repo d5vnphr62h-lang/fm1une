@@ -20,15 +20,16 @@ See [product architecture](docs/PRODUCT_ARCHITECTURE.md), [future feature roadma
 
 ## Current implementation status
 
-- Portable C11 pitch quantization and pitch-slew primitive: included.
-- Unit tests for scale snapping, octave offsets, and bounded slew: included.
-- Browser control-surface and MIDI protocol prototype: initial scaffold; not yet a pitch-correcting audio engine.
+- Portable C11 pitch quantization, pitch slew, and sequence timing/sanitization primitives: included.
+- Unit tests cover scale snapping, bounded slew, sequence sanitization, swing timing, and loop handling.
+- Browser WebPlayer includes live input, pitch analysis/correction, gate, compressor, EQ, monitor and record paths; pitch shifting remains a first-pass implementation requiring real-vocal listening tests.
+- Sequencer data contract and portable timing core are present; browser-to-core integration and audible sequence playback remain outstanding.
 - FM-1 firmware: architecture only; **not flashable**.
 - USB-C/BLE and GarageBand interoperability: requires hardware and platform validation.
 
 ## Web deployment
 
-A GitHub Pages workflow is defined at `.github/workflows/pages.yml`. It publishes **only** `web-player/` after a push to the default branch `main` or a manual workflow dispatch from `main`. Feature-branch pushes run validation but do not attempt a Pages deployment; merge the reviewed feature branch into `main` to publish. Before upload it checks the browser app and AudioWorklet syntax and runs the F0/monitor and portable C DSP tests. It does not package firmware or local build output. Repository Pages settings must be enabled and configured to use GitHub Actions before the first deployment.
+A GitHub Pages workflow is defined at `.github/workflows/pages.yml`. It publishes **only** `web-player/` after a push to the default branch `main` or a manual workflow dispatch from `main`. Feature-branch pushes run validation but do not attempt a Pages deployment; merge the reviewed feature branch into `main` to publish. Before upload it checks the browser app and AudioWorklet syntax and runs the F0/monitor and portable C DSP tests, including the sequence core. It does not package firmware or local build output. Repository Pages settings must be enabled and configured to use GitHub Actions before the first deployment.
 
 ## Build
 
@@ -42,4 +43,4 @@ The C core has no dynamic allocation in its per-step function. It is intentional
 
 Do not flash an experimental image until the exact FM-1 hardware revision, firmware SDK/ABI, audio path, memory map, bootloader behavior, and tested stock-firmware rollback path are documented. Do not assume the FM-1 exposes raw microphone/audio input or enough DSP throughput for a full vocal processor until measured.
 
-See [architecture](docs/ARCHITECTURE.md), [MIDI protocol](docs/MIDI_PROTOCOL.md), [handover notes](docs/HANDOVER.md), the [FM1U visual design proposal](docs/FM1U_VISUAL_DESIGN.md), and the [standalone HTML visual review brief](docs/FM1U_VISUAL_REVIEW.html).
+See the [Gemini ZIP v2 technical review](docs/GEMINI_TECHNICAL_REVIEW.md), [architecture](docs/ARCHITECTURE.md), [MIDI protocol](docs/MIDI_PROTOCOL.md), [handover notes](docs/HANDOVER.md), the [FM1U visual design proposal](docs/FM1U_VISUAL_DESIGN.md), and the [standalone HTML visual review brief](docs/FM1U_VISUAL_REVIEW.html).
