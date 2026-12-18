@@ -157,7 +157,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       this.samplesSinceAnalysis++;
       // Build the capture/effects signal independently of the speaker monitor.
       let capture = sample * outputGain;
-      if (feedbackAllowed) {
+      if (!this.params.bypass && feedbackAllowed) {
         const delayed = this.feedbackBuffer[this.feedbackIndex];
         const feedback = Math.max(0, Math.min(0.55, outputGain * 0.55));
         capture += delayed * feedback;
@@ -166,7 +166,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
         this.feedbackBuffer[this.feedbackIndex] = 0;
       }
       this.feedbackIndex = (this.feedbackIndex + 1) % this.feedbackBuffer.length;
-      capture = Math.tanh(capture * (feedbackAllowed ? 1.35 : 1.15)) / (feedbackAllowed ? 1.35 : 1.15);
+      if (!this.params.bypass) capture = Math.tanh(capture * (feedbackAllowed ? 1.35 : 1.15)) / (feedbackAllowed ? 1.35 : 1.15);
       // Monitoring is a separate gate; muting the iPhone speaker never mutes REC.
       if (output) output[i] = audible ? capture : 0;
       // Independent capture bus carries input plus optional delay feedback.
