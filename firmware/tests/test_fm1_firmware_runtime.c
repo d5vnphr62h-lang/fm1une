@@ -78,6 +78,14 @@ int main(void)
     assert(note == 60); /* tie holds the preceding note, not step.note */
 
     fm1_fw_runtime_init(&runtime, &c_major);
+    float guarded_hz = 0.0f;
+    assert(fm1_fw_runtime_filter_pitch(&runtime, 220.0f, 0.60f, &guarded_hz) == 0);
+    assert(guarded_hz == 0.0f);
+    assert(fm1_fw_runtime_filter_pitch(&runtime, 220.0f, 0.80f, &guarded_hz) == 1);
+    assert(fabsf(guarded_hz - 220.0f) < 0.001f);
+    assert(fm1_fw_runtime_filter_pitch(&runtime, 440.0f, 0.95f, &guarded_hz) == 1);
+    assert(fabsf(guarded_hz - 220.0f) < 0.001f);
+
     float ratio = 1.0f;
     for (unsigned i = 0u; i < 300u; ++i) {
         ratio = fm1_fw_runtime_pitch_ratio(&runtime, 69u, 72, 0u, 0.0f);
