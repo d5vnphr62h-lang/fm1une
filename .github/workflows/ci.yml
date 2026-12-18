@@ -23,7 +23,13 @@ jobs:
         run: |
           node --check web-player/app.js
           node --check web-player/worklet/fm1-media-processor.js
+      - name: Install Emscripten
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y emscripten
+      - name: Build native C and WebAssembly DSP
+        run: make clean test wasm
+      - name: Test WebAssembly parity
+        run: node --test web-player/tests/wasm-parity.test.mjs
       - name: Test F0 detector, monitor safety and independent record bus
         run: node --test web-player/tests/f0-detector.test.mjs
-      - name: Test portable C DSP core
-        run: make clean test
