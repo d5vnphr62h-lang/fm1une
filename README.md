@@ -1,19 +1,19 @@
-# FM1U WebPlayer
+# FM1UNE WebPlayer
 
-FM1U (spoken as “FM Tune”) is an original, license-clean voice input, pitch-correction and vocal-production project built around the M-VAVE FM-1 control layout. The product is deliberately split into three technically separate tracks: (1) FM1U Live Media Player, (2) GarageBand integration, and (3) a native FM1U AUv3 extension. A portable DSP core is shared where practical; browser, MIDI/transport, and native AU audio adapters remain separate.
+FM1UNE (spoken as “FM Tune”) is an original, license-clean voice input, pitch-correction and vocal-production project built around the M-VAVE FM-1 control layout. The product is deliberately split into three technically separate tracks: (1) FM1UNE Live Media Player, (2) GarageBand integration, and (3) a native FM1UNE AUv3 extension. A portable DSP core is shared where practical; browser, MIDI/transport, and native AU audio adapters remain separate.
 
 ## Product architecture
 
-- **FM1U Live Media Player:** standalone browser app for microphone/file input, live analysis, vocal processing, meters, presets and recording/export.
+- **FM1UNE Live Media Player:** standalone browser app for microphone/file input, live analysis, vocal processing, meters, presets and recording/export.
 - **GarageBand integration:** separate MIDI, recording workflow, transport and eventual host-audio adapters. MIDI is control data, not vocal audio.
-- **FM1U Audio Unit:** native iOS AUv3 Voice Processor Effect for GarageBand and other AUv3 hosts. A browser page cannot appear as a native AUv3 plug-in.
+- **FM1UNE Audio Unit:** native iOS AUv3 Voice Processor Effect for GarageBand and other AUv3 hosts. A browser page cannot appear as a native AUv3 plug-in.
 - **Shared DSP:** portable C/C++ source with WebAssembly and native AU build targets; no UI or platform audio lifecycle in the DSP core.
 
 See [product architecture](docs/PRODUCT_ARCHITECTURE.md), [future feature roadmap](docs/FUTURE_FEATURE_ROADMAP.md), [firmware engineering scaffold](firmware/README.md), and [AUv3 / GarageBand integration plan](docs/AUV3_GARAGEBAND_INTEGRATION.md).
 
 ## Project goals
 
-1. **FM1U WebPlayer:** real-time vocal processing in a browser, with the recognizable FM-1 landscape control surface and exact 27-key visual keyboard.
+1. **FM1UNE WebPlayer:** real-time vocal processing in a browser, with the recognizable FM-1 landscape control surface and exact 27-key visual keyboard.
 2. **Standalone firmware:** self-contained operation on the FM-1, gated on verified hardware, SDK/ABI, audio I/O, memory map, and recovery procedure.
 3. **Two-way MIDI:** USB-MIDI and BLE-MIDI where supported, with parameter feedback and DAW integration. GarageBand for iOS is a priority compatibility target, not an assumed capability.
 4. **Original DSP:** pitch detection, scale-aware correction, retune/glide, humanize/vibrato, and further vocal effects implemented independently, without copying Antares code, presets, assets, or protected implementation details.
