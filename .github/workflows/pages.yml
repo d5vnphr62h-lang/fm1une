@@ -27,8 +27,14 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Syntax-check WebPlayer JS
-        run: node --check web-player/app.js
+      - name: Syntax-check WebPlayer and AudioWorklet
+        run: |
+          node --check web-player/app.js
+          node --check web-player/worklet/fm1-media-processor.js
+      - name: Test F0 and monitor safety
+        run: node --test web-player/tests/f0-detector.test.mjs
+      - name: Test portable DSP core
+        run: make clean test
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
