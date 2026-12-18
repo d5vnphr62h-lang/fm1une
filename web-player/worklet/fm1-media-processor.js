@@ -13,6 +13,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     this.analysisBuffer = new Float32Array(this.analysisSize * 2);
     this.writeIndex = 0;
     this.samplesSinceAnalysis = 0;
+    this.analysisSamples = 0;
     this.analysisFrame = new Float32Array(this.analysisSize);
     this.difference = new Float64Array(Math.floor(this.analysisSize / 2));
     this.cmnd = new Float64Array(Math.floor(this.analysisSize / 2));
@@ -36,6 +37,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
 
   estimatePitch() {
     const n = this.analysisSize;
+    if (this.analysisSamples < n) return;
     const start = (this.writeIndex - n + this.analysisBuffer.length) % this.analysisBuffer.length;
     let energy = 0;
     for (let i = 0; i < n; i++) {
@@ -45,7 +47,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     }
     const rms = Math.sqrt(energy / n);
     if (rms < 0.008) {
-      this.port.postMessage({ type: 'pitch', f0Hz: 0, confidence: 0, midi: null });
+      this.port.postMessage({ type: 'pitch', f0Hz: 0, confidence: 0, midi: null, targetMidi: null, cents: 0 });
       return;
     }
 
@@ -101,7 +103,30 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     const f0Hz = sampleRate / period;
     const confidence = Math.max(0, Math.min(1, 1 - center));
     const midi = 69 + 12 * Math.log2(f0Hz / 440);
-    this.port.postMessage({ type: 'pitch', f0Hz, confidence, midi });
+    const targetMidi = this.params.activeTargetMidi !== null
+      ? this.params.activeTargetMidi
+      : this.quantizeMidi(midi);
+    const cents = (midi - targetMidi) * 100;
+    this.port.postMessage({ type: 'pitch', f0Hz, confidence, midi, targetMidi, cents });
+  }
+
+  quantizeMidi(midi) {
+    if (!Number.isFinite(midi)) return null;
+    const input = Math.round(midi);
+    const mask = this.params.scaleMask & 0x0fff;
+    if (!mask) return input;
+    const root = this.params.rootPc;
+    for (let distance = 0; distance <= 6; distance++) {
+      const down = input - distance;
+      const downPc = ((down - root) % 12 + 12) % 12;
+      if (mask & (1 << downPc)) return down;
+      if (distance) {
+        const up = input + distance;
+        const upPc = ((up - root) % 12 + 12) % 12;
+        if (mask & (1 << upPc)) return up;
+      }
+    }
+    return input;
   }
 
   process(inputs, outputs) {
@@ -120,6 +145,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       this.sumSquares += sample * sample;
       this.sampleCount++;
       this.analysisBuffer[this.writeIndex] = sample;
+      this.analysisSamples = Math.min(this.analysisSamples + 1, this.analysisSize * 2);
       this.writeIndex = (this.writeIndex + 1) % this.analysisBuffer.length;
       this.samplesSinceAnalysis++;
       output[i] = audible ? sample * outputGain : 0;
