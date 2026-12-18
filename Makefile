@@ -5,8 +5,11 @@ PITCH_TEST := $(BUILD_DIR)/test_fm1_pitch
 SEQUENCE_TEST := $(BUILD_DIR)/test_fm1_sequence
 WASM_ABI_TEST := $(BUILD_DIR)/test_fm1_wasm
 FIRMWARE_TEST := $(BUILD_DIR)/test_fm1_firmware_runtime
+EMCC ?= emcc
+WASM_OUTPUT := web-player/fm1-dsp.wasm
+WASM_EXPORTS := '["_fm1_wasm_quantize_midi","_fm1_wasm_pitch_ratio_reset","_fm1_wasm_pitch_ratio_update","_fm1_wasm_sequence_step_samples","_fm1_wasm_sequence_next_index"]'
 
-.PHONY: all test clean
+.PHONY: all test clean wasm wasm-test
 all: test
 
 $(PITCH_TEST): dsp-core/src/fm1_pitch.c dsp-core/tests/test_fm1_pitch.c dsp-core/include/fm1_pitch.h
@@ -31,5 +34,12 @@ test: $(PITCH_TEST) $(SEQUENCE_TEST) $(WASM_ABI_TEST) $(FIRMWARE_TEST)
 	./$(WASM_ABI_TEST)
 	./$(FIRMWARE_TEST)
 
+wasm: dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/src/fm1_wasm.c dsp-core/include/fm1_pitch.h dsp-core/include/fm1_sequence.h dsp-core/include/fm1_wasm.h
+	command -v $(EMCC)
+	$(EMCC) -O3 -std=c11 -Wall -Wextra -Wpedantic -Werror -Idsp-core/include dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/src/fm1_wasm.c -s STANDALONE_WASM=1 -s EXPORTED_FUNCTIONS=$(WASM_EXPORTS) -s ERROR_ON_UNDEFINED_SYMBOLS=1 -Wl,--no-entry -o $(WASM_OUTPUT)
+
+wasm-test: wasm
+	node --test web-player/tests/wasm-parity.test.mjs
+
 clean:
-	rm -rf $(BUILD_DIR)
+	rm -rf $(BUILD_DIR) $(WASM_OUTPUT)
