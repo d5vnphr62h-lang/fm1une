@@ -58,12 +58,12 @@ int main(void)
 
     Fm1PitchSlew absolute_up = {0};
     for (int i = 0; i < 300; ++i) {
-        ratio = fm1_pitch_slew_note_ratio(&absolute_up, &context, 69u, 72, 0u, 0.005f, 0.0f);
+        ratio = fm1_pitch_slew_note_ratio(&absolute_up, &context, 69u, 72, 0u, 0.0f);
     }
     assert(near(ratio, exp2f(3.0f / 12.0f), 0.001f));
     Fm1PitchSlew absolute_down = {0};
     for (int i = 0; i < 300; ++i) {
-        ratio = fm1_pitch_slew_note_ratio(&absolute_down, &context, 69u, 48, 0u, 0.005f, 0.0f);
+        ratio = fm1_pitch_slew_note_ratio(&absolute_down, &context, 69u, 48, 0u, 0.0f);
     }
     assert(near(ratio, exp2f(-21.0f / 12.0f), 0.001f));
 
