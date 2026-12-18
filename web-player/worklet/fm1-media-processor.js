@@ -26,6 +26,14 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     this.hpInput = 0; this.hpOutput = 0;
     this.gateEnvelope = 0; this.gateGain = 1;
     this.compEnvelope = 0; this.compGain = 1;
+    this.pitchDelaySpan = Math.max(64, Math.floor(sampleRate * 0.04));
+    this.pitchMinDelay = Math.max(16, Math.floor(sampleRate * 0.005));
+    this.pitchBuffer = new Float32Array(this.pitchDelaySpan + this.pitchMinDelay + 8);
+    this.pitchWriteIndex = 0;
+    this.pitchPhase = 0;
+    this.pitchRatio = 1;
+    this.pitchRatioTarget = 1;
+    this.unvoicedFrames = 0;
     this.port.onmessage = ({ data }) => {
       if (!data || typeof data !== 'object' || data.type !== 'params' || data.version !== 1) return;
       const next = { ...this.params };
@@ -58,7 +66,9 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     }
     const rms = Math.sqrt(energy / n);
     if (rms < 0.008) {
-      this.port.postMessage({ type: 'pitch', f0Hz: 0, confidence: 0, midi: null, targetMidi: null, cents: 0 });
+      this.unvoicedFrames++;
+      if (this.unvoicedFrames > 3) this.pitchRatioTarget = 1;
+      this.port.postMessage({ type: 'pitch', f0Hz: 0, confidence: 0, midi: null, targetMidi: null, cents: 0, correctionRatio: this.pitchRatioTarget });
       return;
     }
 
@@ -100,7 +110,9 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
         if (cmnd[lag] < best) { best = cmnd[lag]; candidate = lag; }
       }
       if (candidate < 0 || best > 0.35) {
-        this.port.postMessage({ type: 'pitch', f0Hz: 0, confidence: 0, midi: null });
+        this.unvoicedFrames++;
+        if (this.unvoicedFrames > 3) this.pitchRatioTarget = 1;
+        this.port.postMessage({ type: 'pitch', f0Hz: 0, confidence: 0, midi: null, correctionRatio: this.pitchRatioTarget });
         return;
       }
     }
@@ -118,7 +130,51 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       ? this.params.activeTargetMidi
       : this.quantizeMidi(midi);
     const cents = (midi - targetMidi) * 100;
-    this.port.postMessage({ type: 'pitch', f0Hz, confidence, midi, targetMidi, cents });
+    if (confidence >= 0.72 && targetMidi !== null && this.params.mode !== 'bypass' && !this.params.bypass) {
+      const errorCents = (targetMidi - midi) * 100;
+      const flexDeadband = this.params.flex * (45 / 127);
+      const magnitude = Math.max(0, Math.abs(errorCents) - flexDeadband);
+      const correctionCents = Math.sign(errorCents) * Math.min(1200, magnitude);
+      this.pitchRatioTarget = Math.pow(2, correctionCents / 1200);
+      this.unvoicedFrames = 0;
+    } else {
+      this.unvoicedFrames++;
+      if (this.unvoicedFrames > 3) this.pitchRatioTarget = 1;
+    }
+    this.port.postMessage({ type: 'pitch', f0Hz, confidence, midi, targetMidi, cents, correctionRatio: this.pitchRatioTarget });
+  }
+
+  pitchShiftSample(sample) {
+    const buffer = this.pitchBuffer;
+    const length = buffer.length;
+    const write = this.pitchWriteIndex;
+    buffer[write] = sample;
+
+    const difference = this.pitchRatio - 1;
+    const absDifference = Math.abs(difference);
+    let shifted = sample;
+    if (absDifference > 0.0005) {
+      const phaseA = this.pitchPhase;
+      const phaseB = (phaseA + 0.5) % 1;
+      const span = this.pitchDelaySpan;
+      const minDelay = this.pitchMinDelay;
+      const delayA = minDelay + (difference > 0 ? 1 - phaseA : phaseA) * span;
+      const delayB = minDelay + (difference > 0 ? 1 - phaseB : phaseB) * span;
+      const read = (delay) => {
+        let position = write - delay;
+        while (position < 0) position += length;
+        const index = Math.floor(position);
+        const fraction = position - index;
+        const next = (index + 1) % length;
+        return buffer[index] + (buffer[next] - buffer[index]) * fraction;
+      };
+      const weightA = Math.sin(Math.PI * phaseA) ** 2;
+      const weightB = Math.sin(Math.PI * phaseB) ** 2;
+      shifted = read(delayA) * weightA + read(delayB) * weightB;
+      this.pitchPhase = (phaseA + absDifference / span) % 1;
+    }
+    this.pitchWriteIndex = (write + 1) % length;
+    return shifted;
   }
 
   quantizeMidi(midi) {
@@ -209,7 +265,15 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       this.writeIndex = (this.writeIndex + 1) % this.analysisBuffer.length;
       this.samplesSinceAnalysis++;
       // Build the capture/effects signal independently of the speaker monitor.
-      let effected = sample;
+      // Smooth pitch-ratio changes at audio rate; retune=0 is fastest.
+      const retuneSeconds = 0.005 + (this.params.retune / 127) * 0.245;
+      const ratioSmoothing = Math.exp(-1 / (sampleRate * retuneSeconds));
+      if (processingEnabled && this.params.mode !== 'bypass') {
+        this.pitchRatio += (this.pitchRatioTarget - this.pitchRatio) * (1 - ratioSmoothing);
+      } else {
+        this.pitchRatio += (1 - this.pitchRatio) * (1 - ratioSmoothing);
+      }
+      let effected = this.pitchShiftSample(sample);
       if (!this.params.bypass && this.params.algorithm === 1) {
         effected *= Math.sin(this.robotPhase);
         this.robotPhase += 2 * Math.PI * 42 / sampleRate;
@@ -240,8 +304,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       capture = Math.max(-0.89125, Math.min(0.89125, capture));
       // Monitoring is a separate gate; muting the iPhone speaker never mutes REC.
       if (output) output[i] = audible ? capture : 0;
-      // Independent capture bus carries input plus optional delay feedback.
-      // Pitch correction is not yet in this signal path.
+      // Independent capture bus carries the same pitch-corrected/effected signal as monitor.
       if (recordOutput) recordOutput[i] = capture;
 
       if (this.sampleCount >= 1024) {
