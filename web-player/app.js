@@ -59,13 +59,13 @@ function updateTarget(){
 }
 function holdNote(id,note,source){
   heldNotes.delete(id);heldNotes.set(id,{note,source});
-  if(midiOutput)midiOutput.send([0x90|MIDI_CHANNEL,note,100]);
+  if(source==='ui'&&midiOutput)midiOutput.send([0x90|MIDI_CHANNEL,note,100]);
   updateTarget();
 }
 function releaseNote(id){
   const entry=heldNotes.get(id);if(!entry)return;
   heldNotes.delete(id);
-  if(midiOutput)midiOutput.send([0x80|MIDI_CHANNEL,entry.note,0]);
+  if(entry.source==='ui'&&midiOutput)midiOutput.send([0x80|MIDI_CHANNEL,entry.note,0]);
   updateTarget();
 }
 function releaseAllNotes(){
@@ -179,9 +179,9 @@ function setMonitor(on){
   $('monitor-button').textContent=state.monitorEnabled?'MONITOR ON':'MONITOR OFF';
   syncWorkletParams();drawTft();
 }
-function setBypass(on){
+function setBypass(on,transmit=true){
   state.bypass=Boolean(on);$('bypass-button').setAttribute('aria-pressed',String(on));
-  $('bypass-button').textContent=on?'BYPASS ON':'BYPASS';sendCc('bypass',on?1:0);syncWorkletParams();drawTft();
+  $('bypass-button').textContent=on?'BYPASS ON':'BYPASS';if(transmit)sendCc('bypass',on?1:0);syncWorkletParams();drawTft();
 }
 async function connectMidi(){
   if(!navigator.requestMIDIAccess){$('midi-status').textContent='WEB MIDI UNAVAILABLE';return;}
@@ -206,8 +206,10 @@ function onMidiMessage(event){
   if(kind===0x80||(kind===0x90&&data2===0)){releaseNote('midi:'+channel+':'+data1);return;}
   if(kind===0xB0){
     const pair=Object.entries(CC).find(([,cc])=>cc===data1);if(!pair)return;
-    const [id]=pair;if(id==='bypass'){setBypass(data2>0);return;}
-    const el=$(id);if(!el)return;el.value=String(data2);syncControls();
+    const [id]=pair;if(id==='bypass'){setBypass(data2>0,false);return;}
+    const el=$(id);if(!el)return;
+    const value=id==='root'?data2%12:id==='scale'?Math.min(2,data2):data2;
+    el.value=String(value);syncControls();
   }
 }
 function bindKnobs(){
@@ -219,7 +221,7 @@ function bindKnobs(){
     knob.addEventListener('pointermove',e=>{
       if(!knob.hasPointerCapture(e.pointerId))return;
       const value=Math.max(0,Math.min(127,Math.round(startValue+(startY-e.clientY))));
-      if(id==='master'){state.master=value;$('master-value').textContent=value;return;}
+      if(id==='master'){state.master=value;state.outputLevel=value;$('master-value').textContent=value;sendCc('outputLevel',value);syncWorkletParams();return;}
       state[id]=value;$(id).value=value;$(id+'-value').textContent=value;knob.querySelector('i').style.transform='rotate('+(-135+value/127*270)+'deg)';
       sendCc(id,value);syncWorkletParams();
     });
