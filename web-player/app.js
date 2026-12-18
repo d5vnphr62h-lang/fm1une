@@ -21,7 +21,7 @@ const PAGE_KNOBS = {
   PITCH:['retune','flex','humanize','vibrato'],
   INPUT:['inputGain','outputLevel','inputGain','outputLevel'],
   FX:['outputLevel','retune','vibrato','humanize'],
-  ECHO:['feedbackEnabled','vibrato','humanize','outputLevel'],
+  ECHO:['outputLevel','vibrato','humanize','retune'],
   SCALE:['root','scale','retune','flex'],
   MIDI:['inputGain','outputLevel','retune','vibrato'],
   ARP:['retune','flex','humanize','vibrato'],
@@ -42,7 +42,23 @@ function loadPreset(index){selectedPreset=(index+16)%16;const p=selectedPreset<1
 function saveUserPreset(){const index=selectedPreset>=12?selectedPreset-12:selectedSlot;let all;try{all=JSON.parse(localStorage.getItem('fm1une.userPresets.v1')||'[]');}catch{all=[];}
   all=Array.isArray(all)?all:[];all[index]=presetSnapshot({...state,name:'USER '+(index+1)});try{localStorage.setItem('fm1une.userPresets.v1',JSON.stringify(all));selectedPreset=12+index;$('engine-status').textContent='SAVED USER SLOT '+(index+1)+' · LOCAL DEVICE STORAGE';}catch{$('engine-status').textContent='SAVE FAILED · BROWSER STORAGE UNAVAILABLE';}
 }
-function setPage(page){state.page=page;document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x.dataset.page===page));const ids=PAGE_KNOBS[page]||PAGE_KNOBS.HOME;document.querySelectorAll('.right-knob-row [data-knob]').forEach((el,i)=>{const id=ids[i];el.dataset.control=id;el.setAttribute('aria-label','KNOB'+(i+1)+' '+id);});$('engine-status').textContent=(page==='ARP'||page==='SEQ')?page+' · NOT IMPLEMENTED YET':page+' PAGE · KNOBS 1–4 ASSIGNED';}
+function setPage(page){
+  state.page=page;
+  document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x.dataset.page===page));
+  const ids=PAGE_KNOBS[page]||PAGE_KNOBS.HOME;
+  const labels={inputGain:'INPUT GAIN',outputLevel:'OUTPUT LEVEL',retune:'RETUNE',flex:'FLEX',humanize:'HUMANIZE',vibrato:'VIBRATO',root:'KEY ROOT',scale:'SCALE'};
+  document.querySelectorAll('.right-knob-row [data-knob]').forEach((el,i)=>{
+    const id=ids[i];
+    el.dataset.control=id;
+    el.setAttribute('aria-label','KNOB'+(i+1)+' '+(labels[id]||id));
+    const unit=el.closest('.knob-unit');
+    const label=unit?.querySelector('.knob-label');
+    const output=unit?.querySelector('output');
+    if(label)label.textContent='KNOB'+(i+1)+' · '+(labels[id]||id).toUpperCase();
+    if(output)output.textContent=$(id)?.value??String(state[id]??'—');
+  });
+  $('engine-status').textContent=(page==='ARP'||page==='SEQ')?page+' · NOT IMPLEMENTED YET':page+' PAGE · KNOBS 1–4 ASSIGNED';
+}
 function adjustControl(id,delta){if(id==='feedbackEnabled'){setFeedback(delta>0?!state.feedbackEnabled:!state.feedbackEnabled);return;}
   if(id==='root'||id==='scale'){const el=$(id);const max=id==='root'?11:2;el.value=String((Number(el.value)+Math.sign(delta)+max+1)%(max+1));syncControls();sendCc(id,el.value);return;}
   const el=$(id);if(!el)return;const value=Math.max(0,Math.min(127,Number(el.value)+delta));el.value=String(value);syncControls();sendCc(id,value);
@@ -322,7 +338,8 @@ function bindKnobs(){
       const max=id==='root'?11:id==='scale'?2:127;
       const value=Math.max(0,Math.min(max,Math.round(startValue+(startY-e.clientY))));
       state[id]=value;$(id).value=String(value);if($(id+'-value'))$(id+'-value').textContent=value;
-      knob.querySelector('i').style.transform='rotate('+(-135+value/max*270)+'deg)';
+      const indicator=knob.querySelector('i');if(indicator)indicator.style.transform='rotate('+(-135+value/max*270)+'deg)';
+      const visibleOutput=knob.closest('.knob-unit')?.querySelector('output');if(visibleOutput)visibleOutput.textContent=String(value);
       sendCc(id,value);syncControls();
     });
   });
