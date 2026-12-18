@@ -12,8 +12,8 @@ int main(void)
     (void)fm1_pitch_guard_filter(&guard, 220.0f, 0.80f, &guard_enter);
     (void)fm1_pitch_guard_filter(&guard, 440.0f, 0.95f, &guard_transient);
     (void)fm1_pitch_guard_filter(&guard, 440.0f, 0.95f, &guard_transient);
-    (void)fm1_pitch_guard_filter(&guard, 441.0f, 0.95f, &guard_transient);
-    (void)fm1_pitch_guard_filter(&guard, 439.5f, 0.95f, &guard_confirm);
+    (void)fm1_pitch_guard_filter(&guard, 441.0f, 0.95f, &guard_confirm);
+    (void)fm1_pitch_guard_filter(&guard, 439.5f, 0.95f, &guard_follow);
     fm1_wasm_pitch_ratio_reset();
     const float ramp_first = fm1_wasm_pitch_ratio_update(69u, 72, 127u, 0.005f, 0.0f);
 
