@@ -9,7 +9,8 @@ Rule: a feature is not called shared/complete until the same portable implementa
 | Absolute target-note pitch slew / retune | WebAssembly export | Native C adapter | `dsp-core/src/fm1_pitch.c` | Shared and tested |
 | Sequence BPM/swing step timing | AudioWorklet calls WASM export | Native C runtime | `dsp-core/src/fm1_sequence.c` | Shared and tested |
 | Sequence advance / loop handling | AudioWorklet calls WASM export | Native C runtime | `dsp-core/src/fm1_sequence.c` | Shared and tested |
-| Sequence tie/rest semantics | AudioWorklet sequence state | Native firmware adapter | Same sequence step contract | Shared and tested; FX markers remain metadata |\n| YIN F0 tracking and voiced confidence | JavaScript AudioWorklet | Not implemented | Web-only legacy implementation | Not at parity |
+| Sequence tie/rest semantics | AudioWorklet sequence state | Native firmware adapter | Same sequence step contract | Shared and tested; FX markers remain metadata |
+| YIN F0 tracking and voiced confidence | JavaScript AudioWorklet | Not implemented | Web-only legacy implementation | Not at parity |
 | Dual-head time-domain pitch shifter | JavaScript AudioWorklet | Not implemented | Web-only legacy implementation | Not at parity |
 | Input high-pass, gate and compressor | JavaScript AudioWorklet | Not implemented | Web-only legacy implementation | Not at parity |
 | Four-band EQ | JavaScript AudioWorklet | Not implemented | Web-only legacy implementation | Not at parity |
