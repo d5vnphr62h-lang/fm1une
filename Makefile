@@ -10,7 +10,7 @@ EMCC ?= emcc
 WASM_OUTPUT := web-player/fm1-dsp.wasm
 WASM_EXPORTS := '["_fm1_wasm_quantize_midi","_fm1_wasm_pitch_ratio_reset","_fm1_wasm_pitch_ratio_update","_fm1_wasm_sequence_step_samples","_fm1_wasm_sequence_next_index"]'
 
-.PHONY: all test clean wasm wasm-test
+.PHONY: all test clean wasm wasm-test parity-check
 all: test
 
 $(PITCH_TEST): dsp-core/src/fm1_pitch.c dsp-core/tests/test_fm1_pitch.c dsp-core/include/fm1_pitch.h
@@ -45,6 +45,9 @@ wasm: dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/src/fm1_wasm
 
 wasm-test: test wasm
 	node --test web-player/tests/wasm-parity.test.mjs
+
+parity-check:
+	node --test web-player/tests/feature-parity.test.mjs
 
 clean:
 	rm -rf $(BUILD_DIR) $(WASM_OUTPUT)
