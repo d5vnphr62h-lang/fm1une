@@ -226,6 +226,14 @@ async function stopAudio(){
   $('audio-led').classList.remove('on');$('audio-status').textContent='INPUT OFF';
   setStatus('STOPPED');
 }
+async function loadSharedDspModule(){
+  if(!('WebAssembly' in window))throw new Error('Shared DSP WebAssembly is unavailable');
+  const response=await fetch(new URL('./fm1-dsp.wasm',import.meta.url));
+  if(!response.ok)throw new Error('Shared DSP WebAssembly could not be loaded');
+  const module=await WebAssembly.compile(await response.arrayBuffer());
+  if(WebAssembly.Module.imports(module).length)throw new Error('Shared DSP module has unresolved host imports');
+  return module;
+}
 async function startAudio(){
   await stopAudio();
   const generation=++startGeneration,selectedFile=$('audio-file').files?.[0];
@@ -235,9 +243,10 @@ async function startAudio(){
   if(!Ctx){setStatus('WEB AUDIO UNAVAILABLE');return;}
   try{
     audioContext=new Ctx({latencyHint:'interactive'});
+    const sharedDspModule=await loadSharedDspModule();
     await audioContext.audioWorklet.addModule(new URL('./worklet/fm1-media-processor.js',import.meta.url));
     if(generation!==startGeneration)throw new DOMException('Start cancelled','AbortError');
-    workletNode=new AudioWorkletNode(audioContext,'fm1-media-processor',{numberOfInputs:1,numberOfOutputs:2,outputChannelCount:[1,1]});
+    workletNode=new AudioWorkletNode(audioContext,'fm1-media-processor',{numberOfInputs:1,numberOfOutputs:2,outputChannelCount:[1,1],processorOptions:{dspModule:sharedDspModule}});
     workletNode.port.onmessage=e=>{
       if(e.data?.type==='meter'){state.rms=e.data.rms;state.peak=e.data.peak;state.clipped=e.data.clipped;drawTft();}
       if(e.data?.type==='pitch'){
@@ -271,7 +280,7 @@ async function startAudio(){
     if(state.sourceMode==='mic')await refreshInputDevices();
   }catch(error){
     await stopAudio();
-    setStatus(error.name==='NotAllowedError'?'MIC PERMISSION DENIED':error.name==='NotFoundError'?'NO INPUT DEVICE':error.name==='AbortError'?'START CANCELLED':'AUDIO ERROR');
+    setStatus(error.message?.includes('Shared DSP')?'SHARED DSP UNAVAILABLE':error.name==='NotAllowedError'?'MIC PERMISSION DENIED':error.name==='NotFoundError'?'NO INPUT DEVICE':error.name==='AbortError'?'START CANCELLED':'AUDIO ERROR');
   }
 }
 function setFeedback(on){
