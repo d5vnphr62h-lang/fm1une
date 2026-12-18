@@ -128,7 +128,8 @@ function refreshInputDevices(){
 function stopMeterLoop(){if(meterFrame){cancelAnimationFrame(meterFrame);meterFrame=0;}}
 async function stopAudio(){
   startGeneration++;state.running=false;stopMeterLoop();
-  if(mediaRecorder&&mediaRecorder.state!=='inactive'){try{mediaRecorder.stop();}catch{}} mediaRecorder=null;recordDestination=null;recordChunks=[];state.recording=false;
+  if(mediaRecorder&&mediaRecorder.state!=='inactive'){try{mediaRecorder.stop();}catch{}} else {mediaRecorder=null;recordChunks=[];}
+  recordDestination=null;state.recording=false;
   $('record-button').setAttribute('aria-pressed','false');$('record-button').textContent='REC';
   $('start-button').setAttribute('aria-pressed','false');$('start-button').textContent='PLAY/STOP';
   try{sourceNode?.disconnect();}catch{} try{workletNode?.disconnect();}catch{}
@@ -201,15 +202,19 @@ function startRecording(){
   if(!state.running||!recordDestination){$('engine-status').textContent='START AUDIO BEFORE RECORDING';return;}
   if(!window.MediaRecorder){$('engine-status').textContent='RECORDING UNAVAILABLE IN THIS BROWSER';return;}
   try{
-    recordChunks=[];mediaRecorder=new MediaRecorder(recordDestination.stream);
-    mediaRecorder.ondataavailable=e=>{if(e.data&&e.data.size)recordChunks.push(e.data);};
-    mediaRecorder.onstop=()=>{
-      if(!recordChunks.length)return;
-      const blob=new Blob(recordChunks,{type:mediaRecorder?.mimeType||'audio/webm'});
-      const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='FM1UNE-recording-'+new Date().toISOString().replace(/[:.]/g,'-')+'.webm';a.click();
-      setTimeout(()=>URL.revokeObjectURL(url),30000);recordChunks=[];
+    recordChunks=[];
+    const recorder=new MediaRecorder(recordDestination.stream);mediaRecorder=recorder;
+    recorder.ondataavailable=e=>{if(e.data&&e.data.size)recordChunks.push(e.data);};
+    recorder.onstop=()=>{
+      const chunks=recordChunks.slice();
+      if(chunks.length){
+        const blob=new Blob(chunks,{type:recorder.mimeType||'audio/webm'});
+        const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='FM1UNE-recording-'+new Date().toISOString().replace(/[:.]/g,'-')+'.webm';a.click();
+        setTimeout(()=>URL.revokeObjectURL(url),30000);
+      }
+      recordChunks=[];if(mediaRecorder===recorder)mediaRecorder=null;
     };
-    mediaRecorder.start();state.recording=true;$('record-button').textContent='REC ●';$('record-button').setAttribute('aria-pressed','true');$('engine-status').textContent='RECORDING PROCESSED OUTPUT';
+    recorder.start();state.recording=true;$('record-button').textContent='REC ●';$('record-button').setAttribute('aria-pressed','true');$('engine-status').textContent='RECORDING PROCESSED OUTPUT';
   }catch(error){$('engine-status').textContent='RECORD ERROR · '+error.name;}
 }
 function stopRecording(){if(mediaRecorder&&mediaRecorder.state!=='inactive')mediaRecorder.stop();state.recording=false;$('record-button').textContent='REC';$('record-button').setAttribute('aria-pressed','false');}
