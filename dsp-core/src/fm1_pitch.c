@@ -81,7 +81,8 @@ float fm1_pitch_slew_ratio(Fm1PitchSlew *state,
     else if (target < -FM1_MAX_SLEW_SEMITONES) target = -FM1_MAX_SLEW_SEMITONES;
 
     if (!state->initialized) {
-        state->current_semitones = target;
+        /* Start from unity and let the configured retune time reach target. */
+        state->current_semitones = 0.0f;
         state->target_semitones = target;
         state->initialized = 1u;
     }
