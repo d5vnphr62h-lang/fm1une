@@ -1,0 +1,51 @@
+#ifndef FM1_FIRMWARE_RUNTIME_H
+#define FM1_FIRMWARE_RUNTIME_H
+
+#include "fm1_pitch.h"
+#include "fm1_sequence.h"
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct {
+    Fm1Sequence sequence;
+    Fm1ScaleContext scale_context;
+    Fm1PitchSlew pitch_slew;
+    uint64_t step_elapsed_samples;
+    uint8_t step_index;
+    uint8_t running;
+    int16_t active_note;
+} Fm1FirmwareRuntime;
+
+/* Pure C adapter; no FM-1 SDK or hardware headers are required. */
+void fm1_fw_runtime_init(Fm1FirmwareRuntime *runtime,
+                         const Fm1ScaleContext *scale_context);
+int fm1_fw_runtime_set_sequence(Fm1FirmwareRuntime *runtime,
+                                const Fm1Sequence *sequence);
+int fm1_fw_runtime_start(Fm1FirmwareRuntime *runtime);
+void fm1_fw_runtime_stop(Fm1FirmwareRuntime *runtime);
+
+/* Returns 1 when a step boundary or stop transition occurred. */
+int fm1_fw_runtime_tick(Fm1FirmwareRuntime *runtime,
+                        uint32_t frames,
+                        uint32_t sample_rate,
+                        int16_t *note_out,
+                        uint8_t *fx_out,
+                        uint16_t *retune_ms_out);
+
+int fm1_fw_runtime_quantize_midi(const Fm1FirmwareRuntime *runtime,
+                                 int midi_note);
+float fm1_fw_runtime_pitch_ratio(Fm1FirmwareRuntime *runtime,
+                                 unsigned source_midi_note,
+                                 int target_midi_note,
+                                 uint8_t retune,
+                                 float modulation_cents);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif
