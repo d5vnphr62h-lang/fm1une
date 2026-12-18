@@ -99,7 +99,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     const bpm = Number(sequence.bpm);
     const swing = Number(sequence.swing);
     const length = Number(sequence.length);
-    if (!Number.isFinite(bpm) || bpm < 40 || bpm > 240 ||
+    if (typeof sequence.loop !== 'boolean' || !Number.isFinite(bpm) || bpm < 40 || bpm > 240 ||
         !Number.isFinite(swing) || swing < 0 || swing > 0.75 ||
         !Number.isInteger(length) || length < 1 || length > 32 ||
         !Array.isArray(sequence.steps) || sequence.steps.length < length) {
