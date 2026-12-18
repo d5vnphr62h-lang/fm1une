@@ -9,7 +9,7 @@ Rule: a feature is not called shared/complete until the same portable implementa
 | Absolute target-note pitch slew / retune | WebAssembly export | Native C adapter | `dsp-core/src/fm1_pitch.c` | Shared and tested |
 | Sequence BPM/swing step timing | AudioWorklet calls WASM export | Native C runtime | `dsp-core/src/fm1_sequence.c` | Shared and tested |
 | Sequence advance / loop handling | AudioWorklet calls WASM export | Native C runtime | `dsp-core/src/fm1_sequence.c` | Shared and tested |
-| Sequence tie/rest semantics | AudioWorklet sequence state | Native firmware adapter | Same sequence step contract | Shared and tested; FX markers remain metadata |
+| Sequence tie/rest semantics | AudioWorklet calls WASM resolver | Native firmware adapter calls C resolver | `dsp-core/src/fm1_sequence.c` | Shared and tested; FX markers remain metadata |
 | YIN F0 tracking and voiced confidence | JavaScript AudioWorklet | Not implemented | Web-only legacy implementation | Not at parity |
 | Dual-head time-domain pitch shifter | JavaScript AudioWorklet | Not implemented | Web-only legacy implementation | Not at parity |
 | Input high-pass, gate and compressor | JavaScript AudioWorklet | Not implemented | Web-only legacy implementation | Not at parity |
@@ -22,9 +22,9 @@ Rule: a feature is not called shared/complete until the same portable implementa
 ## Verified in this branch
 
 - Strict native C11 build with `-Wall -Wextra -Wpedantic -Werror`.
-- Native unit tests for pitch quantization, absolute-note pitch slew, sequence sanitization/timing/advance, WASM ABI wrappers and firmware runtime adapter.
+- Native unit tests for pitch quantization, absolute-note pitch slew, sequence sanitization/timing/advance/tie/rest resolution, WASM ABI wrappers and firmware runtime adapter.
 - Emscripten build of a self-contained WebAssembly module from the same C sources.
-- Node WebAssembly parity tests compare quantization, pitch ratio and sequence timing/advance directly against a native C reference-vector executable.
+- Node WebAssembly parity tests compare quantization, pitch ratio, sequence timing/advance and tie/rest resolution directly against a native C reference-vector executable.
 - AudioWorklet startup fails closed if the shared WASM module or required exports are missing.
 - WebPlayer uses the shared WASM functions for scale quantization, pitch-ratio retune and sequence timing/advance.
 - `web-player/tests/feature-parity.test.mjs` verifies that every row labelled shared has canonical C, WASM and firmware-adapter call sites.
