@@ -1,6 +1,25 @@
 class Fm1MediaProcessor extends AudioWorkletProcessor {
-  constructor() {
+  constructor(options = {}) {
     super();
+    const wasmModule = options.processorOptions?.dspModule;
+    if (!(wasmModule instanceof WebAssembly.Module)) {
+      throw new Error('FM1UNE shared DSP WebAssembly module is required');
+    }
+    const wasmInstance = new WebAssembly.Instance(wasmModule, {});
+    wasmInstance.exports._initialize?.();
+    const wasmExports = wasmInstance.exports;
+    const getExport = (name) => wasmExports[name] ?? wasmExports['_' + name];
+    this.sharedDsp = {
+      quantizeMidi: getExport('fm1_wasm_quantize_midi'),
+      resetPitch: getExport('fm1_wasm_pitch_ratio_reset'),
+      pitchRatio: getExport('fm1_wasm_pitch_ratio_update'),
+      sequenceStepSamples: getExport('fm1_wasm_sequence_step_samples'),
+      sequenceNextIndex: getExport('fm1_wasm_sequence_next_index')
+    };
+    if (Object.values(this.sharedDsp).some((fn) => typeof fn !== 'function')) {
+      throw new Error('FM1UNE shared DSP WebAssembly exports are incomplete');
+    }
+    this.sharedDsp.resetPitch();
     this.params = {
       version: 1, mode: 'scale', activeTargetMidi: null, fallbackMode: 'scale',
       rootPc: 0, scaleMask: 0xAB5, retune: 24, flex: 48, humanize: 12, vibrato: 0,
@@ -69,7 +88,10 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     const rms = Math.sqrt(energy / n);
     if (rms < 0.008) {
       this.unvoicedFrames++;
-      if (this.unvoicedFrames > 3) this.pitchRatioTarget = 1;
+      if (this.unvoicedFrames > 3) {
+        this.pitchRatioTarget = 1;
+        this.sharedDsp.resetPitch();
+      }
       this.port.postMessage({ type: 'pitch', f0Hz: 0, confidence: 0, midi: null, targetMidi: null, cents: 0, correctionRatio: this.pitchRatioTarget });
       return;
     }
@@ -113,7 +135,10 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       }
       if (candidate < 0 || best > 0.35) {
         this.unvoicedFrames++;
-        if (this.unvoicedFrames > 3) this.pitchRatioTarget = 1;
+        if (this.unvoicedFrames > 3) {
+          this.pitchRatioTarget = 1;
+          this.sharedDsp.resetPitch();
+        }
         this.port.postMessage({ type: 'pitch', f0Hz: 0, confidence: 0, midi: null, correctionRatio: this.pitchRatioTarget });
         return;
       }
@@ -133,15 +158,23 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       : this.quantizeMidi(midi);
     const cents = (midi - targetMidi) * 100;
     if (confidence >= 0.72 && targetMidi !== null && this.params.mode !== 'bypass' && !this.params.bypass) {
+      const sourceMidi = Math.max(0, Math.min(127, Math.round(midi)));
       const errorCents = (targetMidi - midi) * 100;
       const flexDeadband = this.params.flex * (45 / 127);
-      const magnitude = Math.max(0, Math.abs(errorCents) - flexDeadband);
-      const correctionCents = Math.sign(errorCents) * Math.min(1200, magnitude);
-      this.pitchRatioTarget = Math.pow(2, correctionCents / 1200);
+      const modulationCents = Math.abs(errorCents) <= flexDeadband
+        ? -errorCents
+        : -Math.sign(errorCents) * flexDeadband;
+      this.pitchRatioTarget = this.sharedDsp.pitchRatio(
+        sourceMidi, targetMidi, this.params.retune,
+        n / sampleRate, modulationCents
+      );
       this.unvoicedFrames = 0;
     } else {
       this.unvoicedFrames++;
-      if (this.unvoicedFrames > 3) this.pitchRatioTarget = 1;
+      if (this.unvoicedFrames > 3) {
+        this.pitchRatioTarget = 1;
+        this.sharedDsp.resetPitch();
+      }
     }
     this.port.postMessage({ type: 'pitch', f0Hz, confidence, midi, targetMidi, cents, correctionRatio: this.pitchRatioTarget });
   }
@@ -232,21 +265,9 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
 
   quantizeMidi(midi) {
     if (!Number.isFinite(midi)) return null;
-    const input = Math.round(midi);
-    const mask = this.params.scaleMask & 0x0fff;
-    if (!mask) return input;
-    const root = this.params.rootPc;
-    for (let distance = 0; distance <= 6; distance++) {
-      const down = input - distance;
-      const downPc = ((down - root) % 12 + 12) % 12;
-      if (mask & (1 << downPc)) return down;
-      if (distance) {
-        const up = input + distance;
-        const upPc = ((up - root) % 12 + 12) % 12;
-        if (mask & (1 << upPc)) return up;
-      }
-    }
-    return input;
+    return this.sharedDsp.quantizeMidi(
+      Math.round(midi), this.params.rootPc, this.params.scaleMask
+    );
   }
 
   process(inputs, outputs) {
@@ -277,9 +298,14 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     const compDetectorAttackCoeff = Math.exp(-1 / (sampleRate * 0.008));
     const compDetectorReleaseCoeff = Math.exp(-1 / (sampleRate * 0.12));
     const makeupGain = Math.pow(10, (this.params.compMakeup * (12 / 127)) / 20);
-    const retuneSeconds = 0.005 + (this.params.retune / 127) * 0.245;
-    const ratioSmoothing = Math.exp(-1 / (sampleRate * retuneSeconds));
     if (processingEnabled) this.updateEqCoefficients();
+    if (processingEnabled && this.params.mode !== 'bypass') {
+      this.pitchRatio = this.pitchRatioTarget;
+    } else {
+      this.sharedDsp.resetPitch();
+      this.pitchRatioTarget = 1;
+      this.pitchRatio = 1;
+    }
     for (let i = 0; i < output.length; i++) {
       let sample = input[i] * inputGain;
       if (processingEnabled) {
@@ -322,11 +348,6 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       this.samplesSinceAnalysis++;
       // Build the capture/effects signal independently of the speaker monitor.
       // Smooth pitch-ratio changes at audio rate; retune=0 is fastest.
-      if (processingEnabled && this.params.mode !== 'bypass') {
-        this.pitchRatio += (this.pitchRatioTarget - this.pitchRatio) * (1 - ratioSmoothing);
-      } else {
-        this.pitchRatio += (1 - this.pitchRatio) * (1 - ratioSmoothing);
-      }
       let effected = processingEnabled ? this.applyEq(this.pitchShiftSample(sample)) : sample;
       if (!this.params.bypass && this.params.algorithm === 1) {
         effected *= Math.sin(this.robotPhase);
