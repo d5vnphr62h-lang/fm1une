@@ -327,7 +327,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       } else {
         this.pitchRatio += (1 - this.pitchRatio) * (1 - ratioSmoothing);
       }
-      let effected = this.applyEq(this.pitchShiftSample(sample));
+      let effected = processingEnabled ? this.applyEq(this.pitchShiftSample(sample)) : sample;
       if (!this.params.bypass && this.params.algorithm === 1) {
         effected *= Math.sin(this.robotPhase);
         this.robotPhase += 2 * Math.PI * 42 / sampleRate;
