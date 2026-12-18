@@ -40,6 +40,10 @@ test('WASM scale quantization matches native C vectors', () => {
 
 test('WASM absolute-note pitch slew matches native C vectors', () => {
   resetPitch();
+  const firstRamp = pitchRatio(69, 72, 127, 0.005, 0);
+  assert.ok(Math.abs(firstRamp - nativeVectors.pitch_ramp_first) < 1e-5);
+  assert.ok(firstRamp > 1 && firstRamp < Math.pow(2, 3 / 12));
+  resetPitch();
   let ratio = 1;
   for (let i = 0; i < 300; i++) ratio = pitchRatio(69, 72, 0, 0.005, 0);
   assert.ok(Math.abs(ratio - nativeVectors.pitch_up) < 1e-5);
