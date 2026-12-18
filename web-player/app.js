@@ -311,7 +311,11 @@ async function startAudio(){
       if(e.data?.type==='seq:state'){
         state.sequencePlaying=Boolean(e.data.running);
         if(state.page==='SEQ'&&state.running)$('start-button').textContent=state.sequencePlaying?'SEQ STOP':'SEQ PLAY';
-        if(!state.sequencePlaying&&state.page==='SEQ')$('engine-status').textContent='SEQUENCE STOPPED · FX PUNCH MARKERS ARE METADATA';
+        if(state.page==='SEQ'){
+          const noteLabel=Number.isInteger(e.data.note)?'MIDI '+e.data.note:'REST';
+          const fxLabel=e.data.fxPunch&&e.data.fxPunch!=='none'?' · FX MARKER '+e.data.fxPunch.toUpperCase():'';
+          $('engine-status').textContent=state.sequencePlaying?'SEQ STEP '+(e.data.index+1)+' · '+noteLabel+fxLabel+' · FX MARKERS ARE METADATA':'SEQUENCE STOPPED';
+        }
       }
     };
     if(state.sourceMode==='file'){
