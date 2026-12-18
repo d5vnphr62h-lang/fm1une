@@ -11,7 +11,7 @@ Rule: a feature is not called shared/complete until the same portable implementa
 | Sequence BPM/swing step timing | AudioWorklet calls WASM export | Native C runtime | `dsp-core/src/fm1_sequence.c` | Shared and tested |
 | Sequence advance / loop handling | AudioWorklet calls WASM export | Native C runtime | `dsp-core/src/fm1_sequence.c` | Shared and tested |
 | Sequence tie/rest semantics | AudioWorklet calls WASM resolver | Native firmware adapter calls C resolver | `dsp-core/src/fm1_sequence.c` | Shared and tested; FX markers remain metadata |
-| YIN F0 tracking and voiced confidence | JavaScript AudioWorklet | Not implemented | Web-only legacy implementation | Not at parity |
+| YIN F0 estimation / candidate selection | JavaScript AudioWorklet | Not implemented | Web-only legacy implementation | Not at parity; shared guard only validates its output |
 | Dual-head time-domain pitch shifter | JavaScript AudioWorklet | Not implemented | Web-only legacy implementation | Not at parity |
 | Input high-pass, gate and compressor | JavaScript AudioWorklet | Not implemented | Web-only legacy implementation | Not at parity |
 | Four-band EQ | JavaScript AudioWorklet | Not implemented | Web-only legacy implementation | Not at parity |
@@ -33,10 +33,10 @@ Rule: a feature is not called shared/complete until the same portable implementa
 ## Required migration order
 
 1. Port the time-domain pitch shifter to the shared C core and use it in both WebAssembly and native firmware adapters.
-3. Port input conditioning, gate, compressor, limiter and EQ into the shared core.
-4. Port the existing robot/telephone/feedback effects where they are appropriate for the device budget.
-5. Add recorded-voice/noise/transient fixtures and compare native C, WASM and hardware output.
-6. Only then assess whether the exact FM-1 hardware can run the complete profile; measure CPU, RAM, latency and thermal behavior.
+2. Port input conditioning, gate, compressor, limiter and EQ into the shared core.
+3. Port the existing robot/telephone/feedback effects where they are appropriate for the device budget.
+4. Add recorded-voice/noise/transient fixtures and compare native C, WASM and hardware output.
+5. Only then assess whether the exact FM-1 hardware can run the complete profile; measure CPU, RAM, latency and thermal behavior.
 
 ## Acceptance rule for future work
 
