@@ -43,13 +43,13 @@
 - Produces `float fm1_wasm_pitch_ratio_update(unsigned source_midi_note, int target_midi_note, unsigned root_pc, unsigned scale_mask, unsigned retune, float dt_s, float modulation_cents)`.
 - Produces `uint32_t fm1_wasm_sequence_step_samples(float bpm, float swing, unsigned length, unsigned step_index, uint32_t sample_rate)`.
 - Produces `int fm1_wasm_sequence_next_index(unsigned length, unsigned loop, unsigned current_index)`; returns -1 when sequence ends or inputs are invalid.
-- Uses the existing `fm1_quantize_pitch_class`, `fm1_pitch_slew_ratio`, `fm1_sequence_step_samples` and `fm1_sequence_next_index` functions; no duplicate musical algorithm.
+- Uses the shared `fm1_quantize_midi_note`, `fm1_pitch_slew_note_ratio`, `fm1_sequence_step_samples` and `fm1_sequence_next_index` functions; no duplicate musical algorithm.
 
-- [ ] **Step 1: Write failing native wrapper tests** for scale quantization (including lower-note tie), explicit target octave, retune convergence/reset, swing step lengths, loop wrap and non-loop termination.
-- [ ] **Step 2: Run** `make clean test`; expected: compile/test fails because wrapper symbols do not exist.
-- [ ] **Step 3: Implement** the wrapper ABI and use static pitch-slew state (no heap allocation).
-- [ ] **Step 4: Run** `make clean test`; expected: all existing and wrapper tests pass under `-Wall -Wextra -Wpedantic -Werror`.
-- [ ] **Step 5: Commit** the wrapper and tests.
+- [x] **Step 1: Write failing native wrapper tests** for scale quantization (including lower-note tie), explicit target octave, retune convergence/reset, swing step lengths, loop wrap and non-loop termination.
+- [x] **Step 2: Run** `make clean test`; expected: compile/test fails because wrapper symbols do not exist.
+- [x] **Step 3: Implement** the wrapper ABI and use static pitch-slew state (no heap allocation).
+- [x] **Step 4: Run** `make clean test`; expected: all existing and wrapper tests pass under `-Wall -Wextra -Wpedantic -Werror`.
+- [x] **Step 5: Commit** the wrapper and tests.
 
 ### Task 2: Firmware-native adapter using the shared core
 
@@ -64,11 +64,11 @@
 - `fm1_fw_runtime_init`, `fm1_fw_runtime_set_sequence`, `fm1_fw_runtime_tick`, and `fm1_fw_runtime_pitch_ratio` call the shared core; they must not reproduce its algorithms.
 - Adapter contains no vendor headers and is host-buildable until the verified FM-1 SDK is known.
 
-- [ ] **Step 1: Write failing tests** for adapter initialization, sequence event emission at exact sample boundaries, loop wrap, stop-at-end, scale target and pitch ratio.
-- [ ] **Step 2: Run** `make clean test`; expected: firmware adapter symbols missing.
-- [ ] **Step 3: Implement** the thin native adapter using the shared C APIs.
-- [ ] **Step 4: Run** `make clean test`; expected: all tests pass with strict warnings.
-- [ ] **Step 5: Commit** adapter and tests.
+- [x] **Step 1: Write failing tests** for adapter initialization, sequence event emission at exact sample boundaries, loop wrap, stop-at-end, scale target and pitch ratio.
+- [x] **Step 2: Run** `make clean test`; expected: firmware adapter symbols missing.
+- [x] **Step 3: Implement** the thin native adapter using the shared C APIs.
+- [x] **Step 4: Run** `make clean test`; expected: all tests pass with strict warnings.
+- [x] **Step 5: Commit** adapter and tests.
 
 ### Task 3: WebAssembly build and native/WASM parity tests
 
@@ -83,11 +83,11 @@
 - Node tests instantiate the generated WASM and compare its exports with native golden vectors emitted by the C test executable or a shared vector file.
 - Tolerance for float ratio: absolute error <= 1e-5; integer quantization and sequence indices exact; step sample counts differ by no more than one sample.
 
-- [ ] **Step 1: Write failing WASM parity tests** that require the module and compare the ABI outputs against checked-in deterministic vectors.
-- [ ] **Step 2: Run** `node --test web-player/tests/wasm-parity.test.mjs`; expected: fail because the module/build target is absent.
-- [ ] **Step 3: Add** Emscripten build target and export list; compile the same C source files.
-- [ ] **Step 4: Run** WASM tests; expected: parity tests pass within tolerances.
-- [ ] **Step 5: Add** Emscripten setup/build to GitHub Actions and run the complete workflow.
+- [x] **Step 1: Write failing WASM parity tests** that require the module and compare the ABI outputs against checked-in deterministic vectors.
+- [x] **Step 2: Run** `node --test web-player/tests/wasm-parity.test.mjs`; expected: fail because the module/build target is absent.
+- [x] **Step 3: Add** Emscripten build target and export list; compile the same C source files.
+- [x] **Step 4: Run** WASM tests; expected: parity tests pass within tolerances.
+- [x] **Step 5: Add** Emscripten setup/build to GitHub Actions and run the complete workflow.
 
 ### Task 4: WebPlayer AudioWorklet consumes shared WASM core
 
@@ -103,11 +103,11 @@
 - The worklet calls WASM for MIDI quantization, pitch-ratio smoothing and sequence timing/advance.
 - No JS fallback algorithm is permitted for these shared functions. Missing WASM fails closed and leaves monitor OFF.
 
-- [ ] **Step 1: Add failing worklet tests** for shared-module requirement, WASM quantization, explicit target octave, retune state reset and sequence step advancement.
-- [ ] **Step 2: Run** targeted Node tests; expected: tests fail because no WASM ABI is loaded/used.
-- [ ] **Step 3: Load** the compiled module in app startup and pass it to the worklet; wire the worklet to the shared exports.
-- [ ] **Step 4: Remove** or make unreachable the old JS quantizer and JS-only sequence timing/slew path.
-- [ ] **Step 5: Run** all WebPlayer tests and verify monitor remains off when module initialization fails.
+- [x] **Step 1: Add failing worklet tests** for shared-module requirement, WASM quantization, explicit target octave, retune state reset and sequence step advancement.
+- [x] **Step 2: Run** targeted Node tests; expected: tests fail because no WASM ABI is loaded/used.
+- [x] **Step 3: Load** the compiled module in app startup and pass it to the worklet; wire the worklet to the shared exports.
+- [x] **Step 4: Remove** or make unreachable the old JS quantizer and JS-only sequence timing/slew path.
+- [x] **Step 5: Run** all WebPlayer tests and verify monitor remains off when module initialization fails.
 
 ### Task 5: Feature parity inventory and CI quality gates
 
@@ -115,10 +115,10 @@
 - Create: `docs/FEATURE_PARITY.md`
 - Modify: `.github/workflows/ci.yml`, `.github/workflows/pages.yml`, `firmware/README.md`, `docs/PRODUCT_ARCHITECTURE.md`, `README.md`
 
-- [ ] **Step 1: Write parity inventory tests/checks** that fail if a feature marked shared lacks a native and WASM build/test path.
-- [ ] **Step 2: Add** CI checks for strict native C, firmware adapter host build, Emscripten/WASM build, JS syntax, WebPlayer tests and parity tests.
-- [ ] **Step 3: Update** Pages workflow to build the WASM file before publishing `web-player/`.
-- [ ] **Step 4: Document** web-only legacy stages (YIN, time-domain shifter, gate, compressor, EQ and character FX) as not yet firmware-equivalent.
+- [x] **Step 1: Write parity inventory tests/checks** that fail if a feature marked shared lacks a native and WASM build/test path.
+- [x] **Step 2: Add** CI checks for strict native C, firmware adapter host build, Emscripten/WASM build, JS syntax, WebPlayer tests and parity tests.
+- [x] **Step 3: Update** Pages workflow to build the WASM file before publishing `web-player/`.
+- [x] **Step 4: Document** web-only legacy stages (YIN, time-domain shifter, gate, compressor, EQ and character FX) as not yet firmware-equivalent.
 - [ ] **Step 5: Run** the complete CI workflow and inspect GitHub job logs; request an independent review before marking the branch ready.
 
 ## Completion definition
