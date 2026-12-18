@@ -165,6 +165,8 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     const compRatio = 1 + this.params.compRatio * (7 / 127);
     const compAttackCoeff = Math.exp(-1 / (sampleRate * 0.008));
     const compReleaseCoeff = Math.exp(-1 / (sampleRate * 0.12));
+    const compDetectorAttackCoeff = Math.exp(-1 / (sampleRate * 0.008));
+    const compDetectorReleaseCoeff = Math.exp(-1 / (sampleRate * 0.12));
     const makeupGain = Math.pow(10, (this.params.compMakeup * (12 / 127)) / 20);
     for (let i = 0; i < output.length; i++) {
       let sample = input[i] * inputGain;
@@ -185,7 +187,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
 
         // Feed-forward compressor with bounded ratio and smoothed gain reduction.
         const detector = Math.abs(sample);
-        const detectorCoeff = Math.exp(-1 / (sampleRate * (detector > this.compEnvelope ? 0.008 : 0.12)));
+        const detectorCoeff = detector > this.compEnvelope ? compDetectorAttackCoeff : compDetectorReleaseCoeff;
         this.compEnvelope = detectorCoeff * this.compEnvelope + (1 - detectorCoeff) * detector;
         const overDb = this.compEnvelope > compThreshold ? 20 * Math.log10(this.compEnvelope / compThreshold) : 0;
         const reductionDb = overDb * (1 - 1 / compRatio);
