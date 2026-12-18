@@ -20,11 +20,12 @@ See [product architecture](docs/PRODUCT_ARCHITECTURE.md), [future feature roadma
 
 ## Current implementation status
 
-- Portable C11 pitch quantization, pitch slew, and sequence timing/sanitization primitives: included.
-- Unit tests cover scale snapping, bounded slew, sequence sanitization, swing timing, and loop handling.
-- Browser WebPlayer includes live input, pitch analysis/correction, gate, compressor, EQ, monitor and record paths; pitch shifting remains a first-pass implementation requiring real-vocal listening tests.
-- Sequencer data contract and portable timing core are present; browser-to-core integration and audible sequence playback remain outstanding.
-- FM-1 firmware: architecture only; **not flashable**.
+- Portable C11 pitch quantization, absolute-note pitch slew, sequence timing and sequence sanitization: shared core, native-tested.
+- WebPlayer loads the same C core as a self-contained WebAssembly module for scale quantization and pitch-ratio retune.
+- A native firmware adapter uses the same C pitch and sequence primitives; host tests pass, but the vendor FM-1 SDK/audio HAL is not present.
+- The WebPlayer retains first-pass YIN analysis, dual-head pitch shifting, gate, compressor, EQ and character effects in JavaScript; these stages are **not yet firmware-equivalent**.
+- Sequence timing/advance exports are built and tested in WASM; the WebPlayer transport is not yet connected to them.
+- FM-1 firmware: native adapter scaffold only; **not flashable**.
 - USB-C/BLE and GarageBand interoperability: requires hardware and platform validation.
 
 ## Web deployment
