@@ -160,6 +160,21 @@ int fm1_fw_runtime_quantize_midi(const Fm1FirmwareRuntime *runtime,
     return fm1_quantize_midi_note(midi_note, &runtime->scale_context);
 }
 
+float fm1_fw_runtime_pitch_shift_sample(Fm1FirmwareRuntime *runtime,
+                                           float input,
+                                           float ratio,
+                                           uint32_t sample_rate)
+{
+    if (runtime == NULL) return input;
+    if (runtime->pitch_shifter.initialized == 0u ||
+        runtime->pitch_shifter.sample_rate != sample_rate) {
+        if (!fm1_pitch_shifter_init(&runtime->pitch_shifter, sample_rate)) {
+            return input;
+        }
+    }
+    return fm1_pitch_shifter_process(&runtime->pitch_shifter, input, ratio);
+}
+
 float fm1_fw_runtime_pitch_ratio(Fm1FirmwareRuntime *runtime,
                                  unsigned source_midi_note,
                                  int target_midi_note,
