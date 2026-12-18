@@ -141,7 +141,7 @@ test('robot algorithm audibly modulates the live audio output', () => {
     inputGain: 127, outputLevel: 127, monitorEnabled: true,
     feedbackEnabled: false, bypass: false, algorithm: 1
   }});
-  const input = new Float32Array(128).fill(0.25);
+  const input = Float32Array.from({length:128}, (_, i) => 0.25 * Math.sin(2 * Math.PI * 440 * i / 48000));
   const monitor = new Float32Array(128);
   const record = new Float32Array(128);
   processor.process([[input]], [[monitor], [record]]);
