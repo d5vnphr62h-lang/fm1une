@@ -34,11 +34,14 @@ function drawTft(){
   x.fillStyle='#bba77d';x.fillText('PEAK',14,94);x.fillStyle='#e3c88e';x.fillText((state.peak*100).toFixed(1)+'%',52,94);
   x.fillStyle='#bba77d';x.fillText('LIVE FUNDAMENTAL / TARGET',14,119);
   x.fillStyle='#f0d7a4';x.font='bold 28px ui-monospace,monospace';
-  const n=state.targetNote===null?'--':NOTE_NAMES[((state.targetNote%12)+12)%12];
-  x.fillText(state.f0Hz>0?NOTE_NAMES[((Math.round(state.detectedMidi)%12)+12)%12]:'--',14,151);
+  const detected=state.detectedMidi===null?'--':NOTE_NAMES[((Math.round(state.detectedMidi)%12)+12)%12];
+  x.fillText(detected,14,151);
+  x.fillStyle='#e3c88e';x.font='bold 14px ui-monospace,monospace';
+  x.fillText(state.f0Hz>0?state.f0Hz.toFixed(1)+' Hz':'--.- Hz',94,148);
   x.fillStyle='#bba77d';x.font='8px ui-monospace,monospace';
-  x.fillText('MIDI '+(state.targetNote===null?'---':state.targetNote),94,148);
-  x.fillText('KEY '+NOTE_NAMES[state.root]+'   SCALE '+['MAJOR','MINOR','CHROM'][state.scale],14,174);
+  x.fillText('DET '+(state.detectedMidi===null?'---':state.detectedMidi.toFixed(1))+' TARGET '+(state.targetNote===null?'---':state.targetNote),14,164);
+  x.fillText('CONFIDENCE '+Math.round(state.pitchConfidence*100)+'%',14,176);
+  x.fillText('KEY '+NOTE_NAMES[state.root]+'   SCALE '+['MAJOR','MINOR','CHROM'][state.scale],14,188);
   x.fillText('MON '+(state.monitorEnabled?'ON':'OFF')+'   BYP '+(state.bypass?'ON':'OFF'),14,190);
   x.fillStyle='#d3b47c';x.fillText('VU',14,213);x.strokeStyle='#8c7555';x.beginPath();x.arc(120,214,21,Math.PI,0);x.stroke();
   const angle=Math.PI+(Math.min(1,state.rms*5)*Math.PI);
@@ -149,6 +152,7 @@ async function startAudio(){
     workletNode=new AudioWorkletNode(audioContext,'fm1-media-processor',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1]});
     workletNode.port.onmessage=e=>{
       if(e.data?.type==='meter'){state.rms=e.data.rms;state.peak=e.data.peak;state.clipped=e.data.clipped;drawTft();}
+      else if(e.data?.type==='pitch'){state.f0Hz=e.data.f0Hz;state.detectedMidi=e.data.midi;state.pitchConfidence=e.data.confidence;drawTft();}
     };
     if(state.sourceMode==='file'){
       fileAudio=document.createElement('audio');fileObjectUrl=URL.createObjectURL(selectedFile);
