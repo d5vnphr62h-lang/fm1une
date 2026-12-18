@@ -9,7 +9,7 @@ FM1U (spoken as “FM Tune”) is an original, license-clean voice input, pitch-
 - **FM1U Audio Unit:** native iOS AUv3 Voice Processor Effect for GarageBand and other AUv3 hosts. A browser page cannot appear as a native AUv3 plug-in.
 - **Shared DSP:** portable C/C++ source with WebAssembly and native AU build targets; no UI or platform audio lifecycle in the DSP core.
 
-See [product architecture](docs/PRODUCT_ARCHITECTURE.md) and [AUv3 / GarageBand integration plan](docs/AUV3_GARAGEBAND_INTEGRATION.md).
+See [product architecture](docs/PRODUCT_ARCHITECTURE.md), [future feature roadmap](docs/FUTURE_FEATURE_ROADMAP.md), [firmware engineering scaffold](firmware/README.md), and [AUv3 / GarageBand integration plan](docs/AUV3_GARAGEBAND_INTEGRATION.md).
 
 ## Project goals
 
