@@ -1,2 +1,32 @@
-# fm1une
-Autotune on fm1 
+# FM-1 AutoTune
+
+An original, license-clean vocal pitch-correction project for the M-VAVE FM-1. The project is split into a portable DSP core, a browser Web Audio player, an FM-1 firmware target, and MIDI/DAW transport adapters.
+
+## Project goals
+
+1. **Web player:** real-time vocal processing in a browser, with an FM-1-style control surface and 27-key visual keyboard.
+2. **Standalone firmware:** self-contained operation on the FM-1, gated on verified hardware, SDK/ABI, audio I/O, memory map, and recovery procedure.
+3. **Two-way MIDI:** USB-MIDI and BLE-MIDI where supported, with parameter feedback and DAW integration. GarageBand for iOS is a priority compatibility target, not an assumed capability.
+4. **Original DSP:** pitch detection, scale-aware correction, retune/glide, humanize/vibrato, and further vocal effects implemented independently, without copying Antares code, presets, assets, or protected implementation details.
+
+## Current implementation status
+
+- Portable C11 pitch quantization and pitch-slew primitive: included.
+- Unit tests for scale snapping, octave offsets, and bounded slew: included.
+- Browser control-surface and MIDI protocol prototype: initial scaffold; not yet a pitch-correcting audio engine.
+- FM-1 firmware: architecture only; **not flashable**.
+- USB-C/BLE and GarageBand interoperability: requires hardware and platform validation.
+
+## Build
+
+```sh
+make test
+```
+
+The C core has no dynamic allocation in its per-step function. It is intentionally independent of Web Audio, MIDI, and device-specific firmware code.
+
+## Safety and integration gate
+
+Do not flash an experimental image until the exact FM-1 hardware revision, firmware SDK/ABI, audio path, memory map, bootloader behavior, and tested stock-firmware rollback path are documented. Do not assume the FM-1 exposes raw microphone/audio input or enough DSP throughput for a full vocal processor until measured.
+
+See [architecture](docs/ARCHITECTURE.md), [MIDI protocol](docs/MIDI_PROTOCOL.md), and [handover notes](docs/HANDOVER.md).
