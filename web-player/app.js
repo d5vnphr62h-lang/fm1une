@@ -24,29 +24,29 @@ function fit(){
 }
 function drawTft(){
   const c=$('tft'),x=c.getContext('2d');
-  x.fillStyle='#171b18';x.fillRect(0,0,240,240);
-  x.strokeStyle='#4b5748';x.lineWidth=1;x.strokeRect(7.5,7.5,225,225);
-  x.fillStyle='#e3c88e';x.font='bold 11px ui-monospace,monospace';x.fillText('FM1U  /  VOICE LAB',14,23);
-  x.fillStyle='#b9aa89';x.font='8px ui-monospace,monospace';x.fillText(state.status+'  '+(state.sourceMode==='file'?'FILE':'MIC'),14,38);
-  x.fillStyle='#bba77d';x.fillText('INPUT LEVEL',14,58);
-  x.strokeStyle='#5e674f';x.strokeRect(14,65,210,13);
-  x.fillStyle=state.clipped?'#c65c54':'#d6a75d';x.fillRect(15,66,Math.min(208,state.rms*620),11);
-  x.fillStyle='#bba77d';x.fillText('PEAK',14,94);x.fillStyle='#e3c88e';x.fillText((state.peak*100).toFixed(1)+'%',52,94);
-  x.fillStyle='#bba77d';x.fillText('LIVE FUNDAMENTAL / TARGET',14,119);
-  x.fillStyle='#f0d7a4';x.font='bold 28px ui-monospace,monospace';
+  x.fillStyle='#171c22';x.fillRect(0,0,240,240);
+  x.strokeStyle='#546c86';x.lineWidth=1;x.strokeRect(7.5,7.5,225,225);
+  x.fillStyle='#c6ccd4';x.font='bold 11px ui-monospace,monospace';x.fillText('FM1U / VOICE PROCESSOR',14,23);
+  x.fillStyle='#aab4bf';x.font='8px ui-monospace,monospace';x.fillText(state.status+'  '+(state.sourceMode==='file'?'FILE':'MIC'),14,38);
+  x.fillText('INPUT RMS',14,56);
+  x.strokeStyle='#546c86';x.strokeRect(14,62,210,12);
+  x.fillStyle=state.clipped?'#c44840':'#c47a42';x.fillRect(15,63,Math.min(208,state.rms*620),10);
+  x.fillStyle='#aab4bf';x.fillText('PEAK',14,88);
+  x.fillStyle='#eceef0';x.fillText((state.peak*100).toFixed(1)+'%',52,88);
+  x.fillStyle='#aab4bf';x.fillText('PITCH TRACKING',14,108);
   const detected=state.detectedMidi===null?'--':NOTE_NAMES[((Math.round(state.detectedMidi)%12)+12)%12];
-  x.fillText(detected,14,151);
-  x.fillStyle='#e3c88e';x.font='bold 14px ui-monospace,monospace';
-  x.fillText(state.f0Hz>0?state.f0Hz.toFixed(1)+' Hz':'--.- Hz',94,148);
-  x.fillStyle='#bba77d';x.font='8px ui-monospace,monospace';
-  x.fillText('DET '+(state.detectedMidi===null?'---':state.detectedMidi.toFixed(1))+' TARGET '+(state.targetNote===null?'---':state.targetNote),14,164);
-  x.fillText('CONFIDENCE '+Math.round(state.pitchConfidence*100)+'%',14,176);
-  x.fillText('KEY '+NOTE_NAMES[state.root]+'   SCALE '+['MAJOR','MINOR','CHROM'][state.scale],14,188);
-  x.fillText('MON '+(state.monitorEnabled?'ON':'OFF')+'   BYP '+(state.bypass?'ON':'OFF'),14,190);
-  x.fillStyle='#d3b47c';x.fillText('VU',14,213);x.strokeStyle='#8c7555';x.beginPath();x.arc(120,214,21,Math.PI,0);x.stroke();
-  const angle=Math.PI+(Math.min(1,state.rms*5)*Math.PI);
-  x.strokeStyle='#e1b66f';x.lineWidth=2;x.beginPath();x.moveTo(120,214);x.lineTo(120+18*Math.cos(angle),214+18*Math.sin(angle));x.stroke();
-  x.fillStyle='#c44840';x.font='bold 7px ui-monospace,monospace';x.fillText('ANALYSIS ONLY · CORRECTION DSP PENDING',14,231);
+  const target=state.pitchTargetMidi===null?'--':NOTE_NAMES[((Math.round(state.pitchTargetMidi)%12)+12)%12];
+  x.fillStyle='#eceef0';x.font='bold 25px ui-monospace,monospace';x.fillText(detected,14,139);
+  x.fillStyle='#c47a42';x.fillText(target,126,139);
+  x.fillStyle='#aab4bf';x.font='8px ui-monospace,monospace';x.fillText('DETECTED',14,151);x.fillText('TARGET',126,151);
+  x.fillStyle='#c6ccd4';x.font='bold 12px ui-monospace,monospace';
+  x.fillText(state.f0Hz>0?state.f0Hz.toFixed(1)+' Hz':'--.- Hz',14,173);
+  x.fillStyle='#c47a42';x.fillText(state.detectedMidi===null?'---':(state.pitchCents>=0?'+':'')+state.pitchCents.toFixed(0)+' ct',126,173);
+  x.fillStyle='#aab4bf';x.font='8px ui-monospace,monospace';
+  x.fillText('CONF '+Math.round(state.pitchConfidence*100)+'%',14,190);
+  x.fillText('KEY '+NOTE_NAMES[state.root]+'  '+['MAJOR','MINOR','CHROM'][state.scale],105,190);
+  x.fillText('MON '+(state.monitorEnabled?'ON':'OFF')+'  BYP '+(state.bypass?'ON':'OFF'),14,207);
+  x.fillStyle='#c44840';x.font='bold 7px ui-monospace,monospace';x.fillText('F0 ANALYSIS · PITCH SHIFTER IN DEVELOPMENT',14,229);
 }
 function setStatus(text){state.status=text;drawTft();}
 function currentTarget(){
@@ -160,7 +160,6 @@ async function startAudio(){
         state.pitchCents=Number.isFinite(e.data.cents)?e.data.cents:0;
         drawTft();
       }
-      else if(e.data?.type==='pitch'){state.f0Hz=e.data.f0Hz;state.detectedMidi=e.data.midi;state.pitchConfidence=e.data.confidence;drawTft();}
     };
     if(state.sourceMode==='file'){
       fileAudio=document.createElement('audio');fileObjectUrl=URL.createObjectURL(selectedFile);
