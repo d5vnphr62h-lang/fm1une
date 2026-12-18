@@ -135,8 +135,9 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
   process(inputs, outputs) {
     const input = inputs[0]?.[0];
     const output = outputs[0]?.[0];
-    if (!output) return true;
-    if (!input) { output.fill(0); return true; }
+    const recordOutput = outputs[1]?.[0];
+    if (!output && !recordOutput) return true;
+    if (!input) { output?.fill(0); recordOutput?.fill(0); return true; }
 
     const inputGain = this.params.inputGain / 127;
     const outputGain = this.params.outputLevel / 127;
@@ -167,7 +168,10 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
         this.feedbackIndex = (this.feedbackIndex + 1) % this.feedbackBuffer.length;
         out = Math.tanh(out * 1.15) / 1.15;
       }
-      output[i] = out;
+      if (output) output[i] = out;
+      // Independent capture bus: recording must work while speaker monitoring is OFF.
+      // This currently captures input plus enabled delay feedback; pitch correction is pending.
+      if (recordOutput) recordOutput[i] = Math.tanh((this.params.feedbackEnabled ? out : sample * outputGain) * 1.15) / 1.15;
 
       if (this.sampleCount >= 1024) {
         const rms = Math.sqrt(this.sumSquares / this.sampleCount);
