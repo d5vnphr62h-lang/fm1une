@@ -20,8 +20,8 @@ See [product architecture](docs/PRODUCT_ARCHITECTURE.md), [future feature roadma
 
 ## Current implementation status
 
-- Portable C11 pitch quantization, absolute-note pitch slew, sequence timing and sequence sanitization: shared core, native-tested.
-- WebPlayer loads the same C core as a self-contained WebAssembly module for scale quantization and pitch-ratio retune.
+- Portable C11 pitch quantization, absolute-note pitch slew, voiced-confidence hysteresis/octave-jump guard, and sequence timing/sanitization: shared core, native-tested.
+- WebPlayer loads the same C core as a self-contained WebAssembly module for scale quantization, pitch-ratio retune, voiced-confidence hysteresis and octave-jump rejection.
 - A native firmware adapter uses the same C pitch and sequence primitives; host tests pass, but the vendor FM-1 SDK/audio HAL is not present.
 - The WebPlayer retains first-pass YIN analysis, dual-head pitch shifting, gate, compressor, EQ and character effects in JavaScript; these stages are **not yet firmware-equivalent**.
 - WebPlayer sequence transport uses the same WASM step timing and advance functions as the native firmware adapter; tie/rest handling is tested, while FX punch markers remain metadata only.
