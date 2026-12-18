@@ -1,0 +1,78 @@
+#include "fm1_firmware_runtime.h"
+
+#include <assert.h>
+#include <math.h>
+#include <stdint.h>
+#include <string.h>
+
+int main(void)
+{
+    const Fm1ScaleContext c_major = {
+        .root_pc = 0u,
+        .scale_mask = 0x0AB5u,
+        .dt_s = 0.005f
+    };
+    Fm1FirmwareRuntime runtime;
+    fm1_fw_runtime_init(&runtime, &c_major);
+    assert(fm1_fw_runtime_quantize_midi(&runtime, 61) == 60);
+
+    Fm1Sequence sequence;
+    memset(&sequence, 0, sizeof(sequence));
+    sequence.bpm = 120.0f;
+    sequence.swing = 0.0f;
+    sequence.length = 2u;
+    sequence.loop = 0u;
+    sequence.steps[0].note = 60;
+    sequence.steps[0].fx_punch = FM1_SEQUENCE_FX_NONE;
+    sequence.steps[0].retune_ms = 10u;
+    sequence.steps[1].note = 64;
+    sequence.steps[1].fx_punch = FM1_SEQUENCE_FX_DELAY_THROW;
+    sequence.steps[1].retune_ms = 25u;
+
+    assert(fm1_fw_runtime_set_sequence(&runtime, &sequence) == 1);
+    assert(fm1_fw_runtime_start(&runtime) == 1);
+
+    int16_t note = -99;
+    uint8_t fx = 255u;
+    uint16_t retune = 999u;
+    assert(fm1_fw_runtime_tick(&runtime, 5999u, 48000u,
+                               &note, &fx, &retune) == 0);
+    assert(note == 60);
+    assert(fx == FM1_SEQUENCE_FX_NONE);
+    assert(retune == 10u);
+
+    assert(fm1_fw_runtime_tick(&runtime, 1u, 48000u,
+                               &note, &fx, &retune) == 1);
+    assert(note == 64);
+    assert(fx == FM1_SEQUENCE_FX_DELAY_THROW);
+    assert(retune == 25u);
+
+    assert(fm1_fw_runtime_tick(&runtime, 6000u, 48000u,
+                               &note, &fx, &retune) == 1);
+    assert(note == -1);
+    assert(fm1_fw_runtime_tick(&runtime, 6000u, 48000u,
+                               &note, &fx, &retune) == 0);
+
+    sequence.loop = 1u;
+    assert(fm1_fw_runtime_set_sequence(&runtime, &sequence) == 1);
+    assert(fm1_fw_runtime_start(&runtime) == 1);
+    assert(fm1_fw_runtime_tick(&runtime, 12000u, 48000u,
+                               &note, &fx, &retune) == 1);
+    assert(note == 60);
+    assert(runtime.step_index == 0u);
+
+    fm1_fw_runtime_stop(&runtime);
+    assert(fm1_fw_runtime_tick(&runtime, 128u, 48000u,
+                               &note, &fx, &retune) == 0);
+    assert(note == -1);
+
+    fm1_fw_runtime_init(&runtime, &c_major);
+    float ratio = 1.0f;
+    for (unsigned i = 0u; i < 300u; ++i) {
+        ratio = fm1_fw_runtime_pitch_ratio(&runtime, 69u, 72, 0u, 0.0f);
+    }
+    assert(fabsf(ratio - exp2f(3.0f / 12.0f)) < 0.001f);
+    assert(fm1_fw_runtime_pitch_ratio(&runtime, 69u, -1, 0u, 0.0f) == 1.0f);
+
+    return 0;
+}
