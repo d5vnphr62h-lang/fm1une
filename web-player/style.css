@@ -46,3 +46,125 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#11151a;col
 .bottom-rail{height:20px;font-size:8px;color:#a78a7e}
 button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--brass-hi);outline-offset:2px}
 @media(max-width:700px){.media-strip{grid-template-columns:1fr 1.5fr 1fr 1fr 1fr 1fr}.media-field{font-size:7px}.media-field input{max-width:100%}}
+
+
+/* FM-1 hardware geometry: aligned to the established M55 Pocket control-surface proportions.
+   Palette intentionally remains the approved FM1U anthracite / nickel / ivory / slate / copper. */
+#stage{width:1200px;height:675px;margin:-337.5px 0 0 -600px}
+.fm1-chassis{
+  width:1200px;height:675px;padding:8px 34px;
+  border-radius:36px;
+  display:flex;flex-direction:column;justify-content:space-between;gap:8px;
+  background:radial-gradient(120% 90% at 50% 0%,#39434e 0%,#2c333d 38%,#23272e 78%,#171c22 100%);
+  border:2px solid #54606d;
+}
+.top-deck{
+  height:360px;flex:0 0 360px;
+  display:grid;grid-template-columns:274px 294px 1fr;column-gap:24px;align-items:start;
+}
+.left-bank,.right-bank{
+  height:360px;display:flex;flex-direction:column;justify-content:space-between;
+  padding:6px 0;
+}
+.left-knob-row{
+  display:grid;grid-template-columns:1fr 1fr;column-gap:18px;justify-items:center;
+}
+.oct-row{display:grid;grid-template-columns:1fr 1fr;column-gap:14px;padding:0 8px}
+.screen-well{
+  width:294px;height:356px;margin-top:2px;padding:14px;
+  border-radius:16px;background:linear-gradient(180deg,#11151a,#303945 50%,#171c22);
+  border:2px solid #100c0d;box-shadow:inset 0 3px 10px #000,0 1px #79565a;
+  display:flex;align-items:center;justify-content:center;
+}
+.screen-bezel{
+  width:260px;height:260px;padding:8px;
+  border-radius:7px;border:2px solid #090809;
+  background:linear-gradient(145deg,#c6ccd4,#546c86 18%,#171c22 60%);
+  box-shadow:inset 0 0 0 2px #806b50,0 3px 8px #000;
+}
+#tft{width:240px;height:240px;display:block;background:#171c22;image-rendering:pixelated}
+.right-knob-row{
+  display:grid;grid-template-columns:repeat(4,1fr);column-gap:12px;
+  justify-items:center;padding:0 8px;
+}
+.knob-unit{width:108px;display:flex;flex-direction:column;align-items:center;gap:8px}
+.knob-label{font-size:13px;font-weight:800;letter-spacing:.09em;color:#d7c3a9;line-height:1;text-transform:uppercase}
+.knob-unit output{font:10px ui-monospace,monospace;color:var(--brass-hi);min-height:11px}
+.knob-cap{
+  width:62px;height:62px;border-radius:50%;position:relative;cursor:ns-resize;
+  touch-action:none;padding:0;border:0;
+  background:radial-gradient(circle at 35% 30%,#f0e5d4 0%,#c6b49a 32%,#756352 66%,#21191a 100%);
+  box-shadow:0 8px 14px #000b,0 0 0 4px #171c22,inset 0 1px 2px #fff8;
+}
+.knob-cap:before{content:"";position:absolute;inset:7px;border-radius:50%;border:1px solid #8a7966}
+.knob-cap i{position:absolute;z-index:2;top:8px;left:calc(50% - 2px);width:4px;height:13px;border-radius:3px;background:#6c3435;transform-origin:50% 23px;transform:rotate(-40deg)}
+.hardware-button{
+  min-height:0;height:100%;padding:5px 4px;border:0;border-radius:12px;
+  background:linear-gradient(180deg,#667b91 0%,#3c4d5e 65%,#23272e 100%);
+  color:#f0dfc5;font-size:14px;font-weight:800;letter-spacing:.04em;
+  display:flex;align-items:center;justify-content:center;line-height:1.08;
+  box-shadow:0 4px 0 #171c22,0 6px 10px #0009,inset 0 1px 1px #fff8;
+}
+.hardware-button:active{transform:translateY(2px);box-shadow:0 2px 0 #171c22,0 3px 5px #0009}
+.hardware-button.active,.hardware-button[aria-pressed=true]{
+  background:linear-gradient(180deg,#c47a42,#8c5734);color:#201516;
+}
+.oct-row .hardware-button{height:52px;font-size:14px}
+.button-matrix,.charcoal-matrix-plate{
+  margin:0;padding:12px;border:0;border-radius:18px;
+  background:#171c22;box-shadow:inset 0 2px 6px #000e,0 1px #ffffff12;
+  display:grid;grid-template-columns:repeat(6,1fr);grid-template-rows:repeat(2,68px);gap:10px;
+}
+.media-strip{
+  height:26px;flex:0 0 26px;min-height:26px;
+  display:flex;align-items:center;gap:7px;padding:2px 8px;
+  border:1px solid #546c86;border-radius:7px;
+  background:linear-gradient(180deg,#303945,#171c22);box-shadow:inset 0 1px #ffffff18;
+  overflow:hidden;
+}
+.fm1u-mark{white-space:nowrap;color:#c47a42;font-size:9px;font-weight:900;letter-spacing:.12em;margin-right:5px}
+.media-field{display:flex;align-items:center;gap:4px;min-width:0;color:#d7c3a9;font-size:8px;letter-spacing:.04em}
+.media-field select,.media-field input{min-width:0;width:100%;height:20px;padding:2px 4px;border:1px solid #546c86;border-radius:4px;background:#171c22;color:#eceef0;font-size:8px}
+.media-field input{padding:1px;font-size:7px}
+.media-field span{white-space:nowrap}
+.media-field.device-field{flex:1 1 150px}
+.media-field.file-field{flex:1 1 130px}
+.media-field.compact{flex:0 0 70px}
+.media-strip .hardware-button{height:20px;flex:0 0 auto;padding:2px 7px;border-radius:5px;font-size:8px;letter-spacing:.04em;box-shadow:0 2px 0 #171c22}
+.top-status{display:flex;align-items:center;gap:4px;white-space:nowrap;color:#c6ccd4;font-size:7px;letter-spacing:.03em}
+.status-lamp{width:6px;height:6px;border-radius:50%;background:#554a43;border:1px solid #88745c;display:inline-block}
+.status-lamp.on{background:#e2b75e;box-shadow:0 0 8px #e2b75e99}
+.keybed-well{
+  height:230px;flex:0 0 230px;position:relative;padding:8px 10px 10px;
+  border:2px solid #546c86;border-radius:22px;
+  background:linear-gradient(180deg,#41464e 0%,#303945 55%,#25292e 100%);
+  box-shadow:inset 0 2px 4px #ffffff35,0 6px 16px #000b;
+}
+.keybed-inner{position:relative;width:100%;height:100%;overflow:hidden;border-radius:16px;background:#101316}
+.white-keys{position:absolute;inset:0;display:grid;grid-template-columns:repeat(16,1fr);gap:4px;padding:4px}
+.white-key{
+  appearance:none;position:relative;cursor:pointer;touch-action:none;border:0;border-radius:11px;
+  background:linear-gradient(180deg,#eceef0 0%,#c6ccd4 75%,#9da6b1 100%);
+  box-shadow:inset 0 2px 2px #fff9,inset 0 -4px 6px #23272e55;
+}
+.white-key:after{
+  content:"";position:absolute;left:24%;right:24%;bottom:14px;height:54px;border-radius:999px;
+  border:1.5px solid #546c8640;background:#ffffff12;pointer-events:none;
+}
+.white-key.active{background:linear-gradient(180deg,#e2a36f,#c47a42 85%,#8c5734);transform:translateY(2px)}
+.black-keys-layer{position:absolute;top:4px;left:4px;right:4px;height:106px;pointer-events:none}
+.black-key{
+  position:absolute;top:0;height:102px;width:5.15%;transform:translateX(-50%);
+  pointer-events:auto;border:3px solid #101316;border-radius:12px;
+  background:linear-gradient(180deg,#41464e 0%,#30343a 75%,#171c22 100%);
+  box-shadow:0 5px 8px #000b,inset 0 1px 1px #ffffff2e;
+  display:flex;flex-direction:column;align-items:center;justify-content:flex-end;
+  padding-bottom:8px;cursor:pointer;touch-action:none;color:#c6ccd4;
+}
+.black-key:before{content:"";width:7px;height:24px;border-radius:4px;background:#11151a;margin-bottom:6px;box-shadow:inset 0 1px 2px #000d}
+.black-key .sub{font-size:10px;font-weight:800;letter-spacing:.03em;color:#e2a36f;line-height:1}
+.black-key.active{background:linear-gradient(180deg,#e2a36f,#c47a42 85%,#8c5734);transform:translateX(-50%) translateY(2px);color:#23272e}
+.key-dot{position:absolute;top:104px;width:5px;height:5px;border-radius:50%;background:#c6ccd4;transform:translateX(-50%);pointer-events:none}
+.bottom-rail{height:12px;flex:0 0 12px;display:flex;align-items:center;justify-content:space-between;padding:0 6px;color:#aab4bf;font-size:7px;letter-spacing:.1em}
+.state-controls{display:none!important}
+@media(max-width:700px){.media-strip{gap:4px}.fm1u-mark{font-size:7px}.media-field{font-size:7px}.top-status{font-size:6px}}
