@@ -15,15 +15,26 @@ class TestAudioWorkletProcessor {
   }
 }
 
-function createProcessor(rate = 48000) {
+function loadProcessorConstructor(rate = 48000) {
   let Processor;
   vm.runInNewContext(source, {
     AudioWorkletProcessor: TestAudioWorkletProcessor,
     sampleRate: rate,
+    WebAssembly,
     registerProcessor: (_name, constructor) => { Processor = constructor; }
   });
-  return new Processor();
+  return Processor;
 }
+
+function createProcessor(rate = 48000, module = null) {
+  const Processor = loadProcessorConstructor(rate);
+  return new Processor(module ? { processorOptions: { dspModule: module } } : {});
+}
+
+test('AudioWorklet refuses to start without the shared DSP WebAssembly module', () => {
+  const Processor = loadProcessorConstructor();
+  assert.throws(() => new Processor(), /shared DSP WebAssembly module is required/);
+});
 
 function feedTone(processor, hz, sampleCount = 8192, rate = 48000) {
   let cursor = 0;
