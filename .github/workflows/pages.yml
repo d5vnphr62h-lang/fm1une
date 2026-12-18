@@ -1,8 +1,8 @@
-name: Deploy FM-1 WebPlayer to GitHub Pages
+name: Deploy FM1U WebPlayer preview to GitHub Pages
 
 on:
   push:
-    branches: [main]
+    branches: [main, feat/fm1une-bootstrap-0.1]
   workflow_dispatch:
 
 permissions:
