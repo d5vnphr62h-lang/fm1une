@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-const source = readFileSync(new URL('../worklet/fm1-media-processor.js', import.meta.url), 'utf8');\nconst sharedDspModule = new WebAssembly.Module(readFileSync(new URL('../fm1-dsp.wasm', import.meta.url)));
+const source = readFileSync(new URL('../worklet/fm1-media-processor.js', import.meta.url), 'utf8');
+const sharedDspModule = new WebAssembly.Module(readFileSync(new URL('../fm1-dsp.wasm', import.meta.url)));
 
 class TestAudioWorkletProcessor {
   constructor() {
