@@ -283,3 +283,28 @@ test('pitch shifter returns to unity ratio after unvoiced input', () => {
   }
   assert.equal(processor.pitchRatioTarget, 1);
 });
+
+
+test('EDIT EQ high-pass attenuates low-frequency rumble', () => {
+  const measure = (hz) => {
+    const processor = createProcessor();
+    processor.port.onmessage({ data: {
+      type: 'params', version: 1, mode: 'bypass', activeTargetMidi: null,
+      rootPc: 0, scaleMask: 0x0FFF, inputGain: 127, outputLevel: 127,
+      gateThreshold: 0, compThreshold: 127, compRatio: 0, compMakeup: 0,
+      eqHighpass: 127, eqLowMid: 64, eqPresence: 64, eqAir: 0,
+      monitorEnabled: false, bypass: false
+    }});
+    let cursor = 0, sum = 0, count = 0;
+    for (let block = 0; block < 160; block++) {
+      const input = new Float32Array(128), record = new Float32Array(128);
+      for (let i = 0; i < 128; i++, cursor++) input[i] = 0.18 * Math.sin(2 * Math.PI * hz * cursor / 48000);
+      processor.process([[input]], [[new Float32Array(128)], [record]]);
+      if (block >= 80) for (const sample of record) { sum += sample * sample; count++; }
+    }
+    return Math.sqrt(sum / count);
+  };
+  const low = measure(40), mid = measure(1000);
+  assert.ok(low < mid * 0.25, '180 Hz high-pass should strongly attenuate 40 Hz rumble');
+  assert.ok(mid > 0.08, '1 kHz vocal body should remain audible');
+});
