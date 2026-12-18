@@ -1,6 +1,6 @@
 # FM1UNE WebPlayer
 
-FM1UNE (spoken as “FM Tune”) is an original, license-clean voice input, pitch-correction and vocal-production project built around the M-VAVE FM-1 control layout. The product is deliberately split into three technically separate tracks: (1) FM1UNE Live Media Player, (2) GarageBand integration, and (3) a native FM1UNE AUv3 extension. A portable DSP core is shared where practical; browser, MIDI/transport, and native AU audio adapters remain separate.
+FM1UNE (spoken as “FM Tune”) is an original, license-clean voice input, pitch-correction and vocal-production project built around the M-VAVE FM-1 control layout. The product is deliberately split into three technically separate tracks: (1) FM1UNE Live Media Player, (2) GarageBand integration, and (3) a native FM1UNE AUv3 extension. The portable C11 DSP core is the single source of truth for shared musical/audio behavior; WebPlayer and native firmware consume it through WebAssembly and C adapters.
 
 ## Product architecture
 
@@ -29,12 +29,12 @@ See [product architecture](docs/PRODUCT_ARCHITECTURE.md), [future feature roadma
 
 ## Web deployment
 
-A GitHub Pages workflow is defined at `.github/workflows/pages.yml`. It publishes **only** `web-player/` after a push to the default branch `main` or a manual workflow dispatch from `main`. Feature-branch pushes run validation but do not attempt a Pages deployment; merge the reviewed feature branch into `main` to publish. Before upload it checks the browser app and AudioWorklet syntax and runs the F0/monitor and portable C DSP tests, including the sequence core. It does not package firmware or local build output. Repository Pages settings must be enabled and configured to use GitHub Actions before the first deployment.
+A GitHub Pages workflow is defined at `.github/workflows/pages.yml`. It publishes **only** `web-player/` after a push to the default branch `main` or a manual workflow dispatch from `main`. Feature-branch pushes run validation but do not attempt a Pages deployment; merge the reviewed feature branch into `main` to publish. Before upload it installs Emscripten, builds the native C tests and WebAssembly module, runs WASM parity tests, and then runs the WebPlayer F0/monitor tests. It does not package firmware or local build output. Repository Pages settings must be enabled and configured to use GitHub Actions before the first deployment.
 
 ## Build
 
 ```sh
-make test
+make test wasm-test
 ```
 
 The C core has no dynamic allocation in its per-step function. It is intentionally independent of Web Audio, MIDI, and device-specific firmware code.
@@ -43,4 +43,4 @@ The C core has no dynamic allocation in its per-step function. It is intentional
 
 Do not flash an experimental image until the exact FM-1 hardware revision, firmware SDK/ABI, audio path, memory map, bootloader behavior, and tested stock-firmware rollback path are documented. Do not assume the FM-1 exposes raw microphone/audio input or enough DSP throughput for a full vocal processor until measured.
 
-See the [Gemini ZIP v2 technical review](docs/GEMINI_TECHNICAL_REVIEW.md), [architecture](docs/ARCHITECTURE.md), [MIDI protocol](docs/MIDI_PROTOCOL.md), [handover notes](docs/HANDOVER.md), the [FM1U visual design proposal](docs/FM1U_VISUAL_DESIGN.md), and the [standalone HTML visual review brief](docs/FM1U_VISUAL_REVIEW.html).
+See the [feature parity matrix](docs/FEATURE_PARITY.md), [shared DSP parity design](docs/superpowers/specs/2026-12-19-shared-dsp-parity-design.md), [Gemini ZIP v2 technical review](docs/GEMINI_TECHNICAL_REVIEW.md), [architecture](docs/ARCHITECTURE.md), [MIDI protocol](docs/MIDI_PROTOCOL.md), [handover notes](docs/HANDOVER.md), the [FM1U visual design proposal](docs/FM1U_VISUAL_DESIGN.md), and the [standalone HTML visual review brief](docs/FM1U_VISUAL_REVIEW.html).
