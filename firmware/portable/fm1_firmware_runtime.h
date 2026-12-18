@@ -3,6 +3,7 @@
 
 #include "fm1_pitch.h"
 #include "fm1_sequence.h"
+#include "fm1_pitch_shifter.h"
 
 #include <stdint.h>
 
@@ -15,6 +16,7 @@ typedef struct {
     Fm1ScaleContext scale_context;
     Fm1PitchSlew pitch_slew;
     Fm1PitchGuard pitch_guard;
+    Fm1PitchShifter pitch_shifter;
     uint64_t step_elapsed_samples;
     uint8_t step_index;
     uint8_t running;
@@ -45,6 +47,11 @@ int fm1_fw_runtime_filter_pitch(Fm1FirmwareRuntime *runtime,
 
 int fm1_fw_runtime_quantize_midi(const Fm1FirmwareRuntime *runtime,
                                  int midi_note);
+float fm1_fw_runtime_pitch_shift_sample(Fm1FirmwareRuntime *runtime,
+                                           float input,
+                                           float ratio,
+                                           uint32_t sample_rate);
+
 float fm1_fw_runtime_pitch_ratio(Fm1FirmwareRuntime *runtime,
                                  unsigned source_midi_note,
                                  int target_midi_note,
