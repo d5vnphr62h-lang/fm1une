@@ -4,7 +4,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     this.params = {
       version: 1, mode: 'scale', activeTargetMidi: null, fallbackMode: 'scale',
       rootPc: 0, scaleMask: 0xAB5, retune: 24, flex: 48, humanize: 12, vibrato: 0,
-      inputGain: 96, outputLevel: 100, gateThreshold: 24, compThreshold: 76, compRatio: 24, compMakeup: 0, monitorEnabled: false, feedbackEnabled: false, bypass: false, algorithm: 0
+      inputGain: 96, outputLevel: 100, gateThreshold: 24, compThreshold: 76, compRatio: 24, compMakeup: 0, eqHighpass: 24, eqLowMid: 64, eqPresence: 64, eqAir: 0, monitorEnabled: false, feedbackEnabled: false, bypass: false, algorithm: 0
     };
     this.sampleCount = 0;
     this.sumSquares = 0;
@@ -34,6 +34,8 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     this.pitchRatio = 1;
     this.pitchRatioTarget = 1;
     this.unvoicedFrames = 0;
+    this.eqCoefficients = Array.from({length:4},()=>new Float64Array(5));
+    this.eqStates = Array.from({length:4},()=>({x1:0,x2:0,y1:0,y2:0}));
     this.port.onmessage = ({ data }) => {
       if (!data || typeof data !== 'object' || data.type !== 'params' || data.version !== 1) return;
       const next = { ...this.params };
@@ -43,7 +45,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       if (['scale','bypass'].includes(data.fallbackMode)) next.fallbackMode = data.fallbackMode;
       if (integer(data.rootPc,0,11)) next.rootPc = data.rootPc;
       if (integer(data.scaleMask,0,4095)) next.scaleMask = data.scaleMask;
-      for (const key of ['retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup']) {
+      for (const key of ['retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup','eqHighpass','eqLowMid','eqPresence','eqAir']) {
         if (integer(data[key],0,127)) next[key] = data[key];
       }
       if (typeof data.monitorEnabled === 'boolean') next.monitorEnabled = data.monitorEnabled;
@@ -144,6 +146,55 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     this.port.postMessage({ type: 'pitch', f0Hz, confidence, midi, targetMidi, cents, correctionRatio: this.pitchRatioTarget });
   }
 
+  setBiquad(index, b0, b1, b2, a0, a1, a2) {
+    const c = this.eqCoefficients[index];
+    c[0] = b0 / a0; c[1] = b1 / a0; c[2] = b2 / a0;
+    c[3] = a1 / a0; c[4] = a2 / a0;
+  }
+
+  updateEqCoefficients() {
+    const hpHz = 55 + this.params.eqHighpass * (125 / 127);
+    const lowMidDb = (this.params.eqLowMid - 64) * (6 / 63);
+    const presenceDb = (this.params.eqPresence - 64) * (6 / 63);
+    const airDb = this.params.eqAir * (8 / 127);
+    const omega = (hz) => 2 * Math.PI * Math.min(hz, sampleRate * 0.45) / sampleRate;
+    const setPeak = (index, hz, gainDb, q) => {
+      const w = omega(hz), cosine = Math.cos(w), alpha = Math.sin(w) / (2 * q);
+      const A = Math.pow(10, gainDb / 40);
+      this.setBiquad(index, 1 + alpha * A, -2 * cosine, 1 - alpha * A,
+        1 + alpha / A, -2 * cosine, 1 - alpha / A);
+    };
+    const hpW = omega(hpHz), hpCos = Math.cos(hpW), hpAlpha = Math.sin(hpW) / (2 * 0.70710678);
+    this.setBiquad(0, (1 + hpCos) / 2, -(1 + hpCos), (1 + hpCos) / 2,
+      1 + hpAlpha, -2 * hpCos, 1 - hpAlpha);
+    setPeak(1, 260, lowMidDb, 0.85);
+    setPeak(2, 3600, presenceDb, 0.9);
+
+    const w = omega(9000), cosine = Math.cos(w), A = Math.pow(10, airDb / 40);
+    const alpha = Math.sin(w) / 2 * Math.sqrt((A + 1 / A) * (1 / 0.70710678 - 1) + 2);
+    const beta = 2 * Math.sqrt(A) * alpha;
+    this.setBiquad(3,
+      A * ((A + 1) + (A - 1) * cosine + beta),
+      -2 * A * ((A - 1) + (A + 1) * cosine),
+      A * ((A + 1) + (A - 1) * cosine - beta),
+      (A + 1) - (A - 1) * cosine + beta,
+      2 * ((A - 1) - (A + 1) * cosine),
+      (A + 1) - (A - 1) * cosine - beta);
+  }
+
+  applyEq(sample) {
+    let output = sample;
+    for (let i = 0; i < 4; i++) {
+      const c = this.eqCoefficients[i], state = this.eqStates[i];
+      const y = c[0] * output + c[1] * state.x1 + c[2] * state.x2
+        - c[3] * state.y1 - c[4] * state.y2;
+      state.x2 = state.x1; state.x1 = output;
+      state.y2 = state.y1; state.y1 = y;
+      output = y;
+    }
+    return output;
+  }
+
   pitchShiftSample(sample) {
     const buffer = this.pitchBuffer;
     const length = buffer.length;
@@ -228,6 +279,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     const makeupGain = Math.pow(10, (this.params.compMakeup * (12 / 127)) / 20);
     const retuneSeconds = 0.005 + (this.params.retune / 127) * 0.245;
     const ratioSmoothing = Math.exp(-1 / (sampleRate * retuneSeconds));
+    if (processingEnabled) this.updateEqCoefficients();
     for (let i = 0; i < output.length; i++) {
       let sample = input[i] * inputGain;
       if (processingEnabled) {
@@ -275,7 +327,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       } else {
         this.pitchRatio += (1 - this.pitchRatio) * (1 - ratioSmoothing);
       }
-      let effected = this.pitchShiftSample(sample);
+      let effected = this.applyEq(this.pitchShiftSample(sample));
       if (!this.params.bypass && this.params.algorithm === 1) {
         effected *= Math.sin(this.robotPhase);
         this.robotPhase += 2 * Math.PI * 42 / sampleRate;
