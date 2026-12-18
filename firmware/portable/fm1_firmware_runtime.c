@@ -27,15 +27,9 @@ static void set_active_step(Fm1FirmwareRuntime *runtime)
 {
     const Fm1SequenceStep *step =
         &runtime->sequence.steps[runtime->step_index];
-    if (step->tie != 0u && runtime->last_note >= 0) {
-        runtime->active_note = runtime->last_note;
-    } else if (step->note >= 0) {
-        runtime->active_note = step->note;
-        runtime->last_note = step->note;
-    } else {
-        runtime->active_note = -1;
-        runtime->last_note = -1;
-    }
+    runtime->active_note = fm1_sequence_resolve_note(
+        runtime->last_note, step->note, step->tie, &runtime->last_note
+    );
 }
 
 void fm1_fw_runtime_init(Fm1FirmwareRuntime *runtime,
