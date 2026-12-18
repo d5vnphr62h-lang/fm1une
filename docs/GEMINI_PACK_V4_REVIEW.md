@@ -60,6 +60,13 @@ These controls should be regenerated from the canonical parameter contract when 
 
 The 14 names and voicing directions are retained as design references, not installed as executable presets. The banks mix linear gain and dB values without an explicit unit schema and reference controls that the current engine does not expose. Installing them as live presets now would imply unsupported behavior and could set incorrect levels. They need a versioned schema, explicit units, range validation and a migration map before activation.
 
+The names are preserved here as creative references only:
+
+- Extended X01–X08: Broadcast Anchor; Intercom / Carbon; Whisper / Air; Vocal Doubler; Spectral Vocoder-Lite; Sub/Octave Bed; Phrase Looper / Echo; Microtonal Study.
+- Historical H01–H06: Ribbon 1950s; LPB Formant Bank; Shortwave Beacon; Tape Cassette; Choir Pad Guard; Trap Grid Lock.
+
+The archive does not establish that the names correspond to validated, audible implementations of those effects.
+
 ## Current repository result
 
 - Shared pitch guard added to the canonical C11 core.
