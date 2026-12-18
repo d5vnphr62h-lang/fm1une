@@ -44,6 +44,11 @@ int main(void)
     }
     assert(nearf(ratio, exp2f(3.0f / 12.0f), 0.001f));
 
+    assert(fm1_wasm_sequence_resolve_note(-1, 60, 0u) == 60);
+    assert(fm1_wasm_sequence_resolve_note(60, 67, 1u) == 60);
+    assert(fm1_wasm_sequence_resolve_note(60, -1, 0u) == -1);
+    assert(fm1_wasm_sequence_resolve_note(60, 67, 2u) == -1);
+
     assert(fm1_wasm_sequence_step_samples(120.0f, 0.0f, 16u, 0u, 48000u) == 6000u);
     assert(fm1_wasm_sequence_step_samples(120.0f, 0.5f, 16u, 0u, 48000u) == 7500u);
     assert(fm1_wasm_sequence_step_samples(120.0f, 0.5f, 16u, 1u, 48000u) == 4500u);
