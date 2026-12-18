@@ -10,6 +10,9 @@ extern "C" {
 /* Stable scalar-only ABI shared by browser WebAssembly and native adapters. */
 int fm1_wasm_quantize_midi(int midi_note, unsigned root_pc, unsigned scale_mask);
 
+void fm1_wasm_pitch_guard_reset(void);
+float fm1_wasm_pitch_guard_update(float hz, float confidence);
+
 void fm1_wasm_pitch_ratio_reset(void);
 float fm1_wasm_pitch_ratio_update(unsigned source_midi_note,
                                   int target_midi_note,
