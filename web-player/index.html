@@ -48,8 +48,8 @@
             <button class="hardware-button" id="save-button">SAVE</button>
             <button class="hardware-button" data-page="ARP">ARP</button>
             <button class="hardware-button" data-page="SEQ">SEQ</button>
-            <button class="hardware-button" id="start-button">PLAY</button>
-            <button class="hardware-button" id="stop-button">STOP</button>
+            <button class="hardware-button" id="start-button" aria-pressed="false">PLAY/STOP</button>
+            <button class="hardware-button" id="record-button" aria-pressed="false">REC</button>
           </div>
         </div>
       </section>
@@ -64,6 +64,8 @@
         <button id="midi-connect" class="hardware-button">MIDI</button>
         <button id="bypass-button" class="hardware-button" aria-pressed="false">BYPASS</button>
         <button id="monitor-button" class="hardware-button" aria-pressed="false">MON OFF</button>
+        <button id="feedback-button" class="hardware-button" aria-pressed="false">FB OFF</button>
+        <span class="media-field"><span>OUTPUT</span><select id="output-route" aria-label="Audio output route"><option value="system">SYSTEM ROUTE</option><option value="speaker">SPEAKER</option><option value="bluetooth">BLUETOOTH</option></select></span>
         <span class="top-status"><i class="status-lamp" id="audio-led"></i><span id="audio-status">INPUT OFF</span><i class="status-lamp" id="midi-led"></i><span id="midi-status">MIDI OFFLINE</span></span>
       </section>
 
@@ -84,7 +86,7 @@
         <output id="outputLevel-value">100</output>
       </div>
       <footer class="bottom-rail">
-        <span id="engine-status">CAPTURE / METER READY · PITCH DSP NOT YET CONNECTED</span>
+        <span id="engine-status">CAPTURE / METER READY · PITCH CORRECTION DSP IN DEVELOPMENT</span>
         <span id="target-readout">TARGET —</span>
       </footer>
     </main>
