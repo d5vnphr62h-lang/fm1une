@@ -1,3 +1,5 @@
+> **Current product boundary:** FM1U is maintained as three technically separate tracks: Live Media Player, GarageBand integration, and native AUv3. The canonical component boundaries and build separation are documented in [PRODUCT_ARCHITECTURE.md](PRODUCT_ARCHITECTURE.md). This file records the earlier staged DSP implementation plan; it does not imply the listed future modules are already implemented.
+
 # Architecture and staged implementation plan
 
 ## System decomposition
