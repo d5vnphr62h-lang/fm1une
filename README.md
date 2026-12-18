@@ -28,7 +28,7 @@ See [product architecture](docs/PRODUCT_ARCHITECTURE.md), [future feature roadma
 
 ## Web deployment
 
-A GitHub Pages workflow is defined at `.github/workflows/pages.yml`. It publishes **only** `web-player/` after a push to `main`, a push to the feature preview branch, or a manual workflow dispatch. Before upload it checks the browser app and AudioWorklet syntax and runs the F0/monitor and portable C DSP tests. It does not package firmware or local build output. Repository Pages settings must be enabled and configured to use GitHub Actions before the first deployment.
+A GitHub Pages workflow is defined at `.github/workflows/pages.yml`. It publishes **only** `web-player/` after a push to the default branch `main` or a manual workflow dispatch from `main`. Feature-branch pushes run validation but do not attempt a Pages deployment; merge the reviewed feature branch into `main` to publish. Before upload it checks the browser app and AudioWorklet syntax and runs the F0/monitor and portable C DSP tests. It does not package firmware or local build output. Repository Pages settings must be enabled and configured to use GitHub Actions before the first deployment.
 
 ## Build
 
