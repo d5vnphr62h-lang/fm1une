@@ -67,3 +67,14 @@ Performed for the adopted implementation:
 The sequence contract and portable timing helpers are now in the repository, but the browser AudioWorklet does not yet consume this C module. The next integration step must connect sequence note events to the existing pitch target without bypassing the current F0 confidence gate, flex/deadband, retune smoothing, or monitor/record bus parity. FX markers should remain metadata until their audible DSP actions are implemented and tested.
 
 No firmware flashing or physical FM-1 hardware validation is claimed by this review.
+
+## Subsequent shared-core implementation
+
+The review above records the ZIP snapshot as supplied and is intentionally not rewritten to imply that Gemini's original AudioWorklet was correct. After that review, this branch independently implemented:
+- the portable C11 absolute MIDI quantizer and absolute-note pitch-slew helper;
+- the self-contained WebAssembly ABI built from the same C sources used by native tests;
+- a native firmware adapter using those same pitch and sequence primitives;
+- WebPlayer AudioWorklet sequence transport using the shared WASM step-timing and next-index functions;
+- tie/rest semantics in both browser and native adapters.
+
+The WebPlayer now fails closed if the shared WASM module or required exports are missing. FX punch markers remain metadata only. The WebPlayer's YIN detector, time-domain shifter, gate, compressor, EQ and character effects are still browser-only and are listed as parity gaps in `docs/FEATURE_PARITY.md`. This subsequent work does not retroactively validate the ZIP's original sequencer or MIDI-router implementation.
