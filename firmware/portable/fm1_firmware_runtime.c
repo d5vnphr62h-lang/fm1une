@@ -18,9 +18,24 @@ static void write_step_outputs(const Fm1FirmwareRuntime *runtime,
 
     const Fm1SequenceStep *step =
         &runtime->sequence.steps[runtime->step_index];
-    if (note_out != NULL) *note_out = step->note;
+    if (note_out != NULL) *note_out = runtime->active_note;
     if (fx_out != NULL) *fx_out = step->fx_punch;
     if (retune_ms_out != NULL) *retune_ms_out = step->retune_ms;
+}
+
+static void set_active_step(Fm1FirmwareRuntime *runtime)
+{
+    const Fm1SequenceStep *step =
+        &runtime->sequence.steps[runtime->step_index];
+    if (step->tie != 0u && runtime->last_note >= 0) {
+        runtime->active_note = runtime->last_note;
+    } else if (step->note >= 0) {
+        runtime->active_note = step->note;
+        runtime->last_note = step->note;
+    } else {
+        runtime->active_note = -1;
+        runtime->last_note = -1;
+    }
 }
 
 void fm1_fw_runtime_init(Fm1FirmwareRuntime *runtime,
@@ -36,6 +51,7 @@ void fm1_fw_runtime_init(Fm1FirmwareRuntime *runtime,
         runtime->scale_context.dt_s = 0.005f;
     }
     runtime->active_note = -1;
+    runtime->last_note = -1;
 }
 
 int fm1_fw_runtime_set_sequence(Fm1FirmwareRuntime *runtime,
@@ -49,6 +65,7 @@ int fm1_fw_runtime_set_sequence(Fm1FirmwareRuntime *runtime,
     runtime->step_elapsed_samples = 0u;
     runtime->running = 0u;
     runtime->active_note = -1;
+    runtime->last_note = -1;
     return 1;
 }
 
@@ -62,7 +79,8 @@ int fm1_fw_runtime_start(Fm1FirmwareRuntime *runtime)
     runtime->step_index = 0u;
     runtime->step_elapsed_samples = 0u;
     runtime->running = 1u;
-    runtime->active_note = runtime->sequence.steps[0].note;
+    runtime->last_note = -1;
+    set_active_step(runtime);
     return 1;
 }
 
@@ -73,6 +91,7 @@ void fm1_fw_runtime_stop(Fm1FirmwareRuntime *runtime)
     runtime->step_index = 0u;
     runtime->step_elapsed_samples = 0u;
     runtime->active_note = -1;
+    runtime->last_note = -1;
 }
 
 int fm1_fw_runtime_tick(Fm1FirmwareRuntime *runtime,
@@ -117,8 +136,7 @@ int fm1_fw_runtime_tick(Fm1FirmwareRuntime *runtime,
             }
 
             runtime->step_index = next_index;
-            runtime->active_note =
-                runtime->sequence.steps[next_index].note;
+            set_active_step(runtime);
             changed = 1;
         }
     }
