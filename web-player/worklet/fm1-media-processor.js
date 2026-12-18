@@ -155,23 +155,23 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       this.analysisSamples = Math.min(this.analysisSamples + 1, this.analysisSize * 2);
       this.writeIndex = (this.writeIndex + 1) % this.analysisBuffer.length;
       this.samplesSinceAnalysis++;
-      let out = audible ? sample * outputGain : 0;
-      if (audible && feedbackAllowed) {
+      // Build the capture/effects signal independently of the speaker monitor.
+      let capture = sample * outputGain;
+      if (feedbackAllowed) {
         const delayed = this.feedbackBuffer[this.feedbackIndex];
         const feedback = Math.max(0, Math.min(0.55, outputGain * 0.55));
-        out += delayed * feedback;
+        capture += delayed * feedback;
         this.feedbackBuffer[this.feedbackIndex] = Math.max(-1, Math.min(1, sample + delayed * feedback));
-        this.feedbackIndex = (this.feedbackIndex + 1) % this.feedbackBuffer.length;
-        out = Math.tanh(out * 1.35) / 1.35;
       } else {
         this.feedbackBuffer[this.feedbackIndex] = 0;
-        this.feedbackIndex = (this.feedbackIndex + 1) % this.feedbackBuffer.length;
-        out = Math.tanh(out * 1.15) / 1.15;
       }
-      if (output) output[i] = out;
-      // Independent capture bus: recording must work while speaker monitoring is OFF.
-      // This currently captures input plus enabled delay feedback; pitch correction is pending.
-      if (recordOutput) recordOutput[i] = Math.tanh((this.params.feedbackEnabled ? out : sample * outputGain) * 1.15) / 1.15;
+      this.feedbackIndex = (this.feedbackIndex + 1) % this.feedbackBuffer.length;
+      capture = Math.tanh(capture * (feedbackAllowed ? 1.35 : 1.15)) / (feedbackAllowed ? 1.35 : 1.15);
+      // Monitoring is a separate gate; muting the iPhone speaker never mutes REC.
+      if (output) output[i] = audible ? capture : 0;
+      // Independent capture bus carries input plus optional delay feedback.
+      // Pitch correction is not yet in this signal path.
+      if (recordOutput) recordOutput[i] = capture;
 
       if (this.sampleCount >= 1024) {
         const rms = Math.sqrt(this.sumSquares / this.sampleCount);
