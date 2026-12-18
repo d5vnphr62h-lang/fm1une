@@ -358,3 +358,25 @@ test('sequencer uses shared WASM step timing and loop advancement', () => {
   assert.equal(processor.sequenceRunning, true);
   assert.equal(processor.sequenceIndex, 0);
 });
+
+test('sequencer preserves tie notes and treats rests as uncorrected steps', () => {
+  const processor = createProcessor();
+  assert.equal(processor.setSequence({
+    bpm: 120, swing: 0, length: 3, loop: false,
+    steps: [
+      { note: 60, tie: false, retune_ms: 10, fx_punch: 'none' },
+      { note: 67, tie: true, retune_ms: 10, fx_punch: 'none' },
+      { note: -1, tie: false, retune_ms: 40, fx_punch: 'none' }
+    ]
+  }), true);
+  processor.startSequence();
+  processor.advanceSequence(6000);
+  assert.equal(processor.sequenceTargetMidi, 60);
+  processor.advanceSequence(6000);
+  assert.equal(processor.sequenceRest, true);
+  assert.equal(processor.sequenceTargetMidi, null);
+  assert.equal(processor.setSequence({
+    bpm: 120, swing: 0, length: 1, loop: 'yes',
+    steps: [{ note: 60, tie: false, retune_ms: 10, fx_punch: 'none' }]
+  }), false);
+});
