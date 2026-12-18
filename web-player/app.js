@@ -20,6 +20,7 @@ const PAGE_KNOBS = {
   HOME:['inputGain','outputLevel','retune','flex'],
   PITCH:['retune','flex','humanize','vibrato'],
   INPUT:['inputGain','outputLevel','inputGain','outputLevel'],
+  ENV:['gateThreshold','compThreshold','compRatio','compMakeup'],
   FX:['outputLevel','retune','vibrato','humanize'],
   ECHO:['outputLevel','vibrato','humanize','retune'],
   SCALE:['root','scale','retune','flex'],
@@ -41,7 +42,7 @@ function showPreset(){
 }
 function loadUserPreset(index){try{const all=JSON.parse(localStorage.getItem('fm1une.userPresets.v1')||'[]');return all[index]||null;}catch{return null;}}
 function loadPreset(index){selectedPreset=(index+16)%16;const p=selectedPreset<12?FACTORY_PRESETS[selectedPreset]:loadUserPreset(selectedPreset-12);if(!p){showPreset();return false;}
-  for(const id of ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel']){if($(id))$(id).value=String(p[id]);}
+  for(const id of ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup']){if($(id))$(id).value=String(Number.isFinite(p[id])?p[id]:({gateThreshold:24,compThreshold:76,compRatio:24,compMakeup:0}[id]??0));}
   algorithmIndex=Number.isInteger(p.algorithm)&&p.algorithm>=0&&p.algorithm<=2?p.algorithm:0;
   const algorithmOutput=document.querySelector('[data-knob="algorithm"]')?.closest('.knob-unit')?.querySelector('output');
   if(algorithmOutput)algorithmOutput.textContent=ALGORITHM_LABELS[algorithmIndex];
@@ -54,7 +55,7 @@ function setPage(page){
   state.page=page;
   document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x.dataset.page===page));
   const ids=PAGE_KNOBS[page]||PAGE_KNOBS.HOME;
-  const labels={inputGain:'INPUT GAIN',outputLevel:'OUTPUT LEVEL',retune:'RETUNE',flex:'FLEX',humanize:'HUMANIZE',vibrato:'VIBRATO',root:'KEY ROOT',scale:'SCALE'};
+  const labels={inputGain:'INPUT GAIN',outputLevel:'OUTPUT LEVEL',retune:'RETUNE',flex:'FLEX',humanize:'HUMANIZE',vibrato:'VIBRATO',root:'KEY ROOT',scale:'SCALE',gateThreshold:'GATE THRESH',compThreshold:'COMP THRESH',compRatio:'COMP RATIO',compMakeup:'MAKEUP GAIN'};
   document.querySelectorAll('.right-knob-row [data-knob]').forEach((el,i)=>{
     const id=ids[i];
     el.dataset.control=id;
@@ -86,6 +87,7 @@ const $ = (id) => document.getElementById(id);
 const state = {
   sourceMode:'mic',deviceId:'',running:false,octaveShift:0,targetNote:null,
   retune:24,flex:48,humanize:12,vibrato:0,inputGain:96,outputLevel:100,
+  gateThreshold:24,compThreshold:76,compRatio:24,compMakeup:0,
   root:0,scale:0,bypass:false,monitorEnabled:false,feedbackEnabled:false,recording:false,rms:0,peak:0,clipped:false,f0Hz:0,detectedMidi:null,pitchConfidence:0,pitchTargetMidi:null,pitchCents:0,
   status:'STOPPED',page:'HOME',master:100
 };
@@ -184,10 +186,10 @@ function syncWorkletParams(){
   workletNode.port.postMessage({type:'params',version:1,mode:state.targetNote===null?'scale':'target-key',
     activeTargetMidi:state.targetNote,fallbackMode:'scale',rootPc:state.root,scaleMask:SCALE_MASKS[state.scale],
     retune:state.retune,flex:state.flex,humanize:state.humanize,vibrato:state.vibrato,
-    inputGain:state.inputGain,outputLevel:state.outputLevel,monitorEnabled:state.monitorEnabled,feedbackEnabled:state.feedbackEnabled,bypass:state.bypass,algorithm:algorithmIndex});
+    inputGain:state.inputGain,outputLevel:state.outputLevel,gateThreshold:state.gateThreshold,compThreshold:state.compThreshold,compRatio:state.compRatio,compMakeup:state.compMakeup,monitorEnabled:state.monitorEnabled,feedbackEnabled:state.feedbackEnabled,bypass:state.bypass,algorithm:algorithmIndex});
 }
 function syncControls(){
-  ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel'].forEach(id=>{
+  ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup'].forEach(id=>{
     const el=$(id);if(!el)return;
     state[id]=Number(el.value);
     if(el.tagName==='INPUT'&&$(id+'-value'))$(id+'-value').textContent=el.value;
@@ -342,7 +344,7 @@ function bindKnobs(){
     knob.addEventListener('pointermove',e=>{
       if(!knob.hasPointerCapture(e.pointerId))return;
       const id=knob.dataset.control||knob.dataset.knob;
-      if(!['retune','flex','humanize','vibrato','inputGain','outputLevel','root','scale'].includes(id))return;
+      if(!['retune','flex','humanize','vibrato','inputGain','outputLevel','root','scale','gateThreshold','compThreshold','compRatio','compMakeup'].includes(id))return;
       const max=id==='root'?11:id==='scale'?2:127;
       const value=Math.max(0,Math.min(max,Math.round(startValue+(startY-e.clientY))));
       state[id]=value;$(id).value=String(value);if($(id+'-value'))$(id+'-value').textContent=value;
@@ -362,7 +364,7 @@ function bindUi(){
   $('output-route').addEventListener('change',e=>{const route=e.target.value;$('engine-status').textContent=route==='system'?'OUTPUT ROUTED BY IOS / BROWSER':route==='speaker'?'SELECT SPEAKER IN IOS OUTPUT ROUTER':'SELECT BLUETOOTH IN IOS OUTPUT ROUTER';});
   $('bypass-button').addEventListener('click',()=>setBypass(!state.bypass));
   $('midi-connect').addEventListener('click',connectMidi);
-  ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel'].forEach(id=>$(id).addEventListener('input',()=>{syncControls();sendCc(id,$(id).value);}));
+  ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup'].forEach(id=>$(id).addEventListener('input',()=>{syncControls();sendCc(id,$(id).value);}));
   $('oct-down').addEventListener('click',()=>{state.octaveShift=Math.max(-2,state.octaveShift-1);updateTarget();});
   $('oct-up').addEventListener('click',()=>{state.octaveShift=Math.min(2,state.octaveShift+1);updateTarget();});
   document.querySelectorAll('[data-page]').forEach(b=>b.addEventListener('click',()=>{
