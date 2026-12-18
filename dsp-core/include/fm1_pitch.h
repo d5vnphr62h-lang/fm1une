@@ -10,7 +10,7 @@ extern "C" {
 typedef struct {
     uint8_t root_pc;       /* 0..11, where 0 is C */
     uint16_t scale_mask;   /* Relative to root_pc; bit 0 is root */
-    float dt_s;            /* Control interval in seconds */
+    float dt_s;            /* Control interval in seconds; invalid values use 5 ms */
 } Fm1ScaleContext;
 
 typedef struct {
@@ -22,7 +22,13 @@ typedef struct {
 /* Returns the nearest enabled absolute pitch class (0..11). Empty mask passes input through. */
 int fm1_quantize_pitch_class(int pitch_class, const Fm1ScaleContext *context);
 
-/* Returns target/root frequency ratio. Invalid pointers or non-finite inputs return 1.0f. */
+/*
+ * Returns target frequency / source frequency. source_midi_note is the input
+ * note anchor; target_pitch_class is quantized against context. octave_offset
+ * is bounded to +/-8 octaves and modulation_cents to +/-1200 cents.
+ * Invalid pointers or non-finite modulation return 1.0f. Invalid dt_s uses 5 ms.
+ * A non-finite or out-of-range initialized state is reset before processing.
+ */
 float fm1_pitch_slew_ratio(Fm1PitchSlew *state,
                            const Fm1ScaleContext *context,
                            uint8_t source_midi_note,
