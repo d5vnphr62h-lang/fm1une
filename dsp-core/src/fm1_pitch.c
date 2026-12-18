@@ -2,6 +2,10 @@
 
 #include <math.h>
 
+#define FM1_MAX_OCTAVE_OFFSET 8
+#define FM1_MAX_MODULATION_CENTS 1200.0f
+#define FM1_MAX_SLEW_SEMITONES 120.0f
+
 static int wrap_pc(int value)
 {
     const int remainder = value % 12;
@@ -10,34 +14,21 @@ static int wrap_pc(int value)
 
 int fm1_quantize_pitch_class(int pitch_class, const Fm1ScaleContext *context)
 {
-    if (context == 0) {
-        return wrap_pc(pitch_class);
-    }
-
+    if (context == 0) return wrap_pc(pitch_class);
     const int input = wrap_pc(pitch_class);
     const int root = wrap_pc((int)context->root_pc);
     const uint16_t mask = (uint16_t)(context->scale_mask & 0x0FFFu);
-    if (mask == 0u) {
-        return input;
-    }
+    if (mask == 0u) return input;
 
-    /* Prefer the lower note on an exact-distance tie for deterministic behavior. */
+    /* Prefer the lower note on an exact-distance tie. */
     for (int distance = 0; distance <= 6; ++distance) {
         const int down = wrap_pc(input - distance);
-        const int down_relative = wrap_pc(down - root);
-        if ((mask & (uint16_t)(1u << down_relative)) != 0u) {
-            return down;
-        }
-
+        if ((mask & (uint16_t)(1u << wrap_pc(down - root))) != 0u) return down;
         if (distance != 0) {
             const int up = wrap_pc(input + distance);
-            const int up_relative = wrap_pc(up - root);
-            if ((mask & (uint16_t)(1u << up_relative)) != 0u) {
-                return up;
-            }
+            if ((mask & (uint16_t)(1u << wrap_pc(up - root))) != 0u) return up;
         }
     }
-
     return input;
 }
 
@@ -49,20 +40,34 @@ float fm1_pitch_slew_ratio(Fm1PitchSlew *state,
                            uint8_t retune,
                            float modulation_cents)
 {
-    if (state == 0 || context == 0 || !isfinite(modulation_cents)) {
-        return 1.0f;
+    if (state == 0 || context == 0 || !isfinite(modulation_cents)) return 1.0f;
+
+    if (state->initialized &&
+        (!isfinite(state->current_semitones) ||
+         !isfinite(state->target_semitones) ||
+         fabsf(state->current_semitones) > FM1_MAX_SLEW_SEMITONES ||
+         fabsf(state->target_semitones) > FM1_MAX_SLEW_SEMITONES)) {
+        state->current_semitones = 0.0f;
+        state->target_semitones = 0.0f;
+        state->initialized = 0u;
     }
 
     const int source_pc = (int)source_midi_note % 12;
     const int target_pc = fm1_quantize_pitch_class(target_pitch_class, context);
     int delta = target_pc - source_pc;
-    if (delta > 6) {
-        delta -= 12;
-    } else if (delta < -6) {
-        delta += 12;
-    }
+    if (delta > 6) delta -= 12;
+    else if (delta < -6) delta += 12;
 
-    const float target = ((float)(octave_offset * 12 + delta)) + (modulation_cents / 100.0f);
+    /* Bound public inputs before conversion and exponentiation. */
+    if (octave_offset > FM1_MAX_OCTAVE_OFFSET) octave_offset = FM1_MAX_OCTAVE_OFFSET;
+    else if (octave_offset < -FM1_MAX_OCTAVE_OFFSET) octave_offset = -FM1_MAX_OCTAVE_OFFSET;
+    if (modulation_cents > FM1_MAX_MODULATION_CENTS) modulation_cents = FM1_MAX_MODULATION_CENTS;
+    else if (modulation_cents < -FM1_MAX_MODULATION_CENTS) modulation_cents = -FM1_MAX_MODULATION_CENTS;
+
+    float target = (float)octave_offset * 12.0f + (float)delta + modulation_cents / 100.0f;
+    if (target > FM1_MAX_SLEW_SEMITONES) target = FM1_MAX_SLEW_SEMITONES;
+    else if (target < -FM1_MAX_SLEW_SEMITONES) target = -FM1_MAX_SLEW_SEMITONES;
+
     if (!state->initialized) {
         state->current_semitones = target;
         state->target_semitones = target;
@@ -70,12 +75,10 @@ float fm1_pitch_slew_ratio(Fm1PitchSlew *state,
     }
 
     const float dt = (isfinite(context->dt_s) && context->dt_s > 0.0001f)
-                         ? context->dt_s
-                         : 0.005f;
+                         ? context->dt_s : 0.005f;
     const float normalized = (float)retune / 127.0f;
     const float tau = 0.002f + normalized * normalized * 0.248f;
     const float alpha = 1.0f - expf(-dt / tau);
-
     state->current_semitones += alpha * (target - state->current_semitones);
     state->target_semitones = target;
     return exp2f(state->current_semitones / 12.0f);
