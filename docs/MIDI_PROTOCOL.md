@@ -8,35 +8,44 @@ This is a proposed project-level mapping, not a claim about stock FM-1 firmware 
 - BLE-MIDI: optional wireless path; platform support and reconnection behavior must be tested.
 - MIDI carries control and musical metadata. It does not carry the microphone audio stream.
 
-## Channel and message plan
+## Channel
 
-Use a configurable MIDI channel; default proposal is channel 1 (zero-based channel nibble 0).
+The browser prototype sends and accepts Control Change messages on MIDI channel 1 only (status nibble 0). Other channels are ignored on input. Explicit channel selection is not implemented.
 
-| CC | Parameter | Range | Meaning |
+## Control-change map
+
+| CC | Parameter | Range | Status in browser prototype 0.1 |
 |---:|---|---:|---|
-| 20 | Key/root | 0–11 | C through B |
-| 21 | Scale preset | 0–15 | Project-defined scale table |
-| 22 | Retune | 0–127 | Fast to slow correction |
-| 23 | Flex | 0–127 | Allow more natural pitch deviation |
-| 24 | Humanize | 0–127 | Timing/pitch variation |
-| 25 | Vibrato depth | 0–127 | Added vibrato depth |
-| 26 | Formant mode | 0–3 | Off / preserve / shift down / shift up (subject to DSP support) |
-| 27 | Input gain | 0–127 | Input trim |
-| 28 | Output level | 0–127 | Output trim |
-| 29 | Bypass | 0–1 | Effect bypass |
-| 30 | Preset | 0–15 | Project preset slot |
+| 20 | Key/root | 0–11 | Implemented; key selector only |
+| 21 | Scale preset | 0–2 | Implemented subset: Major, Minor, Chromatic |
+| 22 | Retune | 0–127 | Implemented |
+| 23 | Flex | 0–127 | Implemented |
+| 24 | Humanize | 0–127 | Implemented |
+| 25 | Vibrato depth | 0–127 | Implemented |
+| 26 | Formant mode | 0–3 | Proposed only; not implemented |
+| 27 | Input gain | 0–127 | Control metadata only; no audio gain stage |
+| 28 | Output level | 0–127 | Control metadata only; no audio output stage |
+| 29 | Bypass | 0–1 | Outbound only; no DSP bypass or inbound UI sync |
+| 30 | Preset | 0–15 | Proposed only; not implemented |
+
+The 27-key on-screen keyboard is visual note selection only in 0.1. Clicking a key does not transmit CC 20 and does not send MIDI Note On/Off.
 
 ## Bidirectional state
 
-- Physical control movement sends CC to the host.
-- Host/DAW automation may send CC back to update the device display and parameter state.
-- Do not echo an incoming update back to its source. Track origin and suppress mirrored transmission for the same update.
-- On connection, use a defined state-sync sequence (version/capability handshake, then parameter snapshot). Do not assume a DAW supports custom SysEx until tested.
+- The prototype sends its implemented parameter snapshot after connection, if an output port exists.
+- Incoming supported CCs on channel 1 update corresponding UI controls without echoing the update.
+- This is not robust multi-device origin tracking. Repeated identical CC values are deduplicated per controller; rapid multi-source arbitration is not implemented.
+- The prototype automatically selects the first available output and listens to all available inputs. There is no port chooser.
+- A zero-input/zero-output state is reported as NO MIDI PORTS.
 
 ## SysEx (optional future extension)
 
-Reserve a manufacturer-independent project message envelope only after selecting a legal project ID strategy. Include protocol version, message type, payload length, and checksum. Do not impersonate Antares or M-VAVE manufacturer IDs.
+Reserve a manufacturer-independent project message envelope only after selecting a legal project ID strategy. Include protocol version, message type, payload length, and checksum. Do not impersonate Antares or M-VAVE manufacturer IDs. No SysEx handshake is implemented in 0.1.
 
-## Implementation status
+## Future proposal (not implemented)
 
-This mapping is a proposal only. The current browser prototype uses a subset and does not yet implement explicit port selection, complete inbound state synchronization, protocol negotiation, or robust echo suppression. See [known limitations](KNOWN_LIMITATIONS.md).
+The full project mapping may reserve CC 26 for formant mode and CC 30 for preset selection. A configurable channel and explicit port selection may be added after host compatibility testing. Do not treat this proposal as an implemented contract.
+
+## Implementation boundary
+
+The current browser prototype is a control-surface demonstration only. It has no F0 detector, pitch shifter, AudioWorklet DSP, BLE-MIDI-specific adapter, or standalone FM-1 firmware. Microphone access is used only for a level meter.
