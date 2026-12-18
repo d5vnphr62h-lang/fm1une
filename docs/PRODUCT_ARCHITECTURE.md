@@ -83,7 +83,7 @@ Native requirements:
 
 ## Shared DSP core and versioned contracts
 
-The DSP core owns deterministic audio and musical processing. It must not depend on browser, Swift/UIKit, GarageBand, MIDI transport or FM-1 device headers.
+The portable C11 DSP core is the single source of truth for deterministic audio and musical processing. It must not depend on browser, Swift/UIKit, GarageBand, MIDI transport or FM-1 device headers. The WebPlayer consumes this core through WebAssembly; native firmware consumes the same C sources through a thin adapter.
 
 Planned reusable modules:
 1. Input conditioning and level protection.
