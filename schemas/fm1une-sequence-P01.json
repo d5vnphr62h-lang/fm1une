@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0.0",
+  "contract_version": 1,
+  "pattern_id": "P01",
+  "name": "C-Maj Vocal Hook",
+  "bpm": 118,
+  "swing": 0.08,
+  "length": 16,
+  "loop": true,
+  "steps": [
+    { "note": 60, "tie": false, "retune_ms": 12, "fx_punch": "none" },
+    { "note": 60, "tie": true, "retune_ms": 12, "fx_punch": "none" },
+    { "note": 64, "tie": false, "retune_ms": 15, "fx_punch": "none" },
+    { "note": -1, "tie": false, "retune_ms": 40, "fx_punch": "none" },
+    { "note": 67, "tie": false, "retune_ms": 10, "fx_punch": "delay_throw" },
+    { "note": 67, "tie": true, "retune_ms": 10, "fx_punch": "none" },
+    { "note": 65, "tie": false, "retune_ms": 20, "fx_punch": "none" },
+    { "note": 64, "tie": false, "retune_ms": 20, "fx_punch": "none" },
+    { "note": 62, "tie": false, "retune_ms": 18, "fx_punch": "none" },
+    { "note": -1, "tie": false, "retune_ms": 40, "fx_punch": "none" },
+    { "note": 60, "tie": false, "retune_ms": 8, "fx_punch": "oct_down" },
+    { "note": 60, "tie": true, "retune_ms": 8, "fx_punch": "none" },
+    { "note": 64, "tie": false, "retune_ms": 15, "fx_punch": "none" },
+    { "note": 67, "tie": false, "retune_ms": 12, "fx_punch": "none" },
+    { "note": 72, "tie": false, "retune_ms": 6, "fx_punch": "delay_throw" },
+    { "note": -1, "tie": false, "retune_ms": 40, "fx_punch": "none" }
+  ]
+}

@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
 const source = readFileSync(new URL('../worklet/fm1-media-processor.js', import.meta.url), 'utf8');
+const sharedDspModule = new WebAssembly.Module(readFileSync(new URL('../fm1-dsp.wasm', import.meta.url)));
 
 class TestAudioWorkletProcessor {
   constructor() {
@@ -15,15 +16,26 @@ class TestAudioWorkletProcessor {
   }
 }
 
-function createProcessor(rate = 48000) {
+function loadProcessorConstructor(rate = 48000) {
   let Processor;
   vm.runInNewContext(source, {
     AudioWorkletProcessor: TestAudioWorkletProcessor,
     sampleRate: rate,
+    WebAssembly,
     registerProcessor: (_name, constructor) => { Processor = constructor; }
   });
-  return new Processor();
+  return Processor;
 }
+
+function createProcessor(rate = 48000, module = null) {
+  const Processor = loadProcessorConstructor(rate);
+  return new Processor({ processorOptions: { dspModule: module ?? sharedDspModule } });
+}
+
+test('AudioWorklet refuses to start without the shared DSP WebAssembly module', () => {
+  const Processor = loadProcessorConstructor();
+  assert.throws(() => new Processor(), /shared DSP WebAssembly module is required/);
+});
 
 function feedTone(processor, hz, sampleCount = 8192, rate = 48000) {
   let cursor = 0;
@@ -141,7 +153,7 @@ test('robot algorithm audibly modulates the live audio output', () => {
     inputGain: 127, outputLevel: 127, monitorEnabled: true,
     feedbackEnabled: false, bypass: false, algorithm: 1
   }});
-  const input = new Float32Array(128).fill(0.25);
+  const input = Float32Array.from({length:128}, (_, i) => 0.25 * Math.sin(2 * Math.PI * 440 * i / 48000));
   const monitor = new Float32Array(128);
   const record = new Float32Array(128);
   processor.process([[input]], [[monitor], [record]]);
@@ -165,4 +177,206 @@ test('telephone algorithm filters the live audio output', () => {
   processor.process([[input]], [[monitor], [record]]);
   assert.ok(monitor.some((sample, i) => Math.abs(sample - input[i]) > 1e-4));
   assert.deepEqual([...monitor], [...record]);
+});
+
+
+test('ENV DSP attenuates a quiet signal below the gate threshold', () => {
+  const processor = createProcessor();
+  processor.port.onmessage({ data: {
+    type: 'params', version: 1, mode: 'scale', activeTargetMidi: null,
+    rootPc: 0, scaleMask: 0xAB5, inputGain: 127, outputLevel: 127,
+    gateThreshold: 127, compThreshold: 127, compRatio: 0, compMakeup: 0,
+    monitorEnabled: true, bypass: false
+  }});
+  let finalBlockPeak = 0;
+  for (let block = 0; block < 80; block++) {
+    const output = new Float32Array(128);
+    processor.process([[new Float32Array(128).fill(0.0005)]], [[output]]);
+    finalBlockPeak = Math.max(...output.map(sample => Math.abs(sample)));
+  }
+  assert.ok(finalBlockPeak < 0.0002, 'gate should attenuate below-threshold room noise after its release smoothing');
+});
+
+test('compressor reduces sustained peaks and limiter bounds record output', () => {
+  const processor = createProcessor();
+  processor.port.onmessage({ data: {
+    type: 'params', version: 1, mode: 'scale', activeTargetMidi: null,
+    rootPc: 0, scaleMask: 0xAB5, inputGain: 127, outputLevel: 127,
+    gateThreshold: 0, compThreshold: 0, compRatio: 127, compMakeup: 0,
+    monitorEnabled: true, bypass: false
+  }});
+  let peak = 0;
+  for (let block = 0; block < 100; block++) {
+    const input = new Float32Array(128);
+    for (let i = 0; i < input.length; i++) input[i] = 0.9 * Math.sin(2 * Math.PI * 440 * (block * 128 + i) / 48000);
+    const record = new Float32Array(128);
+    processor.process([[input]], [[new Float32Array(128)], [record]]);
+    for (const sample of record) peak = Math.max(peak, Math.abs(sample));
+  }
+  assert.ok(peak <= 0.89126, 'limiter must cap output below -1 dBFS');
+  assert.ok(peak < 0.75, 'strong compression should reduce sustained peaks');
+});
+
+test('ENV processing is bypassed when bypass is enabled', () => {
+  const processor = createProcessor();
+  processor.port.onmessage({ data: {
+    type: 'params', version: 1, mode: 'scale', activeTargetMidi: null,
+    inputGain: 127, outputLevel: 127, gateThreshold: 127, compThreshold: 0,
+    compRatio: 127, compMakeup: 127, monitorEnabled: true, bypass: true
+  }});
+  const input = new Float32Array(128).fill(0.25), output = new Float32Array(128);
+  processor.process([[input]], [[output]]);
+  assert.ok(output.every(sample => Math.abs(sample - 0.25) < 1e-6));
+});
+
+
+test('pitch shifter moves a 440 Hz input toward the held C5 target on both buses', () => {
+  const processor = createProcessor();
+  processor.port.onmessage({ data: {
+    type: 'params', version: 1, mode: 'target-key', activeTargetMidi: 72,
+    fallbackMode: 'scale', rootPc: 0, scaleMask: 0xAB5,
+    retune: 0, flex: 0, humanize: 0, vibrato: 0,
+    inputGain: 127, outputLevel: 127, gateThreshold: 0,
+    compThreshold: 127, compRatio: 0, compMakeup: 0,
+    monitorEnabled: true, feedbackEnabled: false, bypass: false, algorithm: 0
+  }});
+  const captured = [];
+  let cursor = 0;
+  for (let block = 0; block < 160; block++) {
+    const input = new Float32Array(128);
+    const monitor = new Float32Array(128);
+    const record = new Float32Array(128);
+    for (let i = 0; i < 128; i++, cursor++) {
+      input[i] = 0.18 * Math.sin(2 * Math.PI * 440 * cursor / 48000);
+    }
+    processor.process([[input]], [[monitor], [record]]);
+    if (block >= 96) {
+      for (let i = 0; i < 128; i++) {
+        captured.push(monitor[i]);
+        assert.ok(Math.abs(monitor[i] - record[i]) < 1e-7,
+          'monitor and record buses must share the corrected signal');
+      }
+    }
+  }
+  assert.ok(processor.pitchRatioTarget > 1.17 && processor.pitchRatioTarget < 1.21,
+    'A4 to C5 should request approximately a three-semitone upward shift');
+  const signal = captured.slice(-4096);
+  let bestHz = 0, bestPower = -1;
+  for (let hz = 510; hz <= 535; hz += 0.5) {
+    let real = 0, imaginary = 0;
+    for (let i = 0; i < signal.length; i++) {
+      const phase = 2 * Math.PI * hz * i / 48000;
+      real += signal[i] * Math.cos(phase);
+      imaginary -= signal[i] * Math.sin(phase);
+    }
+    const power = real * real + imaginary * imaginary;
+    if (power > bestPower) { bestPower = power; bestHz = hz; }
+  }
+  assert.ok(bestHz >= 518 && bestHz <= 529,
+    'expected shifted fundamental near C5 (523.25 Hz), received ' + bestHz + ' Hz');
+});
+
+test('pitch shifter returns to unity ratio after unvoiced input', () => {
+  const processor = createProcessor();
+  processor.port.onmessage({ data: {
+    type: 'params', version: 1, mode: 'target-key', activeTargetMidi: 72,
+    rootPc: 0, scaleMask: 0xAB5, retune: 0, flex: 0,
+    inputGain: 127, outputLevel: 127, monitorEnabled: true, bypass: false
+  }});
+  let cursor = 0;
+  for (let block = 0; block < 48; block++) {
+    const input = new Float32Array(128);
+    for (let i = 0; i < 128; i++, cursor++) input[i] = 0.18 * Math.sin(2 * Math.PI * 440 * cursor / 48000);
+    processor.process([[input]], [[new Float32Array(128)], [new Float32Array(128)]]);
+  }
+  assert.ok(processor.pitchRatioTarget > 1.1);
+  for (let block = 0; block < 100; block++) {
+    processor.process([[new Float32Array(128)]], [[new Float32Array(128)], [new Float32Array(128)]]);
+  }
+  assert.equal(processor.pitchRatioTarget, 1);
+});
+
+
+test('EDIT EQ high-pass attenuates low-frequency rumble', () => {
+  const measure = (hz) => {
+    const processor = createProcessor();
+    processor.port.onmessage({ data: {
+      type: 'params', version: 1, mode: 'bypass', activeTargetMidi: null,
+      rootPc: 0, scaleMask: 0x0FFF, inputGain: 127, outputLevel: 127,
+      gateThreshold: 0, compThreshold: 127, compRatio: 0, compMakeup: 0,
+      eqHighpass: 127, eqLowMid: 64, eqPresence: 64, eqAir: 0,
+      monitorEnabled: false, bypass: false
+    }});
+    let cursor = 0, sum = 0, count = 0;
+    for (let block = 0; block < 160; block++) {
+      const input = new Float32Array(128), record = new Float32Array(128);
+      for (let i = 0; i < 128; i++, cursor++) input[i] = 0.18 * Math.sin(2 * Math.PI * hz * cursor / 48000);
+      processor.process([[input]], [[new Float32Array(128)], [record]]);
+      if (block >= 80) for (const sample of record) { sum += sample * sample; count++; }
+    }
+    return Math.sqrt(sum / count);
+  };
+  const low = measure(40), mid = measure(1000);
+  assert.ok(low < mid * 0.25, '180 Hz high-pass should strongly attenuate 40 Hz rumble');
+  assert.ok(mid > 0.08, '1 kHz vocal body should remain audible');
+});
+
+test('sequencer uses shared WASM step timing and loop advancement', () => {
+  const processor = createProcessor();
+  processor.port.onmessage({ data: {
+    type: 'sequence',
+    sequence: {
+      bpm: 120, swing: 0, length: 2, loop: false,
+      steps: [
+        { note: 60, tie: false, retune_ms: 10, fx_punch: 'none' },
+        { note: 64, tie: false, retune_ms: 25, fx_punch: 'delay_throw' }
+      ]
+    }
+  }});
+  processor.port.onmessage({ data: { type: 'transport', action: 'start' }});
+  assert.equal(processor.sequenceRunning, true);
+  processor.advanceSequence(5999);
+  assert.equal(processor.sequenceIndex, 0);
+  processor.advanceSequence(1);
+  assert.equal(processor.sequenceIndex, 1);
+  assert.equal(processor.sequenceTargetMidi, 64);
+  processor.advanceSequence(6000);
+  assert.equal(processor.sequenceRunning, false);
+
+  processor.port.onmessage({ data: {
+    type: 'sequence',
+    sequence: {
+      bpm: 120, swing: 0.5, length: 2, loop: true,
+      steps: [
+        { note: 60, tie: false, retune_ms: 10, fx_punch: 'none' },
+        { note: 64, tie: false, retune_ms: 25, fx_punch: 'none' }
+      ]
+    }
+  }});
+  processor.port.onmessage({ data: { type: 'transport', action: 'start' }});
+  processor.advanceSequence(7500 + 4500);
+  assert.equal(processor.sequenceRunning, true);
+  assert.equal(processor.sequenceIndex, 0);
+});
+
+test('sequencer preserves tie notes and treats rests as uncorrected steps', () => {
+  const processor = createProcessor();
+  assert.equal(processor.setSequence({
+    bpm: 120, swing: 0, length: 3, loop: false,
+    steps: [
+      { note: 60, tie: false, retune_ms: 10, fx_punch: 'none' },
+      { note: 67, tie: true, retune_ms: 10, fx_punch: 'none' },
+      { note: -1, tie: false, retune_ms: 40, fx_punch: 'none' }
+    ]
+  }), true);
+  processor.startSequence();
+  processor.advanceSequence(6000);
+  assert.equal(processor.sequenceTargetMidi, 60);
+  processor.advanceSequence(6000);
+  assert.equal(processor.sequenceRest, true);
+  assert.equal(processor.sequenceTargetMidi, null);
+  assert.equal(processor.setSequence({
+    bpm: 120, swing: 0, length: 1, loop: 'yes',
+    steps: [{ note: 60, tie: false, retune_ms: 10, fx_punch: 'none' }]
+  }), false);
 });

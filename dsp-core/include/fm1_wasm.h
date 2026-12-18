@@ -1,0 +1,40 @@
+#ifndef FM1_WASM_H
+#define FM1_WASM_H
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Stable scalar-only ABI shared by browser WebAssembly and native adapters. */
+int fm1_wasm_quantize_midi(int midi_note, unsigned root_pc, unsigned scale_mask);
+
+void fm1_wasm_pitch_guard_reset(void);
+float fm1_wasm_pitch_guard_update(float hz, float confidence);
+
+void fm1_wasm_pitch_ratio_reset(void);
+float fm1_wasm_pitch_ratio_update(unsigned source_midi_note,
+                                  int target_midi_note,
+                                  unsigned retune,
+                                  float dt_s,
+                                  float modulation_cents);
+
+int fm1_wasm_sequence_resolve_note(int last_note, int step_note, unsigned tie);
+
+uint32_t fm1_wasm_sequence_step_samples(float bpm,
+                                        float swing,
+                                        unsigned length,
+                                        unsigned step_index,
+                                        uint32_t sample_rate);
+
+/* Returns the next step index, or -1 for invalid input / sequence end. */
+int fm1_wasm_sequence_next_index(unsigned length,
+                                 unsigned loop,
+                                 unsigned current_index);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

@@ -1,0 +1,74 @@
+#include "fm1_wasm.h"
+
+#include <assert.h>
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+
+static int nearf(float a, float b, float tolerance)
+{
+    return fabsf(a - b) <= tolerance;
+}
+
+int main(void)
+{
+    const unsigned c_major = (1u << 0) | (1u << 2) | (1u << 4) |
+                             (1u << 5) | (1u << 7) | (1u << 9) |
+                             (1u << 11);
+    assert(fm1_wasm_quantize_midi(61, 0u, c_major) == 60);
+    assert(fm1_wasm_quantize_midi(63, 0u, c_major) == 62);
+    assert(fm1_wasm_quantize_midi(67, 0u, c_major) == 67);
+    assert(fm1_wasm_quantize_midi(61, 0u, 0u) == 61);
+    assert(fm1_wasm_quantize_midi(-1, 0u, c_major) == -1);
+
+    fm1_wasm_pitch_guard_reset();
+    assert(fm1_wasm_pitch_guard_update(220.0f, 0.60f) == 0.0f);
+    assert(nearf(fm1_wasm_pitch_guard_update(220.0f, 0.80f), 220.0f, 0.001f));
+    assert(nearf(fm1_wasm_pitch_guard_update(440.0f, 0.95f), 220.0f, 0.001f));
+    (void)fm1_wasm_pitch_guard_update(440.0f, 0.95f);
+    (void)fm1_wasm_pitch_guard_update(441.0f, 0.95f);
+    assert(nearf(fm1_wasm_pitch_guard_update(439.5f, 0.95f), 439.5f, 0.001f));
+    assert(fm1_wasm_pitch_guard_update(440.0f, 0.50f) == 0.0f);
+
+    fm1_wasm_pitch_ratio_reset();
+    float ratio = 1.0f;
+    for (unsigned i = 0u; i < 300u; ++i) {
+        ratio = fm1_wasm_pitch_ratio_update(69u, 72, 0u, 0.005f, 0.0f);
+    }
+    assert(nearf(ratio, exp2f(3.0f / 12.0f), 0.001f));
+
+    fm1_wasm_pitch_ratio_reset();
+    for (unsigned i = 0u; i < 300u; ++i) {
+        ratio = fm1_wasm_pitch_ratio_update(69u, 48, 0u, 0.005f, 0.0f);
+    }
+    assert(nearf(ratio, exp2f(-21.0f / 12.0f), 0.001f));
+
+    fm1_wasm_pitch_ratio_reset();
+    assert(fm1_wasm_pitch_ratio_update(69u, -1, 0u, 0.005f, 0.0f) == 1.0f);
+    assert(fm1_wasm_pitch_ratio_update(69u, 72, 0u, 0.005f, NAN) == 1.0f);
+
+    fm1_wasm_pitch_ratio_reset();
+    for (unsigned i = 0u; i < 300u; ++i) {
+        ratio = fm1_wasm_pitch_ratio_update(69u, 72, 0u, NAN, 0.0f);
+    }
+    assert(nearf(ratio, exp2f(3.0f / 12.0f), 0.001f));
+
+    assert(fm1_wasm_sequence_resolve_note(-1, 60, 0u) == 60);
+    assert(fm1_wasm_sequence_resolve_note(60, 67, 1u) == 60);
+    assert(fm1_wasm_sequence_resolve_note(60, -1, 0u) == -1);
+    assert(fm1_wasm_sequence_resolve_note(60, 67, 2u) == -1);
+
+    assert(fm1_wasm_sequence_step_samples(120.0f, 0.0f, 16u, 0u, 48000u) == 6000u);
+    assert(fm1_wasm_sequence_step_samples(120.0f, 0.5f, 16u, 0u, 48000u) == 7500u);
+    assert(fm1_wasm_sequence_step_samples(120.0f, 0.5f, 16u, 1u, 48000u) == 4500u);
+    assert(fm1_wasm_sequence_step_samples(NAN, 0.0f, 16u, 0u, 48000u) == 0u);
+    assert(fm1_wasm_sequence_step_samples(120.0f, 0.0f, 33u, 0u, 48000u) == 0u);
+
+    assert(fm1_wasm_sequence_next_index(16u, 1u, 14u) == 15);
+    assert(fm1_wasm_sequence_next_index(16u, 1u, 15u) == 0);
+    assert(fm1_wasm_sequence_next_index(16u, 0u, 15u) == -1);
+    assert(fm1_wasm_sequence_next_index(16u, 1u, 16u) == -1);
+
+    puts("OK: WASM ABI wrappers use shared pitch and sequence core");
+    return 0;
+}

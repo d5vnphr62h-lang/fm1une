@@ -29,8 +29,13 @@ int main(void)
     assert(fm1_quantize_pitch_class(1, &context) == 0);
     assert(fm1_quantize_pitch_class(3, &context) == 2);
     assert(fm1_quantize_pitch_class(14, &context) == 2);
+    assert(fm1_quantize_midi_note(61, &context) == 60);
+    assert(fm1_quantize_midi_note(63, &context) == 62);
+    assert(fm1_quantize_midi_note(67, &context) == 67);
+    assert(fm1_quantize_midi_note(-1, &context) == -1);
 
     const Fm1ScaleContext empty = {.root_pc = 0u, .scale_mask = 0x0000u, .dt_s = 0.005f};
+    assert(fm1_quantize_midi_note(61, &empty) == 61);
     const Fm1ScaleContext full = {.root_pc = 0u, .scale_mask = 0x0FFFu, .dt_s = 0.005f};
     assert(fm1_quantize_pitch_class(-1, &empty) == 11);
     assert(fm1_quantize_pitch_class(-13, &full) == 11);
@@ -50,6 +55,20 @@ int main(void)
     Fm1PitchSlew minus_four = {0};
     ratio = settle_ratio(&minus_four, &context, 60u, 0, -4);
     assert(near(ratio, 0.0625f, 0.0001f));
+
+    Fm1PitchSlew absolute_up = {0};
+    for (int i = 0; i < 300; ++i) {
+        ratio = fm1_pitch_slew_note_ratio(&absolute_up, &context, 69u, 72, 0u, 0.0f);
+    }
+    assert(near(ratio, exp2f(3.0f / 12.0f), 0.001f));
+    Fm1PitchSlew retune_ramp = {0};
+    ratio = fm1_pitch_slew_note_ratio(&retune_ramp, &context, 69u, 72, 127u, 0.0f);
+    assert(ratio > 1.0f && ratio < exp2f(3.0f / 12.0f));
+    Fm1PitchSlew absolute_down = {0};
+    for (int i = 0; i < 300; ++i) {
+        ratio = fm1_pitch_slew_note_ratio(&absolute_down, &context, 69u, 48, 0u, 0.0f);
+    }
+    assert(near(ratio, exp2f(-21.0f / 12.0f), 0.001f));
 
     Fm1PitchSlew g_to_c = {0};
     ratio = settle_ratio(&g_to_c, &context, 67u, 0, 0);
@@ -92,6 +111,34 @@ int main(void)
     assert(fm1_pitch_slew_ratio(0, &context, 60u, 0, 0, 0u, 0.0f) == 1.0f);
     assert(fm1_pitch_slew_ratio(&octave_up, 0, 60u, 0, 0, 0u, 0.0f) == 1.0f);
     assert(fm1_pitch_slew_ratio(&octave_up, &context, 60u, 0, 0, 0u, NAN) == 1.0f);
+
+    Fm1PitchGuard guard;
+    fm1_pitch_guard_init(&guard);
+    float guarded_hz = -1.0f;
+    assert(fm1_pitch_guard_filter(&guard, 220.0f, 0.60f, &guarded_hz) == 0);
+    assert(guarded_hz == 0.0f);
+    assert(fm1_pitch_guard_filter(&guard, 220.0f, 0.80f, &guarded_hz) == 1);
+    assert(near(guarded_hz, 220.0f, 0.001f));
+    /* A one-frame octave error is rejected without changing the tracked pitch. */
+    assert(fm1_pitch_guard_filter(&guard, 440.0f, 0.95f, &guarded_hz) == 1);
+    assert(near(guarded_hz, 220.0f, 0.001f));
+    assert(fm1_pitch_guard_filter(&guard, 220.5f, 0.90f, &guarded_hz) == 1);
+    assert(near(guarded_hz, 220.5f, 0.001f));
+    /* A stable, high-confidence register change is accepted after confirmation. */
+    assert(fm1_pitch_guard_filter(&guard, 440.0f, 0.95f, &guarded_hz) == 1);
+    assert(near(guarded_hz, 220.5f, 0.001f));
+    assert(fm1_pitch_guard_filter(&guard, 441.0f, 0.95f, &guarded_hz) == 1);
+    assert(near(guarded_hz, 220.5f, 0.001f));
+    assert(fm1_pitch_guard_filter(&guard, 439.5f, 0.95f, &guarded_hz) == 1);
+    assert(near(guarded_hz, 439.5f, 0.001f));
+    /* Exit threshold has hysteresis; below it the guard releases. */
+    assert(fm1_pitch_guard_filter(&guard, 440.0f, 0.50f, &guarded_hz) == 0);
+    assert(guarded_hz == 0.0f);
+    assert(fm1_pitch_guard_filter(&guard, NAN, 0.99f, &guarded_hz) == 0);
+    assert(fm1_pitch_guard_filter(&guard, 440.0f, 0.80f, &guarded_hz) == 1);
+    assert(near(guarded_hz, 440.0f, 0.001f));
+    assert(fm1_pitch_guard_filter(NULL, 440.0f, 0.9f, &guarded_hz) == 0);
+    assert(fm1_pitch_guard_filter(&guard, 440.0f, 0.9f, NULL) == 0);
 
     puts("OK: quantizer, source-relative ratio, slew and edge cases");
     return 0;

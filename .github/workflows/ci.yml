@@ -2,12 +2,16 @@ name: FM1U WebPlayer CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feat/live-input-gate-compressor, feat/portable-sequencer-core]
   push:
-    branches: [main]
+    branches: [main, feat/portable-sequencer-core, feat/shared-dsp-web-firmware]
 
 permissions:
   contents: read
+
+concurrency:
+  group: fm1une-ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   webplayer:
@@ -23,7 +27,18 @@ jobs:
         run: |
           node --check web-player/app.js
           node --check web-player/worklet/fm1-media-processor.js
+      - name: Install Emscripten
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y emscripten
+      - name: Build native C and WebAssembly DSP
+        run: make clean test wasm
+      - name: Run AddressSanitizer and UndefinedBehaviorSanitizer
+        run: |
+          make BUILD_DIR=build-sanitize CFLAGS="-O1 -g -Wall -Wextra -Wpedantic -Werror -std=c11 -fsanitize=address,undefined -fno-omit-frame-pointer" test
+      - name: Test WebAssembly parity
+        run: node --test web-player/tests/wasm-parity.test.mjs
       - name: Test F0 detector, monitor safety and independent record bus
         run: node --test web-player/tests/f0-detector.test.mjs
-      - name: Test portable C DSP core
-        run: make clean test
+      - name: Enforce feature parity contract
+        run: node --test web-player/tests/feature-parity.test.mjs

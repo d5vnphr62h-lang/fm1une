@@ -1,9 +1,10 @@
 # Known limitations of FM1U prototype 0.1
 
 ## Live Media Player
-- The browser currently captures microphone/lavalier or audio-file input and runs a provisional YIN-style F0 estimator in an AudioWorklet. The estimator has synthetic sine-wave tests, but has not yet been validated against recorded singing, consonants, breathy voice, vibrato, background noise or real iPhone audio.
-- The AudioWorklet output is an opt-in monitor with input/output gain and a bounded feedback-mode toggle. It does **not** pitch-shift or pitch-correct the audio. The REC control records the independent input/FX capture bus even when speaker monitoring is OFF. The current capture path is input-gain plus optional bounded delay feedback; it is not pitch-corrected audio. The speaker monitor remains separately muted unless explicitly enabled. The live pitch target and cents display are analysis telemetry, not evidence of audible correction.
-- Formant preservation, retune/glide application to audio, flex-tune behavior, humanize, vibrato processing, echo/FX and persistent preset management are not implemented. Recording is a first-pass browser MediaRecorder export and requires iPhone validation.
+- The browser captures microphone/lavalier or audio-file input and runs a provisional YIN-style F0 estimator in an AudioWorklet. The estimator has synthetic sine-wave tests, but has not yet been validated against recorded singing, consonants, breathy voice, vibrato, background noise or real iPhone audio.
+- The AudioWorklet applies input gain, a 70 Hz high-pass, an adjustable downward expander/noise gate, an adjustable feed-forward compressor, output gain and a -1 dBFS peak ceiling to both monitor and record buses. The ENV page exposes gate threshold, compressor threshold, ratio and makeup gain.
+- A first-pass dual-head delay-line pitch shifter now applies scale/key correction to both monitor and record buses. YIN confidence gates correction; a flex deadband preserves small deviations and the retune control smooths ratio changes. Synthetic A4-to-C5 and unvoiced-release tests cover the signal path. This is not yet a studio-grade phase-vocoder: expect transient smearing/phasiness, and validate on real singing before relying on it. Formant preservation, humanize, vibrato processing, full delay/reverb FX and durable preset management remain unimplemented.
+- The EDIT page now exposes a four-band corrective EQ: high-pass, low-mid bell, presence bell and high-shelf air control. It uses cascaded biquads and is included in both monitor and record processing. Frequency-response testing is in progress; the controls are generic starting points, not a calibrated vocal preset.
 - Microphone monitoring is OFF by default. Feedback mode is a separate explicit control and remains output-bounded; it is not a guarantee of safe acoustic behavior. Use low output levels. Bluetooth output is subject to iOS routing and codec latency; the web app cannot reliably force the iPhone speaker or a specific Bluetooth device on iOS.
 - Browser capture requires a secure context and a user gesture. Device selection labels and input routing depend on browser/OS support.
 - iOS Chrome and Safari use platform WebKit. Microphone and Web Audio behavior must be tested on the target iPhone/iOS version; browser success on desktop is not proof of iPhone behavior.
@@ -19,6 +20,6 @@
 - Native AU render, parameter automation, state restoration, latency and transport access require Xcode and on-device testing.
 
 ## Shared DSP and hardware
-- The portable C core currently contains pitch-class quantization and pitch-ratio slew primitives. It does not yet contain a complete pitch shifter or formant-preserving processor.
+- The portable C core currently contains pitch-class quantization and pitch-ratio slew primitives. The browser AudioWorklet has a separate dual-head delay-line shifter; the shared C core and WebAssembly integration are not yet connected. Formant-preserving processing is not implemented.
 - A WebAssembly build of the shared DSP core is not yet wired into the AudioWorklet.
 - No FM-1 firmware image is flashable. Exact hardware revision, SDK/ABI, audio I/O, memory map, USB/BLE stack and recovery path must be verified before hardware firmware work is treated as deployable.
