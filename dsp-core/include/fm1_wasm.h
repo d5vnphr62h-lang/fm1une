@@ -17,6 +17,8 @@ float fm1_wasm_pitch_ratio_update(unsigned source_midi_note,
                                   float dt_s,
                                   float modulation_cents);
 
+int fm1_wasm_sequence_resolve_note(int last_note, int step_note, unsigned tie);
+
 uint32_t fm1_wasm_sequence_step_samples(float bpm,
                                         float swing,
                                         unsigned length,
