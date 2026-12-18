@@ -95,3 +95,20 @@ test('explicit monitor enable passes attenuated input audio', () => {
   assert.ok(output.some((sample) => sample > 0));
   assert.ok(output.every((sample) => sample <= 0.25));
 });
+
+
+test('record bus carries input while speaker monitor is disabled', () => {
+  const processor = createProcessor();
+  processor.port.onmessage({ data: {
+    type: 'params', version: 1, mode: 'scale', activeTargetMidi: null,
+    fallbackMode: 'scale', rootPc: 0, scaleMask: 0xAB5,
+    retune: 24, flex: 48, humanize: 12, vibrato: 0,
+    inputGain: 127, outputLevel: 127, monitorEnabled: false, feedbackEnabled: false, bypass: false
+  }});
+  const input = new Float32Array(128).fill(0.25);
+  const monitor = new Float32Array(128);
+  const record = new Float32Array(128);
+  processor.process([[input]], [[monitor, record]]);
+  assert.ok(monitor.every(sample => sample === 0), 'speaker monitor must remain muted');
+  assert.ok(record.some(sample => sample > 0.2), 'record bus should contain input signal');
+});
