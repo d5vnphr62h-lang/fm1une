@@ -8,6 +8,23 @@ extern "C" {
 #endif
 
 typedef struct {
+    uint8_t voiced;
+    uint8_t jump_confirmations;
+    float last_hz;
+    float candidate_hz;
+    float enter_confidence;
+    float exit_confidence;
+    float max_jump_ratio;
+} Fm1PitchGuard;
+
+/* Confidence hysteresis and transient octave-jump rejection shared by all targets. */
+void fm1_pitch_guard_init(Fm1PitchGuard *guard);
+int fm1_pitch_guard_filter(Fm1PitchGuard *guard,
+                           float hz,
+                           float confidence,
+                           float *out_hz);
+
+typedef struct {
     uint8_t root_pc;       /* 0..11, where 0 is C */
     uint16_t scale_mask;   /* Relative to root_pc; bit 0 is root */
     float dt_s;            /* Control interval in seconds; invalid values use 5 ms */
