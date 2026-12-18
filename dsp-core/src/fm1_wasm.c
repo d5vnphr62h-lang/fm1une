@@ -51,6 +51,20 @@ float fm1_wasm_pitch_ratio_update(unsigned source_midi_note,
                                      modulation_cents);
 }
 
+int fm1_wasm_sequence_resolve_note(int last_note, int step_note, unsigned tie)
+{
+    if (last_note < -1 || last_note > 127 ||
+        step_note < -1 || step_note > 127 || tie > 1u) {
+        return -1;
+    }
+
+    int16_t next_last_note = -1;
+    return (int)fm1_sequence_resolve_note((int16_t)last_note,
+                                          (int16_t)step_note,
+                                          (uint8_t)tie,
+                                          &next_last_note);
+}
+
 uint32_t fm1_wasm_sequence_step_samples(float bpm,
                                         float swing,
                                         unsigned length,
