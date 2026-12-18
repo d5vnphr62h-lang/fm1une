@@ -40,3 +40,5 @@ jobs:
         run: node --test web-player/tests/wasm-parity.test.mjs
       - name: Test F0 detector, monitor safety and independent record bus
         run: node --test web-player/tests/f0-detector.test.mjs
+      - name: Enforce feature parity contract
+        run: node --test web-player/tests/feature-parity.test.mjs
