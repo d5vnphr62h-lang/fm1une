@@ -23,5 +23,7 @@ jobs:
         run: node --check web-player/app.js
       - name: Check AudioWorklet syntax
         run: node --check web-player/worklet/fm1-media-processor.js
+      - name: Test F0, target-key and monitor safety
+        run: node --test web-player/tests/f0-detector.test.mjs
       - name: Run C DSP unit tests
         run: make clean test
