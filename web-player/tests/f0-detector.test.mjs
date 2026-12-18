@@ -320,3 +320,41 @@ test('EDIT EQ high-pass attenuates low-frequency rumble', () => {
   assert.ok(low < mid * 0.25, '180 Hz high-pass should strongly attenuate 40 Hz rumble');
   assert.ok(mid > 0.08, '1 kHz vocal body should remain audible');
 });
+
+test('sequencer uses shared WASM step timing and loop advancement', () => {
+  const processor = createProcessor();
+  processor.port.onmessage({ data: {
+    type: 'sequence',
+    sequence: {
+      bpm: 120, swing: 0, length: 2, loop: false,
+      steps: [
+        { note: 60, tie: false, retune_ms: 10, fx_punch: 'none' },
+        { note: 64, tie: false, retune_ms: 25, fx_punch: 'delay_throw' }
+      ]
+    }
+  }});
+  processor.port.onmessage({ data: { type: 'transport', action: 'start' }});
+  assert.equal(processor.sequenceRunning, true);
+  processor.advanceSequence(5999);
+  assert.equal(processor.sequenceIndex, 0);
+  processor.advanceSequence(1);
+  assert.equal(processor.sequenceIndex, 1);
+  assert.equal(processor.sequenceTargetMidi, 64);
+  processor.advanceSequence(6000);
+  assert.equal(processor.sequenceRunning, false);
+
+  processor.port.onmessage({ data: {
+    type: 'sequence',
+    sequence: {
+      bpm: 120, swing: 0.5, length: 2, loop: true,
+      steps: [
+        { note: 60, tie: false, retune_ms: 10, fx_punch: 'none' },
+        { note: 64, tie: false, retune_ms: 25, fx_punch: 'none' }
+      ]
+    }
+  }});
+  processor.port.onmessage({ data: { type: 'transport', action: 'start' }});
+  processor.advanceSequence(7500 + 4500);
+  assert.equal(processor.sequenceRunning, true);
+  assert.equal(processor.sequenceIndex, 0);
+});
