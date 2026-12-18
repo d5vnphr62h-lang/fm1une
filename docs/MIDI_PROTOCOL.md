@@ -28,7 +28,7 @@ The browser prototype sends and accepts Control Change messages on MIDI channel 
 | 29 | Bypass | 0–1 | Outbound only; no DSP bypass or inbound UI sync |
 | 30 | Preset | 0–15 | Proposed only; not implemented |
 
-The 27-key on-screen keyboard is visual note selection only in 0.1. Clicking a key does not transmit CC 20 and does not send MIDI Note On/Off.
+The 27-key on-screen keyboard is visual note selection only in 0.1. Clicking a key does not transmit CC 20 and does not send MIDI Note On/Off. A future target-key mode will use MIDI Note On/Off as absolute pitch targets, separate from CC key/scale quantization; this is specified in `LIVE_AUDIO_TARGET_MODE.md` but is not implemented yet.
 
 ## Bidirectional state
 
