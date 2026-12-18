@@ -33,8 +33,9 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     if (!output) return true;
     if (!input) { output.fill(0); return true; }
 
-    const inputGain = (this.params.inputGain / 127) * 2;
-    const outputGain = (this.params.outputLevel / 127) * 1.5;
+    // First-pass monitor path is attenuation-only: no hidden preamp or gain boost.
+    const inputGain = this.params.inputGain / 127;
+    const outputGain = this.params.outputLevel / 127;
     const audible = this.params.monitorEnabled;
     for (let i = 0; i < output.length; i++) {
       const sample = input[i] * inputGain;
