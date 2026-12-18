@@ -100,7 +100,7 @@ Build targets:
 - AUv3: link the same source as a native static library/framework.
 - FM-1 hardware: only after exact hardware revision, SDK, memory, audio I/O and recovery path are verified. No flashable firmware is implied by the host adapter, browser or AU targets.
 
-Current shared coverage is deliberately limited and tracked in [FEATURE_PARITY.md](FEATURE_PARITY.md): scale quantization and absolute-note pitch slew are consumed by both WebAssembly and the native firmware adapter. Sequence timing/advance are built/tested in both targets, but the WebPlayer transport is not yet connected. Existing browser YIN, pitch shifting, dynamics, EQ and character effects remain web-only until ported to the shared C core.
+Current shared coverage is deliberately limited and tracked in [FEATURE_PARITY.md](FEATURE_PARITY.md): scale quantization and absolute-note pitch slew are consumed by both WebAssembly and the native firmware adapter. The WebPlayer AudioWorklet transport calls the same WASM sequence timing/advance exports as the native firmware adapter; tie/rest handling is tested. FX punch markers remain metadata only. Existing browser YIN, pitch shifting, dynamics, EQ and character effects remain web-only until ported to the shared C core.
 
 Real-time contract:
 - no heap allocation, locks, file I/O or logging in render callbacks;
