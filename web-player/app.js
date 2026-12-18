@@ -8,7 +8,7 @@ const $ = (id) => document.getElementById(id);
 const state = {
   sourceMode:'mic',deviceId:'',running:false,octaveShift:0,targetNote:null,
   retune:24,flex:48,humanize:12,vibrato:0,inputGain:96,outputLevel:100,
-  root:0,scale:0,bypass:false,monitorEnabled:false,rms:0,peak:0,clipped:false,f0Hz:0,pitchConfidence:0,
+  root:0,scale:0,bypass:false,monitorEnabled:false,rms:0,peak:0,clipped:false,f0Hz:0,detectedMidi:null,pitchConfidence:0,
   status:'STOPPED',page:'HOME',master:100
 };
 let audioContext=null,workletNode=null,sourceNode=null,mediaStream=null,fileAudio=null,fileObjectUrl=null;
@@ -35,7 +35,7 @@ function drawTft(){
   x.fillStyle='#bba77d';x.fillText('LIVE FUNDAMENTAL / TARGET',14,119);
   x.fillStyle='#f0d7a4';x.font='bold 28px ui-monospace,monospace';
   const n=state.targetNote===null?'--':NOTE_NAMES[((state.targetNote%12)+12)%12];
-  x.fillText(n,14,151);
+  x.fillText(state.f0Hz>0?NOTE_NAMES[((Math.round(state.detectedMidi)%12)+12)%12]:'--',14,151);
   x.fillStyle='#bba77d';x.font='8px ui-monospace,monospace';
   x.fillText('MIDI '+(state.targetNote===null?'---':state.targetNote),94,148);
   x.fillText('KEY '+NOTE_NAMES[state.root]+'   SCALE '+['MAJOR','MINOR','CHROM'][state.scale],14,174);
@@ -130,7 +130,7 @@ async function stopAudio(){
   if(fileAudio){fileAudio.pause();fileAudio.removeAttribute('src');fileAudio.load();fileAudio=null;}
   if(fileObjectUrl){URL.revokeObjectURL(fileObjectUrl);fileObjectUrl=null;}
   if(audioContext){const ctx=audioContext;audioContext=null;await ctx.close().catch(()=>{});}
-  state.rms=0;state.peak=0;state.clipped=false;state.f0Hz=0;state.pitchConfidence=0;state.monitorEnabled=false;
+  state.rms=0;state.peak=0;state.clipped=false;state.f0Hz=0;state.detectedMidi=null;state.pitchConfidence=0;state.monitorEnabled=false;
   $('monitor-button').setAttribute('aria-pressed','false');$('monitor-button').textContent='MONITOR OFF';
   $('audio-led').classList.remove('on');$('audio-status').textContent='INPUT OFF';
   setStatus('STOPPED');
