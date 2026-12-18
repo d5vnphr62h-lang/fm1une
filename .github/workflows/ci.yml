@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: fm1une-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   webplayer:
     runs-on: ubuntu-latest
