@@ -12,8 +12,8 @@ const FACTORY_PRESETS = [
   {name:'Vocal Double',root:0,scale:0,retune:24,flex:48,humanize:20,vibrato:10,inputGain:94,outputLevel:94,feedbackEnabled:true},
   {name:'Octave Stack',root:0,scale:2,retune:12,flex:24,humanize:8,vibrato:0,inputGain:96,outputLevel:88,feedbackEnabled:false},
   {name:'Choir / Harmony',root:0,scale:0,retune:24,flex:50,humanize:36,vibrato:12,inputGain:92,outputLevel:90,feedbackEnabled:false},
-  {name:'Robot / Vocoder',root:0,scale:2,retune:0,flex:0,humanize:0,vibrato:0,inputGain:100,outputLevel:84,feedbackEnabled:false},
-  {name:'Telephone / Character',root:0,scale:2,retune:42,flex:100,humanize:80,vibrato:0,inputGain:90,outputLevel:88,feedbackEnabled:false}
+  {name:'Robot / Vocoder',root:0,scale:2,retune:0,flex:0,humanize:0,vibrato:0,inputGain:100,outputLevel:84,feedbackEnabled:false,algorithm:1},
+  {name:'Telephone / Character',root:0,scale:2,retune:42,flex:100,humanize:80,vibrato:0,inputGain:90,outputLevel:88,feedbackEnabled:false,algorithm:2}
 ];
 const USER_PRESET_COUNT = 4;
 const PAGE_KNOBS = {
@@ -32,7 +32,7 @@ let selectedSlot=0;
 let selectedParameter=0;
 let algorithmIndex=0;
 const ALGORITHM_LABELS=['CLEAN VOICE','ROBOT RING MOD','TELEPHONE'];
-function presetSnapshot(p){return {name:String(p.name||'User').slice(0,24),root:Number(p.root),scale:Number(p.scale),retune:Number(p.retune),flex:Number(p.flex),humanize:Number(p.humanize),vibrato:Number(p.vibrato),inputGain:Number(p.inputGain),outputLevel:Number(p.outputLevel),feedbackEnabled:Boolean(p.feedbackEnabled)};}
+function presetSnapshot(p){return {name:String(p.name||'User').slice(0,24),root:Number(p.root),scale:Number(p.scale),retune:Number(p.retune),flex:Number(p.flex),humanize:Number(p.humanize),vibrato:Number(p.vibrato),inputGain:Number(p.inputGain),outputLevel:Number(p.outputLevel),feedbackEnabled:Boolean(p.feedbackEnabled),algorithm:Number(p.algorithm??0)};}
 function showPreset(){
   const p=selectedPreset<12?FACTORY_PRESETS[selectedPreset]:loadUserPreset(selectedPreset-12);
   const presetOutput=document.querySelector('[data-knob="presets"]')?.closest('.knob-unit')?.querySelector('output');
@@ -42,6 +42,9 @@ function showPreset(){
 function loadUserPreset(index){try{const all=JSON.parse(localStorage.getItem('fm1une.userPresets.v1')||'[]');return all[index]||null;}catch{return null;}}
 function loadPreset(index){selectedPreset=(index+16)%16;const p=selectedPreset<12?FACTORY_PRESETS[selectedPreset]:loadUserPreset(selectedPreset-12);if(!p){showPreset();return false;}
   for(const id of ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel']){if($(id))$(id).value=String(p[id]);}
+  algorithmIndex=Number.isInteger(p.algorithm)&&p.algorithm>=0&&p.algorithm<=2?p.algorithm:0;
+  const algorithmOutput=document.querySelector('[data-knob="algorithm"]')?.closest('.knob-unit')?.querySelector('output');
+  if(algorithmOutput)algorithmOutput.textContent=ALGORITHM_LABELS[algorithmIndex];
   syncControls();setFeedback(Boolean(p.feedbackEnabled));showPreset();drawTft();return true;
 }
 function saveUserPreset(){const index=selectedPreset>=12?selectedPreset-12:selectedSlot;let all;try{all=JSON.parse(localStorage.getItem('fm1une.userPresets.v1')||'[]');}catch{all=[];}
