@@ -8,7 +8,7 @@ FIRMWARE_TEST := $(BUILD_DIR)/test_fm1_firmware_runtime
 NATIVE_VECTOR_TOOL := $(BUILD_DIR)/print_fm1_wasm_vectors
 EMCC ?= emcc
 WASM_OUTPUT := web-player/fm1-dsp.wasm
-WASM_EXPORTS := '["_fm1_wasm_quantize_midi","_fm1_wasm_pitch_ratio_reset","_fm1_wasm_pitch_ratio_update","_fm1_wasm_sequence_step_samples","_fm1_wasm_sequence_next_index"]'
+WASM_EXPORTS := '["_fm1_wasm_quantize_midi","_fm1_wasm_pitch_ratio_reset","_fm1_wasm_pitch_ratio_update","_fm1_wasm_sequence_resolve_note","_fm1_wasm_sequence_step_samples","_fm1_wasm_sequence_next_index"]'
 
 .PHONY: all test clean wasm wasm-test parity-check
 all: test
