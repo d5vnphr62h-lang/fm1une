@@ -46,6 +46,7 @@ void fm1_fw_runtime_init(Fm1FirmwareRuntime *runtime,
     }
     runtime->active_note = -1;
     runtime->last_note = -1;
+    fm1_pitch_guard_init(&runtime->pitch_guard);
 }
 
 int fm1_fw_runtime_set_sequence(Fm1FirmwareRuntime *runtime,
@@ -137,6 +138,19 @@ int fm1_fw_runtime_tick(Fm1FirmwareRuntime *runtime,
 
     write_step_outputs(runtime, note_out, fx_out, retune_ms_out);
     return changed;
+}
+
+int fm1_fw_runtime_filter_pitch(Fm1FirmwareRuntime *runtime,
+                               float hz,
+                               float confidence,
+                               float *out_hz)
+{
+    if (runtime == NULL) {
+        if (out_hz != NULL) *out_hz = 0.0f;
+        return 0;
+    }
+    return fm1_pitch_guard_filter(&runtime->pitch_guard, hz,
+                                  confidence, out_hz);
 }
 
 int fm1_fw_runtime_quantize_midi(const Fm1FirmwareRuntime *runtime,
