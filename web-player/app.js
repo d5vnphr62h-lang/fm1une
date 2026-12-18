@@ -156,7 +156,7 @@ async function startAudio(){
     audioContext=new Ctx({latencyHint:'interactive'});
     await audioContext.audioWorklet.addModule(new URL('./worklet/fm1-media-processor.js',import.meta.url));
     if(generation!==startGeneration)throw new DOMException('Start cancelled','AbortError');
-    workletNode=new AudioWorkletNode(audioContext,'fm1-media-processor',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1]});
+    workletNode=new AudioWorkletNode(audioContext,'fm1-media-processor',{numberOfInputs:1,numberOfOutputs:2,outputChannelCount:[1,1]});
     workletNode.port.onmessage=e=>{
       if(e.data?.type==='meter'){state.rms=e.data.rms;state.peak=e.data.peak;state.clipped=e.data.clipped;drawTft();}
       if(e.data?.type==='pitch'){
@@ -179,7 +179,7 @@ async function startAudio(){
       sourceNode=audioContext.createMediaStreamSource(mediaStream);
     }
     sourceNode.connect(workletNode);workletNode.connect(audioContext.destination);
-    recordDestination=audioContext.createMediaStreamDestination();workletNode.connect(recordDestination);
+    recordDestination=audioContext.createMediaStreamDestination();workletNode.connect(recordDestination,1,0);
     syncWorkletParams();await audioContext.resume();
     if(fileAudio)await fileAudio.play();
     if(generation!==startGeneration)throw new DOMException('Start cancelled','AbortError');
@@ -214,7 +214,7 @@ function startRecording(){
       }
       recordChunks=[];if(mediaRecorder===recorder)mediaRecorder=null;
     };
-    recorder.start();state.recording=true;$('record-button').textContent='REC ●';$('record-button').setAttribute('aria-pressed','true');$('engine-status').textContent='RECORDING PROCESSED OUTPUT';
+    recorder.start();state.recording=true;$('record-button').textContent='REC ●';$('record-button').setAttribute('aria-pressed','true');$('engine-status').textContent='RECORDING INPUT / FX BUS · PITCH DSP PENDING';
   }catch(error){$('engine-status').textContent='RECORD ERROR · '+error.name;}
 }
 function stopRecording(){if(mediaRecorder&&mediaRecorder.state!=='inactive')mediaRecorder.stop();state.recording=false;$('record-button').textContent='REC';$('record-button').setAttribute('aria-pressed','false');}
