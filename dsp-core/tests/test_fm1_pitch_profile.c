@@ -36,6 +36,6 @@ int main(void) {
     cfg.tracking = 255u; cfg.transpose_st = 100; cfg.detune_cents = NAN;
     assert(fm1_pitch_profile_validate(&cfg));
     assert(cfg.tracking == 100u && cfg.transpose_st == 12 && cfg.detune_cents == 0.0f);
-    puts("AUTOTUNE_EXT_TESTS_OK");
+    puts("PITCH_PROFILE_TESTS_OK");
     return 0;
 }
