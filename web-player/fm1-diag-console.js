@@ -109,6 +109,7 @@ export class Fm1DiagnosticConsole {
     addBtn('Presets', () => this.checkPresets());
     addBtn('440 Hz Tone', () => this.testTone());
     addBtn('Mic RMS', () => this.testMic());
+    addBtn('iOS Session Test', () => this.testIosAudioSession());
     addBtn('Copy Log', () => this.copyLog());
     addBtn('Close', () => this.unmount());
 
@@ -306,6 +307,101 @@ export class Fm1DiagnosticConsole {
       stream.getTracks().forEach((track) => track.stop());
       this.activeStreams.delete(stream);
       try { source.disconnect(); analyser.disconnect(); } catch {}
+    }
+  }
+
+  async testIosAudioSession() {
+    const ctx = await this._ensureTestCtx();
+    if (!navigator.mediaDevices?.getUserMedia) {
+      throw new Error('getUserMedia niet beschikbaar');
+    }
+
+    const session = navigator.audioSession || null;
+    const describeSession = () =>
+      `supported=${Boolean(session)} type=${session?.type ?? 'n/a'} state=${session?.state ?? 'n/a'}`;
+    this.log('IOS_SESSION', Boolean(session), `before capture: ${describeSession()}`);
+
+    if (session) {
+      try {
+        session.type = 'auto';
+        this.log('IOS_SESSION', true, `pre-capture auto: ${describeSession()}`);
+      } catch (error) {
+        this.log('IOS_SESSION', false, `pre-capture set auto failed: ${error?.name || error}`);
+      }
+    }
+
+    let stream;
+    let source;
+    let analyser;
+    let oscillator;
+    let toneGain;
+    let mode = 'strict';
+    try {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 }
+        });
+      } catch (error) {
+        if (!['OverconstrainedError', 'ConstraintNotSatisfiedError', 'TypeError'].includes(error?.name)) throw error;
+        mode = 'fallback';
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      }
+      this.activeStreams.add(stream);
+
+      if (session) {
+        try {
+          session.type = 'play-and-record';
+          this.log('IOS_SESSION', true, `capture active; set play-and-record: ${describeSession()}`);
+        } catch (error) {
+          this.log('IOS_SESSION', false, `set play-and-record failed: ${error?.name || error}`);
+        }
+      }
+
+      const track = stream.getAudioTracks()[0];
+      const settings = track?.getSettings?.() || {};
+      source = ctx.createMediaStreamSource(stream);
+      analyser = ctx.createAnalyser();
+      analyser.fftSize = 2048;
+      source.connect(analyser);
+
+      oscillator = ctx.createOscillator();
+      toneGain = ctx.createGain();
+      oscillator.frequency.value = 440;
+      toneGain.gain.value = 0.035;
+      oscillator.connect(toneGain).connect(ctx.destination);
+      oscillator.start();
+
+      await new Promise((resolve) => window.setTimeout(resolve, 650));
+
+      const samples = new Float32Array(analyser.fftSize);
+      analyser.getFloatTimeDomainData(samples);
+      let sumSquares = 0;
+      let peak = 0;
+      for (const sample of samples) {
+        sumSquares += sample * sample;
+        peak = Math.max(peak, Math.abs(sample));
+      }
+      const rms = Math.sqrt(sumSquares / samples.length);
+      this.log('IOS_CAPTURE', rms > 1e-5,
+        `mode=${mode} rms=${rms.toFixed(6)} peak=${peak.toFixed(5)} track=${track?.label || 'unlabelled'} deviceId=${settings.deviceId ? 'present' : 'hidden'} ctx=${ctx.state}`);
+      this.log('IOS_OUTPUT_REQUEST', true,
+        `440 Hz tone requested during active capture; session=${describeSession()}. Confirm audibility and physical output route manually.`);
+    } finally {
+      try { oscillator?.stop(); } catch {}
+      try { oscillator?.disconnect(); toneGain?.disconnect(); } catch {}
+      stream?.getTracks().forEach((track) => track.stop());
+      if (stream) this.activeStreams.delete(stream);
+      try { source?.disconnect(); analyser?.disconnect(); } catch {}
+
+      if (session) {
+        try {
+          session.type = 'playback';
+          session.type = 'auto';
+          this.log('IOS_SESSION', true, `after capture restore playback → auto: ${describeSession()}`);
+        } catch (error) {
+          this.log('IOS_SESSION', false, `restore session failed: ${error?.name || error}`);
+        }
+      }
     }
   }
 
