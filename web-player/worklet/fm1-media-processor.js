@@ -24,6 +24,9 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       eqConfigure: getExport('fm1_wasm_eq_configure'),
       eqReset: getExport('fm1_wasm_eq_reset'),
       eqProcess: getExport('fm1_wasm_eq_process'),
+      deesserConfigure: getExport('fm1_wasm_deesser_configure'),
+      deesserReset: getExport('fm1_wasm_deesser_reset'),
+      deesserProcess: getExport('fm1_wasm_deesser_process'),
       sequenceResolveNote: getExport('fm1_wasm_sequence_resolve_note'),
       sequenceStepSamples: getExport('fm1_wasm_sequence_step_samples'),
       sequenceNextIndex: getExport('fm1_wasm_sequence_next_index')
@@ -48,7 +51,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     this.params = {
       version: 1, mode: 'scale', activeTargetMidi: null, fallbackMode: 'scale',
       rootPc: 0, scaleMask: 0xAB5, retune: 24, flex: 48, humanize: 12, vibrato: 0,
-      inputGain: 96, outputLevel: 100, gateThreshold: 24, compThreshold: 76, compRatio: 24, compMakeup: 0, eqHighpass: 24, eqLowMid: 64, eqPresence: 64, eqAir: 0, monitorEnabled: false, feedbackEnabled: false, bypass: false, algorithm: 0
+      inputGain: 96, outputLevel: 100, gateThreshold: 24, compThreshold: 76, compRatio: 24, compMakeup: 0, eqHighpass: 24, eqLowMid: 64, eqPresence: 64, eqAir: 0, deesserThreshold: 64, deesserFrequency: 64, deesserAmount: 0, deesserEnabled: false, monitorEnabled: false, feedbackEnabled: false, bypass: false, algorithm: 0
     };
     this.sampleCount = 0;
     this.sumSquares = 0;
@@ -91,9 +94,10 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       if (['scale','bypass'].includes(data.fallbackMode)) next.fallbackMode = data.fallbackMode;
       if (integer(data.rootPc,0,11)) next.rootPc = data.rootPc;
       if (integer(data.scaleMask,0,4095)) next.scaleMask = data.scaleMask;
-      for (const key of ['retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup','eqHighpass','eqLowMid','eqPresence','eqAir']) {
+      for (const key of ['retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup','eqHighpass','eqLowMid','eqPresence','eqAir','deesserThreshold','deesserFrequency','deesserAmount']) {
         if (integer(data[key],0,127)) next[key] = data[key];
       }
+      if (typeof data.deesserEnabled === 'boolean') next.deesserEnabled = data.deesserEnabled;
       if (typeof data.monitorEnabled === 'boolean') next.monitorEnabled = data.monitorEnabled;
       if (typeof data.feedbackEnabled === 'boolean') next.feedbackEnabled = data.feedbackEnabled;
       if (typeof data.bypass === 'boolean') next.bypass = data.bypass;
@@ -380,6 +384,12 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     )) {
       output?.fill(0); recordOutput?.fill(0); return true;
     }
+    if (processingEnabled && !this.sharedDsp.deesserConfigure(
+      sampleRate, this.params.deesserThreshold, this.params.deesserFrequency,
+      this.params.deesserAmount, this.params.deesserEnabled ? 1 : 0
+    )) {
+      output?.fill(0); recordOutput?.fill(0); return true;
+    }
     if (processingEnabled && !this.sharedDsp.eqConfigure(
       sampleRate, this.params.eqHighpass, this.params.eqLowMid,
       this.params.eqPresence, this.params.eqAir
@@ -406,6 +416,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       // Build the capture/effects signal independently of the speaker monitor.
       // The shared C pitch-slew state supplies the retune-smoothed ratio per analysis frame.
       let effected = processingEnabled ? this.sharedDsp.eqProcess(this.pitchShiftSample(sample)) : sample;
+      if (processingEnabled) effected = this.sharedDsp.deesserProcess(effected);
       if (!this.params.bypass && this.params.algorithm === 1) {
         effected *= Math.sin(this.robotPhase);
         this.robotPhase += 2 * Math.PI * 42 / sampleRate;
