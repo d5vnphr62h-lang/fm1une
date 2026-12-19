@@ -3,7 +3,7 @@ const DEFAULT_PRESET_BANKS = [
   { id: 'H01-H06', slots: ['H01','H02','H03','H04','H05','H06'] }
 ];
 
-export function validatePresetBank(data, expectedSlots = []) {
+export function validatePresetBank(data, expectedSlots = [], expectedBankId = null) {
   const presets = Array.isArray(data?.presets) ? data.presets : [];
   const ids = presets.map((preset) => preset?.slot_id);
   const unique = new Set(ids);
@@ -32,6 +32,7 @@ export function validatePresetBank(data, expectedSlots = []) {
   return {
     valid: data?.contract_version === 1 &&
       typeof data?.schema_version === 'string' &&
+      (!expectedBankId || data?.bank_id === expectedBankId) &&
       (expectedSlots.length === 0 ? presets.length > 0 : presets.length === expectedSlots.length) &&
       slotsMatch && unique.size === ids.length && entriesValid,
     count: presets.length,
@@ -226,7 +227,7 @@ export class Fm1DiagnosticConsole {
           continue;
         }
         const data = await response.json();
-        const result = validatePresetBank(data, bank.slots);
+        const result = validatePresetBank(data, bank.slots, bank.id);
         this.log('PRESET', result.valid,
           `${bank.id} status=${response.status} ct=${contentType} count=${result.count} slots=${result.slotsMatch} entries=${result.entriesValid} ids=${result.ids.join(',')}`);
       } catch (error) {
