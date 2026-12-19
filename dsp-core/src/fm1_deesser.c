@@ -44,7 +44,10 @@ int fm1_deesser_configure(Fm1DeEsserState *state,
     const float frequency_control = clamp_control(frequency);
     const float amount_control = clamp_control(amount);
     const float threshold_db = -48.0f + threshold_control * (36.0f / 127.0f);
-    const float frequency_hz = 2500.0f + frequency_control * (3500.0f / 127.0f);
+    const float requested_frequency_hz = 2500.0f + frequency_control * (3500.0f / 127.0f);
+    const float maximum_frequency_hz = (float)sample_rate * 0.45f;
+    const float frequency_hz = requested_frequency_hz < maximum_frequency_hz
+        ? requested_frequency_hz : maximum_frequency_hz;
 
     state->threshold_linear = powf(10.0f, threshold_db / 20.0f);
     state->split_coefficient =
