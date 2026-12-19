@@ -40,3 +40,14 @@ Not performed in CI and not claimed:
 - PR #12 remains draft and unmerged.
 - PR #9 remains open; PR #12 currently includes its diagnostic-dock changes because the hardware work is validated against `main`.
 - No firmware flashing, merge, release, or hardware configuration changes were performed.
+
+
+## Final head verification
+
+Final branch head: `4bc0de1b514349f9036c327523edd1252a41bb00`.
+
+- [FM1U WebPlayer CI run 50487774026](https://github.com/d5vnphr62h-lang/fm1une/actions/runs/50487774026): passed. Includes native/WebAssembly build, sanitizers, all browser/DSP tests, six hardware diagnostics tests, diagnostic dock UI test, syntax check and feature-parity checks.
+- [FM1U WebPlayer checks run 50487774051](https://github.com/d5vnphr62h-lang/fm1une/actions/runs/50487774051): passed.
+- [CodeQL run 50487774118](https://github.com/d5vnphr62h-lang/fm1une/actions/runs/50487774118): JavaScript/TypeScript and C/C++ analyses passed.
+
+The diagnostic button label is **Input RMS** (rather than Mic RMS) because the test now measures whichever audio input is selected, including an exposed USB audio interface.
