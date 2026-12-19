@@ -17,7 +17,8 @@ Rule: a feature is not called shared/complete until the same portable implementa
 | Output gain and hard peak ceiling | JavaScript AudioWorklet | Not implemented | Web-only legacy implementation | Not at parity; current ceiling is a hard clamp |
 | Four-band EQ | AudioWorklet calls WASM EQ API | Native firmware runtime adapter | `dsp-core/src/fm1_eq.c` | Shared and tested: high-pass, low-mid, presence and air shelf; four biquad sections with canonical 0–127 mapping |
 | Split-band de-esser | AudioWorklet calls WASM de-esser API | Native firmware runtime adapter | `dsp-core/src/fm1_deesser.c` | Shared implementation and native/WASM parity tests passed in CI run #124. Independent high-band detector, 2.5–6 kHz split (Nyquist-clamped), 0–12 dB bounded attenuation; default OFF pending listening tests |
-| Robot / telephone / feedback effects | JavaScript AudioWorklet | Not implemented | Web-only legacy implementation | Not at parity |
+| Robot ring modulation / telephone filter | AudioWorklet calls WASM character API | Native firmware runtime adapter | `dsp-core/src/fm1_character.c` | Shared first-pass character modes; native/WASM parity tests added, listening validation pending |
+| Feedback / saturation effects | JavaScript AudioWorklet | Not implemented | Web-only legacy implementation | Not at parity |
 | Microphone/file capture, monitor and recording | Browser adapter | Hardware audio path unverified | Platform adapters | Platform-specific; firmware blocked on hardware facts |
 | 27-key visual control surface | Browser UI | Physical 27-key map not verified | UI/HAL adapters | Visual constraint retained; physical map unverified |
 | Firmware build / flashing | Not applicable | No verified vendor target | Hardware SDK required | Not buildable/flashable |
@@ -29,7 +30,7 @@ Rule: a feature is not called shared/complete until the same portable implementa
 - Emscripten build of a self-contained WebAssembly module from the same C sources.
 - Node WebAssembly parity tests compare quantization, pitch ratio, pitch guard transitions, pitch-shifter, dynamics and EQ output samples, sequence timing/advance and tie/rest resolution directly against a native C reference-vector executable.
 - AudioWorklet startup fails closed if the shared WASM module or required exports are missing.
-- WebPlayer uses the shared WASM functions for scale quantization, pitch-ratio retune, voiced-confidence hysteresis/octave-jump guard, dual-head pitch shifting, input dynamics, four-band EQ, split-band de-esser, YIN F0 estimator and sequence timing/advance.
+- WebPlayer uses the shared WASM functions for scale quantization, pitch-ratio retune, voiced-confidence hysteresis/octave-jump guard, dual-head pitch shifting, input dynamics, four-band EQ, split-band de-esser, YIN F0 estimator, robot/telephone character modes and sequence timing/advance.
 - `web-player/tests/feature-parity.test.mjs` verifies that every row labelled shared has canonical C, WASM and firmware-adapter call sites.
 
 ## Required migration order
