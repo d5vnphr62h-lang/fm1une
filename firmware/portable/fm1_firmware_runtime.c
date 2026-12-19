@@ -50,10 +50,10 @@ void fm1_fw_runtime_init(Fm1FirmwareRuntime *runtime,
     runtime->active_note = -1;
     runtime->last_note = -1;
     fm1_pitch_guard_init(&runtime->pitch_guard);
-    fm1_pitch_profile_defaults(&runtime->autotune_ext);
+    fm1_pitch_profile_defaults(&runtime->pitch_profile);
 }
 
-int fm1_fw_runtime_set_autotune_ext(Fm1FirmwareRuntime *runtime, const Fm1PitchProfileConfig *config)
+int fm1_fw_runtime_set_pitch_profile(Fm1FirmwareRuntime *runtime, const Fm1PitchProfileConfig *config)
 {
     if (runtime == NULL || config == NULL) return 0;
     runtime->autotune_ext = *config;
@@ -213,7 +213,7 @@ int fm1_fw_runtime_filter_pitch(Fm1FirmwareRuntime *runtime,
         return 0;
     }
     float min_hz = 0.0f, max_hz = 0.0f;
-    (void)fm1_pitch_profile_range_bounds(runtime->autotune_ext.input_type, &min_hz, &max_hz);
+    (void)fm1_pitch_profile_range_bounds(runtime->autotune_ext.source_range, &min_hz, &max_hz);
     if (!isfinite(hz) || hz < min_hz || hz > max_hz) {
         if (out_hz != NULL) *out_hz = 0.0f;
         runtime->pitch_guard.voiced = 0u;
