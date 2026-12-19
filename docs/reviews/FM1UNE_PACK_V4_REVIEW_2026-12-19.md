@@ -107,3 +107,8 @@ The nested package was also checked directly, beyond its own verifier:
 5. **Robot mode is not pitch correction.** The supplied worklet's robot mode is ring modulation. It does not apply the C engine's returned correction ratio to the audio samples.
 
 These defects mean the supplied controller, maps and pitch engine should remain a prototype until their contracts are unified and behavioral tests are added. Syntax success and the small C test do not validate their end-to-end behavior.
+
+
+### Source naming / project boundary
+
+The package README title is `FM1UNE / M55 Pocket Media WebPlayer — Pack v3`. The user has explicitly assigned this archive to FM1UNE. Keep the import in the FM1UNE repository and normalize the title/metadata to FM1UNE on the next package revision; the M55 wording in the source README is not evidence that these files belong in the separate M55 Pocket synthesizer repository.
