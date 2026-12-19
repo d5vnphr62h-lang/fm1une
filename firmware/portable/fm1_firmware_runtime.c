@@ -3,6 +3,7 @@
 #include "fm1_eq.h"
 #include "fm1_deesser.h"
 #include "fm1_pitch_detector.h"
+#include "fm1_character.h"
 
 #include <math.h>
 #include <stddef.h>
@@ -143,6 +144,26 @@ int fm1_fw_runtime_tick(Fm1FirmwareRuntime *runtime,
 
     write_step_outputs(runtime, note_out, fx_out, retune_ms_out);
     return changed;
+}
+
+int fm1_fw_runtime_character_configure(Fm1FirmwareRuntime *runtime,
+                                               uint32_t sample_rate,
+                                               unsigned mode)
+{
+    if (runtime == NULL) return 0;
+    return fm1_character_configure(&runtime->character, sample_rate, mode);
+}
+
+void fm1_fw_runtime_character_reset(Fm1FirmwareRuntime *runtime)
+{
+    if (runtime == NULL) return;
+    fm1_character_reset(&runtime->character);
+}
+
+float fm1_fw_runtime_character_process(Fm1FirmwareRuntime *runtime, float input)
+{
+    if (runtime == NULL) return isfinite(input) ? input : 0.0f;
+    return fm1_character_process(&runtime->character, input);
 }
 
 int fm1_fw_runtime_pitch_detector_configure(Fm1FirmwareRuntime *runtime,
