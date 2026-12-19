@@ -447,3 +447,33 @@ function bindUi(){
 }
 buildKeybed();bindKnobs();bindUtilityKnobs();bindUi();syncControls();setPage('HOME');loadPreset(0);fit();drawTft();
 addEventListener('resize',fit);addEventListener('orientationchange',fit);
+
+// Opt-in diagnostics use the actual FM1UNE worklet and a read-only live-app snapshot.
+if(new URLSearchParams(window.location.search).has('diag')){
+  import('./fm1-diag-console.js').then(({Fm1DiagnosticConsole})=>{
+    const diag=new Fm1DiagnosticConsole({
+      controller:{
+        getSnapshot:()=>({
+          running:state.running,
+          audioContextState:audioContext?.state||'none',
+          sampleRate:audioContext?.sampleRate||0,
+          baseLatency:audioContext?.baseLatency??null,
+          outputLatency:audioContext?.outputLatency??null,
+          workletConnected:Boolean(workletNode),
+          sourceMode:state.sourceMode,
+          monitorEnabled:state.monitorEnabled,
+          bypass:state.bypass,
+          rms:state.rms,
+          outputRoute:$('output-route')?.value||'system'
+        })
+      },
+      workletUrl:new URL('./worklet/fm1-media-processor.js',import.meta.url),
+      presetUrls:[
+        new URL('../schemas/fm1une-presets-extended-X01-X08.json',import.meta.url),
+        new URL('../schemas/fm1une-presets-historical-H01-H06.json',import.meta.url)
+      ]
+    });
+    diag.mount();
+    window.fm1DiagConsole=diag;
+  }).catch(error=>console.error('FM1UNE diagnostics failed to load',error));
+}
