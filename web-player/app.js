@@ -3,6 +3,7 @@ import { Fm1LiveVoiceController, inspectAudioInputTrack } from './live-voice-con
 import { sanitizePitchProfileParams, setPitchNoteBypassed, isPitchNoteBypassed } from './pitch-profile-controls.mjs';
 import { buildVoiceHostPlan } from './voice-host-plan.mjs';
 import { decodeFm1Encoder } from './fm1-control-map.mjs';
+import { createFm1NativeMidiAccess, isFm1NativeMidiBridge } from './fm1-native-midi-bridge.mjs';
 const WHITE = [48,50,52,53,55,57,59,60,62,64,65,67,69,71,72,74];
 const BLACK = [[49,6.25,'OP1'],[51,12.5,'OP2'],[54,18.75,'OP3'],[56,31.25,'OP4'],[58,37.5,'OP5'],[61,50,'OP6'],[63,56.25,'PIT'],[66,62.5,'GLD'],[68,75,'MONO'],[70,81.25,'POLY'],[73,93.75,'']];
 
@@ -135,12 +136,15 @@ const diagEvent=(tag,ok=true,detail='')=>{const entry={tag,ok,detail:String(deta
 const platformCapabilities = detectFm1Platform(navigator, window);
 function applyPlatformCapabilities(){
   document.documentElement.dataset.fm1Platform=platformCapabilities.browserFamily;
-  const midiAvailable=platformCapabilities.hasWebMidi;
+  const nativeBridgeAvailable=isFm1NativeMidiBridge(window.fm1NativeBridge);
+  const midiAvailable=platformCapabilities.hasWebMidi||nativeBridgeAvailable;
   $('midi-connect').disabled=!midiAvailable;
   $('midi-port-toggle').disabled=!midiAvailable;
-  $('midi-status').textContent=midiAvailable?'MIDI OFFLINE':platformCapabilities.isIosWebKit?'IOS · WEB MIDI N/A':'WEB MIDI N/A';
+  $('midi-status').textContent=nativeBridgeAvailable?'NATIVE MIDI OFFLINE':midiAvailable?'MIDI OFFLINE':platformCapabilities.isIosWebKit?'IOS · WEB MIDI N/A':'WEB MIDI N/A';
   $('midi-led').classList.remove('on');
-  $('midi-port-hint').textContent=midiAvailable
+  $('midi-port-hint').textContent=nativeBridgeAvailable
+    ?'Native iOS bridge detected. Connect, then choose the FM-1 input and output explicitly.'
+    :midiAvailable
     ?'Connect MIDI, then choose the FM-1 input and output explicitly.'
     :platformCapabilities.isIosWebKit
       ?'iPhone Safari/Chrome: Web MIDI is not exposed by iOS. Audio and virtual keys remain available.'
@@ -152,7 +156,7 @@ function applyPlatformCapabilities(){
         ?'WEB AUDIO UNAVAILABLE IN THIS BROWSER'
         :'MICROPHONE CAPTURE UNAVAILABLE IN THIS BROWSER';
   }else if(platformCapabilities.isIosWebKit){
-    $('engine-status').textContent='IPHONE MODE · WEB AUDIO READY · PHYSICAL MIDI NEEDS NATIVE BRIDGE';
+    $('engine-status').textContent=nativeBridgeAvailable?'IPHONE MODE · WEB AUDIO READY · NATIVE MIDI BRIDGE READY':'IPHONE MODE · WEB AUDIO READY · PHYSICAL MIDI NEEDS NATIVE BRIDGE';
   }else if(platformCapabilities.isAndroid){
     $('engine-status').textContent='ANDROID MODE · WEB AUDIO '+(platformCapabilities.hasAudioWorklet?'READY':'WORKLET UNAVAILABLE')+' · WEB MIDI '+(midiAvailable?'READY':'UNAVAILABLE');
   }else{
@@ -626,11 +630,16 @@ function setBypass(on,transmit=true){
   $('bypass-button').textContent=on?'BYPASS ON':'BYPASS';if(transmit)sendCc('bypass',on?1:0);syncWorkletParams();drawTft();
 }
 async function connectMidi(){
-  diagEvent('MIDI_CONNECT_REQUEST',platformCapabilities.hasWebMidi,'Web MIDI API '+(platformCapabilities.hasWebMidi?'available':'unavailable'));
+  const nativeBridge=window.fm1NativeBridge;
+  const nativeAvailable=isFm1NativeMidiBridge(nativeBridge);
+  const midiAvailable=platformCapabilities.hasWebMidi||nativeAvailable;
+  diagEvent('MIDI_CONNECT_REQUEST',midiAvailable,'transport='+(platformCapabilities.hasWebMidi?'web-midi':nativeAvailable?'native-coremidi':'unavailable'));
   const panel=$('midi-port-panel');panel.hidden=false;$('midi-port-toggle').setAttribute('aria-expanded','true');
-  if(!platformCapabilities.hasWebMidi){$('midi-status').textContent=platformCapabilities.isIosWebKit?'IOS · WEB MIDI N/A':'WEB MIDI UNAVAILABLE';$('midi-port-hint').textContent=platformCapabilities.isIosWebKit?'iOS Safari/Chrome cannot access Web MIDI. Use virtual keys here; a native bridge is required for physical FM-1 MIDI.':'This browser does not expose Web MIDI. Audio and virtual keys remain available.';return;}
+  if(!midiAvailable){$('midi-status').textContent=platformCapabilities.isIosWebKit?'IOS · WEB MIDI N/A':'WEB MIDI UNAVAILABLE';$('midi-port-hint').textContent=platformCapabilities.isIosWebKit?'iOS Safari/Chrome cannot access Web MIDI. Use virtual keys here; physical FM-1 MIDI requires the FM1UNE native iOS host.':'This browser does not expose Web MIDI. Audio and virtual keys remain available.';return;}
   try{
-    midiAccess=await navigator.requestMIDIAccess({sysex:false});diagEvent('MIDI_ACCESS',true,'permission granted');refreshMidi();
+    if(platformCapabilities.hasWebMidi){midiAccess=await navigator.requestMIDIAccess({sysex:false});diagEvent('MIDI_ACCESS',true,'browser permission granted');}
+    else{midiAccess=await createFm1NativeMidiAccess(nativeBridge);diagEvent('MIDI_ACCESS',true,'native CoreMIDI bridge connected');}
+    refreshMidi();
     midiAccess.onstatechange=refreshMidi;
   }catch(e){diagEvent('MIDI_ACCESS',false,(e?.name||'Error')+': '+(e?.message||String(e)));$('midi-status').textContent=e.name==='NotAllowedError'?'MIDI PERMISSION DENIED':'MIDI ERROR';$('midi-port-hint').textContent='MIDI access failed: '+e.message;}
 }
@@ -765,6 +774,7 @@ addEventListener('resize',fit);addEventListener('orientationchange',fit);
         getSnapshot:()=>({
           platform:platformCapabilities.browserFamily,
           hasWebMidi:platformCapabilities.hasWebMidi,
+          hasNativeMidiBridge:isFm1NativeMidiBridge(window.fm1NativeBridge),
           hasAudioContext:platformCapabilities.hasAudioContext,hasAudioWorklet:platformCapabilities.hasAudioWorklet,hasGetUserMedia:platformCapabilities.hasGetUserMedia,secureContext:platformCapabilities.isSecureContext,
           midiInputConnected:Boolean(midiInput),midiOutputConnected:Boolean(midiOutput),midiInputCount:midiInputs.length,midiOutputCount:midiAccess?.outputs?.size??0,
           dspMode:state.dspMode,
@@ -792,7 +802,7 @@ addEventListener('resize',fit);addEventListener('orientationchange',fit);
     });
     diag.mount();
     window.fm1DiagConsole=diag;
-    diag.event('PLATFORM',true,'family='+platformCapabilities.browserFamily+' secure='+platformCapabilities.isSecureContext+' audioContext='+platformCapabilities.hasAudioContext+' worklet='+platformCapabilities.hasAudioWorklet+' getUserMedia='+platformCapabilities.hasGetUserMedia+' webMIDI='+platformCapabilities.hasWebMidi);
+    diag.event('PLATFORM',true,'family='+platformCapabilities.browserFamily+' secure='+platformCapabilities.isSecureContext+' audioContext='+platformCapabilities.hasAudioContext+' worklet='+platformCapabilities.hasAudioWorklet+' getUserMedia='+platformCapabilities.hasGetUserMedia+' webMIDI='+platformCapabilities.hasWebMidi+' nativeMIDI='+isFm1NativeMidiBridge(window.fm1NativeBridge));
     for(const entry of (window.fm1DiagPending||[]))diag.event(entry.tag,entry.ok,entry.detail);
     window.fm1DiagPending=[];
   }).catch(error=>console.error('FM1UNE diagnostics failed to load',error));
