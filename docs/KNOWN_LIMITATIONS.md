@@ -20,6 +20,7 @@
 - Native AU render, parameter automation, state restoration, latency and transport access require Xcode and on-device testing.
 
 ## Shared DSP and hardware
-- The portable C core currently contains pitch-class quantization and pitch-ratio slew primitives. The browser AudioWorklet has a separate dual-head delay-line shifter; the shared C core and WebAssembly integration are not yet connected. Formant-preserving processing is not implemented.
-- A WebAssembly build of the shared DSP core is not yet wired into the AudioWorklet.
+- The portable C core now includes scale quantization, absolute-note pitch slew, voiced-confidence hysteresis/octave-jump guarding, sequence timing/tie/rest handling and a fixed-memory dual-head delay-line pitch shifter. The WebPlayer calls these same C functions through WebAssembly; the native firmware adapter calls them directly.
+- The shared pitch shifter uses a 4096-float ring buffer (16 KiB) and supports 8–88 kHz and pitch ratios from 0.25 to 4.0. This budget is not yet verified against the FM-1 MCU's available RAM.
+- The shifter remains a first-pass time-domain design. Formant preservation, transient quality and real-vocal artifacts still require recorded-singing tests; the shared algorithm does not make it a studio-grade phase-vocoder.
 - No FM-1 firmware image is flashable. Exact hardware revision, SDK/ABI, audio I/O, memory map, USB/BLE stack and recovery path must be verified before hardware firmware work is treated as deployable.

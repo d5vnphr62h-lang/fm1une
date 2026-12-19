@@ -15,6 +15,9 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       pitchGuardUpdate: getExport('fm1_wasm_pitch_guard_update'),
       resetPitch: getExport('fm1_wasm_pitch_ratio_reset'),
       pitchRatio: getExport('fm1_wasm_pitch_ratio_update'),
+      pitchShifterInit: getExport('fm1_wasm_pitch_shifter_init'),
+      pitchShifterReset: getExport('fm1_wasm_pitch_shifter_reset'),
+      pitchShifterProcess: getExport('fm1_wasm_pitch_shifter_process'),
       sequenceResolveNote: getExport('fm1_wasm_sequence_resolve_note'),
       sequenceStepSamples: getExport('fm1_wasm_sequence_step_samples'),
       sequenceNextIndex: getExport('fm1_wasm_sequence_next_index')
@@ -24,6 +27,9 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     }
     this.sharedDsp.resetPitch();
     this.sharedDsp.pitchGuardReset();
+    if (!this.sharedDsp.pitchShifterInit(sampleRate)) {
+      throw new Error('FM1UNE shared pitch shifter does not support this sample rate');
+    }
     this.sequence = null;
     this.sequenceIndex = 0;
     this.sequenceElapsedSamples = 0;
@@ -58,11 +64,6 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     this.hpInput = 0; this.hpOutput = 0;
     this.gateEnvelope = 0; this.gateGain = 1;
     this.compEnvelope = 0; this.compGain = 1;
-    this.pitchDelaySpan = Math.max(64, Math.floor(sampleRate * 0.04));
-    this.pitchMinDelay = Math.max(16, Math.floor(sampleRate * 0.005));
-    this.pitchBuffer = new Float32Array(this.pitchDelaySpan + this.pitchMinDelay + 8);
-    this.pitchWriteIndex = 0;
-    this.pitchPhase = 0;
     this.pitchRatio = 1;
     this.pitchRatioTarget = 1;
     this.unvoicedFrames = 0;
@@ -94,6 +95,13 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       if (typeof data.feedbackEnabled === 'boolean') next.feedbackEnabled = data.feedbackEnabled;
       if (typeof data.bypass === 'boolean') next.bypass = data.bypass;
       if (integer(data.algorithm,0,2)) next.algorithm = data.algorithm;
+      const wasBypassed = this.params.bypass || this.params.mode === 'bypass';
+      const willBeBypassed = next.bypass || next.mode === 'bypass';
+      if (wasBypassed !== willBeBypassed) {
+        this.sharedDsp.pitchShifterReset();
+        this.pitchRatio = 1;
+        this.pitchRatioTarget = 1;
+      }
       this.params = next;
     };
   }
@@ -387,38 +395,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
   }
 
   pitchShiftSample(sample) {
-    const buffer = this.pitchBuffer;
-    const length = buffer.length;
-    const write = this.pitchWriteIndex;
-    buffer[write] = sample;
-
-    const difference = this.pitchRatio - 1;
-    const absDifference = Math.abs(difference);
-    let shifted = sample;
-    if (absDifference > 0.0005) {
-      const phaseA = this.pitchPhase;
-      const phaseB = (phaseA + 0.5) % 1;
-      const span = this.pitchDelaySpan;
-      const minDelay = this.pitchMinDelay;
-      const delayA = minDelay + (difference > 0 ? 1 - phaseA : phaseA) * span;
-      const delayB = minDelay + (difference > 0 ? 1 - phaseB : phaseB) * span;
-      let positionA = write - delayA;
-      while (positionA < 0) positionA += length;
-      const indexA = Math.floor(positionA);
-      const fractionA = positionA - indexA;
-      const sampleA = buffer[indexA] + (buffer[(indexA + 1) % length] - buffer[indexA]) * fractionA;
-      let positionB = write - delayB;
-      while (positionB < 0) positionB += length;
-      const indexB = Math.floor(positionB);
-      const fractionB = positionB - indexB;
-      const sampleB = buffer[indexB] + (buffer[(indexB + 1) % length] - buffer[indexB]) * fractionB;
-      const weightA = Math.sin(Math.PI * phaseA) ** 2;
-      const weightB = 1 - weightA;
-      shifted = sampleA * weightA + sampleB * weightB;
-      this.pitchPhase = (phaseA + absDifference / span) % 1;
-    }
-    this.pitchWriteIndex = (write + 1) % length;
-    return shifted;
+    return this.sharedDsp.pitchShifterProcess(sample, this.pitchRatio);
   }
 
   quantizeMidi(midi) {

@@ -22,13 +22,16 @@ const guardReset = exported('fm1_wasm_pitch_guard_reset');
 const guardUpdate = exported('fm1_wasm_pitch_guard_update');
 const resetPitch = exported('fm1_wasm_pitch_ratio_reset');
 const pitchRatio = exported('fm1_wasm_pitch_ratio_update');
+const pitchShifterInit = exported('fm1_wasm_pitch_shifter_init');
+const pitchShifterReset = exported('fm1_wasm_pitch_shifter_reset');
+const pitchShifterProcess = exported('fm1_wasm_pitch_shifter_process');
 const stepSamples = exported('fm1_wasm_sequence_step_samples');
 const resolveNote = exported('fm1_wasm_sequence_resolve_note');
 const nextIndex = exported('fm1_wasm_sequence_next_index');
 
 test('WASM exports the complete shared DSP ABI', () => {
   for (const [name, fn] of Object.entries({
-    quantize, guardReset, guardUpdate, resetPitch, pitchRatio, stepSamples, nextIndex, resolveNote
+    quantize, guardReset, guardUpdate, resetPitch, pitchRatio, pitchShifterInit, pitchShifterReset, pitchShifterProcess, stepSamples, nextIndex, resolveNote
   })) assert.equal(typeof fn, 'function', name + ' export missing');
 });
 
@@ -52,6 +55,23 @@ test('WASM scale quantization matches native C vectors', () => {
   assert.equal(quantize(67, 0, cMajor), 67);
   assert.equal(quantize(61, 0, 0), 61);
   assert.equal(quantize(-1, 0, cMajor), -1);
+});
+
+test('WASM pitch shifter is sample-identical to native C vectors', () => {
+  assert.equal(pitchShifterInit(48000), 1);
+  let middle = 0;
+  let tail = 0;
+  for (let i = 0; i < 15000; i++) {
+    const input = Math.fround((((i * 37) % 101) - 50) / 50);
+    const output = pitchShifterProcess(input, 1.5);
+    if (i === 7000) middle = output;
+    if (i === 14999) tail = output;
+  }
+  assert.ok(Math.abs(middle - nativeVectors.pitch_shift_mid) < 1e-5);
+  assert.ok(Math.abs(tail - nativeVectors.pitch_shift_tail) < 1e-5);
+  pitchShifterReset();
+  assert.equal(pitchShifterProcess(0.25, 1), 0.25);
+  assert.equal(pitchShifterInit(96000), 0);
 });
 
 test('WASM absolute-note pitch slew matches native C vectors', () => {

@@ -1,5 +1,6 @@
 #include "fm1_wasm.h"
 #include "fm1_pitch.h"
+#include "fm1_pitch_shifter.h"
 
 #include <stdio.h>
 
@@ -14,6 +15,17 @@ int main(void)
     (void)fm1_pitch_guard_filter(&guard, 440.0f, 0.95f, &guard_transient);
     (void)fm1_pitch_guard_filter(&guard, 441.0f, 0.95f, &guard_confirm);
     (void)fm1_pitch_guard_filter(&guard, 439.5f, 0.95f, &guard_follow);
+    Fm1PitchShifter native_shifter;
+    (void)fm1_pitch_shifter_init(&native_shifter, 48000u);
+    float pitch_shift_mid = 0.0f, pitch_shift_tail = 0.0f;
+    for (unsigned i = 0u; i < 15000u; ++i) {
+        const int sample_step = (int)((i * 37u) % 101u) - 50;
+        const float input = (float)sample_step / 50.0f;
+        const float output = fm1_pitch_shifter_process(&native_shifter, input, 1.5f);
+        if (i == 7000u) pitch_shift_mid = output;
+        if (i == 14999u) pitch_shift_tail = output;
+    }
+
     fm1_wasm_pitch_ratio_reset();
     const float ramp_first = fm1_wasm_pitch_ratio_update(69u, 72, 127u, 0.005f, 0.0f);
 
@@ -31,6 +43,7 @@ int main(void)
 
     printf("{\"quantize_61\":%d,\"quantize_63\":%d,"
            "\"pitch_ramp_first\":%.9g,\"pitch_up\":%.9g,\"pitch_down\":%.9g,"
+           "\"pitch_shift_mid\":%.9g,\"pitch_shift_tail\":%.9g,"
            "\"guard_enter\":%.9g,\"guard_transient\":%.9g,\"guard_confirm\":%.9g,\"guard_follow\":%.9g,"
            "\"tie_hold\":%d,\"rest_clear\":%d,"
            "\"step_straight\":%u,\"step_swing_even\":%u,"
@@ -39,6 +52,7 @@ int main(void)
            fm1_wasm_quantize_midi(61, 0u, c_major),
            fm1_wasm_quantize_midi(63, 0u, c_major),
            (double)ramp_first, (double)up, (double)down,
+           (double)pitch_shift_mid, (double)pitch_shift_tail,
            (double)guard_enter, (double)guard_transient, (double)guard_confirm, (double)guard_follow,
            fm1_wasm_sequence_resolve_note(60, 67, 1u),
            fm1_wasm_sequence_resolve_note(60, -1, 0u),
