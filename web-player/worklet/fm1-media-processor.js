@@ -107,6 +107,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       if (wasBypassed !== willBeBypassed) {
         this.sharedDsp.pitchShifterReset();
         this.sharedDsp.eqReset();
+        this.sharedDsp.deesserReset();
         this.pitchRatio = 1;
         this.pitchRatioTarget = 1;
       }
