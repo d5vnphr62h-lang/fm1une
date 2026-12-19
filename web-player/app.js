@@ -24,8 +24,6 @@ const PAGE_KNOBS = {
   ENV:['gateThreshold','compThreshold','compRatio','compMakeup'],
   EQ:['eqHighpass','eqLowMid','eqPresence','eqAir'],
   FX:['deesserThreshold','deesserFrequency','deesserAmount','deesserEnabled'],
-  ECHO:['outputLevel','retune','vibrato','humanize'],
-  
   ECHO:['outputLevel','vibrato','humanize','retune'],
   SCALE:['root','scale','retune','flex'],
   MIDI:['inputGain','outputLevel','retune','vibrato'],
@@ -42,11 +40,11 @@ function showPreset(){
   const p=selectedPreset<12?FACTORY_PRESETS[selectedPreset]:selectedPreset===12?RESERVED_PRESET_13:loadUserPreset(selectedPreset-13);
   const presetOutput=document.querySelector('[data-knob="presets"]')?.closest('.knob-unit')?.querySelector('output');
   if(presetOutput)presetOutput.textContent=selectedPreset<12?String(selectedPreset+1).padStart(2,'0')+' '+p.name:selectedPreset===12?'13 '+RESERVED_PRESET_13.name:'U'+(selectedPreset-12)+' '+(p?.name||'EMPTY');
-  $('engine-status').textContent='PRESET '+String(selectedPreset+1).padStart(2,'0')+' / '+(p?.name||'EMPTY USER SLOT')+' · '+(selectedPreset<12?(selectedPreset<13?'FACTORY / RESERVED':'USER'));
+  $('engine-status').textContent='PRESET '+String(selectedPreset+1).padStart(2,'0')+' / '+(p?.name||'EMPTY USER SLOT')+' · '+(selectedPreset<12?'FACTORY':selectedPreset===12?'RESERVED':'USER');
 }
 function loadUserPreset(index){try{const all=JSON.parse(localStorage.getItem('fm1une.userPresets.v1')||'[]');return all[index]||null;}catch{return null;}}
-function loadPreset(index){selectedPreset=(index+16)%16;const p=selectedPreset<12?FACTORY_PRESETS[selectedPreset]:selectedPreset===12?RESERVED_PRESET_13:loadUserPreset(selectedPreset-13);if(!p){showPreset();return false;}
-  for(const id of ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup','eqHighpass','eqLowMid','eqPresence','eqAir','deesserThreshold','deesserFrequency','deesserAmount','deesserEnabled']){if($(id))$(id).value=String(Number.isFinite(p[id])?p[id]:({gateThreshold:24,compThreshold:76,compRatio:24,compMakeup:0,eqHighpass:24,eqLowMid:64,eqPresence:64,eqAir:0,deesserThreshold:64,deesserFrequency:64,deesserAmount:0,deesserEnabled:0,deesserThreshold:64,deesserFrequency:64,deesserAmount:0,deesserEnabled:0}[id]??0));}
+function loadPreset(index){selectedPreset=(index+16)%16;if(selectedPreset===12){showPreset();$('engine-status').textContent='SLOT 13 RESERVED · FACTORY PATCH PROTECTED';return false;}const p=selectedPreset<12?FACTORY_PRESETS[selectedPreset]:loadUserPreset(selectedPreset-13);if(!p){showPreset();return false;}
+  for(const id of ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup','eqHighpass','eqLowMid','eqPresence','eqAir','deesserThreshold','deesserFrequency','deesserAmount','deesserEnabled']){if($(id))$(id).value=String(Number.isFinite(p[id])?p[id]:({gateThreshold:24,compThreshold:76,compRatio:24,compMakeup:0,eqHighpass:24,eqLowMid:64,eqPresence:64,eqAir:0,deesserThreshold:64,deesserFrequency:64,deesserAmount:0,deesserEnabled:0}[id]??0));}
   algorithmIndex=Number.isInteger(p.algorithm)&&p.algorithm>=0&&p.algorithm<=2?p.algorithm:0;
   const algorithmOutput=document.querySelector('[data-knob="algorithm"]')?.closest('.knob-unit')?.querySelector('output');
   if(algorithmOutput)algorithmOutput.textContent=ALGORITHM_LABELS[algorithmIndex];
@@ -115,7 +113,7 @@ const $ = (id) => document.getElementById(id);
 const state = {
   sourceMode:'mic',deviceId:'',running:false,octaveShift:0,targetNote:null,
   retune:24,flex:48,humanize:12,vibrato:0,inputGain:96,outputLevel:100,
-  gateThreshold:24,compThreshold:76,compRatio:24,compMakeup:0,eqHighpass:24,eqLowMid:64,eqPresence:64,eqAir:0,
+  gateThreshold:24,compThreshold:76,compRatio:24,compMakeup:0,eqHighpass:24,eqLowMid:64,eqPresence:64,eqAir:0,deesserThreshold:64,deesserFrequency:64,deesserAmount:0,deesserEnabled:0,
   root:0,scale:0,bypass:false,monitorEnabled:false,feedbackEnabled:false,recording:false,rms:0,peak:0,clipped:false,f0Hz:0,detectedMidi:null,pitchConfidence:0,pitchTargetMidi:null,pitchCents:0,correctionRatio:1,
   seqBpm:50,seqSwing:14,seqLength:127,seqLoop:127,sequencePlaying:false,
   status:'STOPPED',page:'HOME',master:100
@@ -437,7 +435,7 @@ function bindUi(){
   $('output-route').addEventListener('change',e=>{const route=e.target.value;$('engine-status').textContent=route==='system'?'OUTPUT ROUTED BY IOS / BROWSER':route==='speaker'?'SELECT SPEAKER IN IOS OUTPUT ROUTER':'SELECT BLUETOOTH IN IOS OUTPUT ROUTER';});
   $('bypass-button').addEventListener('click',()=>setBypass(!state.bypass));
   $('midi-connect').addEventListener('click',connectMidi);
-  ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup','seqBpm','seqSwing','seqLength','seqLoop'].forEach(id=>$(id).addEventListener('input',()=>{syncControls();sendCc(id,$(id).value);}));
+  ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup','deesserThreshold','deesserFrequency','deesserAmount','deesserEnabled','seqBpm','seqSwing','seqLength','seqLoop'].forEach(id=>$(id).addEventListener('input',()=>{syncControls();sendCc(id,$(id).value);}));
   $('oct-down').addEventListener('click',()=>{state.octaveShift=Math.max(-2,state.octaveShift-1);updateTarget();});
   $('oct-up').addEventListener('click',()=>{state.octaveShift=Math.min(2,state.octaveShift+1);updateTarget();});
   document.querySelectorAll('[data-page]').forEach(b=>b.addEventListener('click',()=>{
