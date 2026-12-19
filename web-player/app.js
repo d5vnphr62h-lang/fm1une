@@ -270,7 +270,7 @@ async function stopAudio(){
   if(mediaStream){mediaStream.getTracks().forEach(t=>t.stop());mediaStream=null;}
   if(fileAudio){fileAudio.pause();fileAudio.removeAttribute('src');fileAudio.load();fileAudio=null;}
   if(fileObjectUrl){URL.revokeObjectURL(fileObjectUrl);fileObjectUrl=null;}
-  if(audioContext){const ctx=audioContext;audioContext=null;await ctx.close().catch(()=>{});}
+  if(audioContext){const ctx=audioContext;audioContext=null;ctx.close().catch(()=>{});} /* geen await: stopAudio blijft synchroon zodat startAudio de iOS-gebruikersactie niet verliest */
   state.rms=0;state.peak=0;state.clipped=false;state.f0Hz=0;state.detectedMidi=null;state.pitchConfidence=0;state.pitchTargetMidi=null;state.pitchCents=0;state.monitorEnabled=false;state.feedbackEnabled=false;
   $('feedback-button').setAttribute('aria-pressed','false');$('feedback-button').textContent='FB OFF';
   $('monitor-button').setAttribute('aria-pressed','false');$('monitor-button').textContent='MONITOR OFF';
@@ -286,14 +286,23 @@ async function loadSharedDspModule(){
   return module;
 }
 async function startAudio(){
-  await stopAudio();
+  stopAudio(); /* synchroon (zie stopAudio) */
   const generation=++startGeneration,selectedFile=$('audio-file').files?.[0];
   if(state.sourceMode==='file'&&!selectedFile){setStatus('NO FILE SELECTED');return;}
   if(!window.isSecureContext){setStatus('HTTPS REQUIRED');return;}
   const Ctx=window.AudioContext||window.webkitAudioContext;
   if(!Ctx){setStatus('WEB AUDIO UNAVAILABLE');return;}
+  let micPromise=null;
   try{
     audioContext=new Ctx({latencyHint:'interactive'});
+    /* iOS WebKit: resume() en getUserMedia moeten binnen de tik starten, vóór elke netwerk-await hieronder. */
+    audioContext.resume().catch(()=>{});
+    if(state.sourceMode==='mic'){
+      const constraints={audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:1,
+        ...(state.deviceId?{deviceId:{exact:state.deviceId}}:{})}};
+      micPromise=navigator.mediaDevices.getUserMedia(constraints);
+      micPromise.catch(()=>{}); /* fout wordt hieronder afgehandeld via await micPromise */
+    }
     const sharedDspModule=await loadSharedDspModule();
     await audioContext.audioWorklet.addModule(new URL('./worklet/fm1-media-processor.js',import.meta.url));
     if(generation!==startGeneration)throw new DOMException('Start cancelled','AbortError');
@@ -323,9 +332,7 @@ async function startAudio(){
       fileAudio=document.createElement('audio');fileObjectUrl=URL.createObjectURL(selectedFile);
       fileAudio.src=fileObjectUrl;fileAudio.loop=true;sourceNode=audioContext.createMediaElementSource(fileAudio);
     }else{
-      const constraints={audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:1,
-        ...(state.deviceId?{deviceId:{exact:state.deviceId}}:{})}};
-      mediaStream=await navigator.mediaDevices.getUserMedia(constraints);
+      mediaStream=await micPromise;
       if(generation!==startGeneration)throw new DOMException('Start cancelled','AbortError');
       sourceNode=audioContext.createMediaStreamSource(mediaStream);
     }
@@ -339,6 +346,7 @@ async function startAudio(){
     setStatus(state.sourceMode==='file'?'FILE INPUT':'MIC INPUT');
     if(state.sourceMode==='mic')await refreshInputDevices();
   }catch(error){
+    micPromise?.then(stream=>stream.getTracks().forEach(t=>t.stop()),()=>{}); /* mic nooit open laten na een mislukte start */
     await stopAudio();
     setStatus(error.message?.includes('Shared DSP')?'SHARED DSP UNAVAILABLE':error.name==='NotAllowedError'?'MIC PERMISSION DENIED':error.name==='NotFoundError'?'NO INPUT DEVICE':error.name==='AbortError'?'START CANCELLED':'AUDIO ERROR');
   }
