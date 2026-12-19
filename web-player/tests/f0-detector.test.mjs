@@ -103,6 +103,60 @@ test('octave-linked pitch-class bypass leaves matching notes uncorrected',()=>{
   assert.ok(Math.abs(processor.pitchRatioTarget-1)<0.002,'C-sharp pitch class should bypass in every octave');
 });
 
+test('individual note bypass affects one MIDI note when octave link is off',()=>{
+  const oneNote=createProcessor();
+  const noteMask=new Array(16).fill(0);
+  noteMask[7]=1<<5; // MIDI note 61 only
+  oneNote.port.onmessage({data:{
+    type:'params',version:1,mode:'scale',activeTargetMidi:null,
+    rootPc:0,scaleMask:0xAB5,retune:0,flex:0,
+    pitchOctaveLink:false,pitchBypassMask:0,pitchNoteBypassMask:noteMask,
+    inputGain:127,outputLevel:127,gateThreshold:0,
+    compThreshold:127,compRatio:0,compMakeup:0,
+    monitorEnabled:false,bypass:false
+  }});
+  feedTone(oneNote,277.18);
+  assert.ok(Math.abs(oneNote.pitchRatioTarget-1)<0.002,'MIDI 61 should bypass');
+
+  const octave=createProcessor();
+  octave.port.onmessage({data:{
+    type:'params',version:1,mode:'scale',activeTargetMidi:null,
+    rootPc:0,scaleMask:0xAB5,retune:0,flex:0,
+    pitchOctaveLink:false,pitchBypassMask:0,pitchNoteBypassMask:noteMask,
+    inputGain:127,outputLevel:127,gateThreshold:0,
+    compThreshold:127,compRatio:0,compMakeup:0,
+    monitorEnabled:false,bypass:false
+  }});
+  feedTone(octave,554.37);
+  assert.ok(octave.pitchRatioTarget<0.99,'MIDI 73 must remain correctable');
+});
+
+test('Edge profile ignores transpose while Smooth applies it',()=>{
+  const edge=createProcessor();
+  edge.port.onmessage({data:{
+    type:'params',version:1,mode:'scale',activeTargetMidi:null,
+    rootPc:0,scaleMask:0xAB5,retune:0,flex:0,
+    pitchMode:'edge',voiceTranspose:12,pitchDetuneCents:0,
+    inputGain:127,outputLevel:127,gateThreshold:0,
+    compThreshold:127,compRatio:0,compMakeup:0,
+    monitorEnabled:false,bypass:false
+  }});
+  const result=feedTone(edge,440);
+  assert.equal(result.targetMidi,69,'Edge profile must not transpose');
+
+  const smooth=createProcessor();
+  smooth.port.onmessage({data:{
+    type:'params',version:1,mode:'scale',activeTargetMidi:null,
+    rootPc:0,scaleMask:0xAB5,retune:0,flex:0,
+    pitchMode:'smooth',voiceTranspose:12,pitchDetuneCents:0,
+    inputGain:127,outputLevel:127,gateThreshold:0,
+    compThreshold:127,compRatio:0,compMakeup:0,
+    monitorEnabled:false,bypass:false
+  }});
+  const smoothResult=feedTone(smooth,440);
+  assert.equal(smoothResult.targetMidi,81,'Smooth profile should apply transpose');
+});
+
 test('silence is reported as unvoiced', () => {
   const processor = createProcessor();
   for (let i = 0; i < 32; i++) {
