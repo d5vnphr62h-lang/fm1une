@@ -1,4 +1,4 @@
-import { sanitizeExtendedVoiceParams } from './pitch-profile-controls.mjs';
+import { sanitizePitchProfileParams } from './pitch-profile-controls.mjs';
 
 const clamp = (v, lo, hi, fallback) => {
   const n = Number(v);
@@ -6,12 +6,12 @@ const clamp = (v, lo, hi, fallback) => {
 };
 
 /* Host-side routing plan only. This does not claim to implement a formant vocoder or harmony DSP. */
-export function buildHostVoiceGraphPlan(rawParams = {}, sampleRate = 48000) {
-  const p = sanitizeExtendedVoiceParams(rawParams);
+export function buildVoiceHostPlan(rawParams = {}, sampleRate = 48000) {
+  const p = sanitizePitchProfileParams(rawParams);
   const sr = Number.isFinite(sampleRate) && sampleRate > 1000 ? sampleRate : 48000;
-  const classic = p['pitch.profile'] === 'edge';
-  const formantShift = classic ? 0 : p['voice.formant_shift_st'];
-  const throatScale = classic ? 1 : p['voice.tract_length_pct'] / 100;
+  const edgeProfile = p['pitch.profile'] === 'edge';
+  const formantShift = edgeProfile ? 0 : p['voice.formant_shift_st'];
+  const throatScale = edgeProfile ? 1 : p['voice.tract_length_pct'] / 100;
   const spectralTiltDb = clamp(formantShift * 0.6 + (throatScale - 1) * 6, -12, 12, 0);
   const latencyProfile = p['engine.latency_mode'] === 'live'
     ? {label:'live', targetFrames:128, maxHarmonyVoices:1}
@@ -20,7 +20,7 @@ export function buildHostVoiceGraphPlan(rawParams = {}, sampleRate = 48000) {
       : {label:'low', targetFrames:256, maxHarmonyVoices:2};
   const activeLimit = Math.min(p['harmony.active_voices'], latencyProfile.maxHarmonyVoices);
   const harmonyBuses = p['harmony.voices'].map((voice, index) => {
-    const enabled = voice.enabled && index < activeLimit && !classic;
+    const enabled = voice.enabled && index < activeLimit && !edgeProfile;
     const angle = (clamp(voice.pan, -1, 1, 0) + 1) * Math.PI * 0.25;
     return {
       slot:index, enabled, intervalSemitones:voice.interval_st,
@@ -28,7 +28,7 @@ export function buildHostVoiceGraphPlan(rawParams = {}, sampleRate = 48000) {
       gain:enabled ? voice.level : 0,
       gainL:enabled ? voice.level * Math.cos(angle) : 0,
       gainR:enabled ? voice.level * Math.sin(angle) : 0,
-      formantTrimSt:classic ? 0 : voice.formant_shift_st
+      formantTrimSt:edgeProfile ? 0 : voice.formant_shift_st
     };
   });
   return {
@@ -36,8 +36,8 @@ export function buildHostVoiceGraphPlan(rawParams = {}, sampleRate = 48000) {
     tracking:p['pitch.tracking'], detuneCents:p['pitch.detune_cents'],
     octaveSync:p['pitch.octave_link'], bypassMask:p['pitch.bypass_mask'],
     midiPerform:p['pitch.midi_target'],
-    transposeSemitones:classic ? 0 : p['voice.transpose_st'],
-    formantLink:classic ? false : p['voice.tone_link'],
+    transposeSemitones:edgeProfile ? 0 : p['voice.transpose_st'],
+    formantLink:edgeProfile ? false : p['voice.tone_link'],
     spectralTiltDb,
     vibratoEnvelope:{
       preserve:p['vibrato.keep_natural'], naturalAmountSt:p['vibrato.depth_st'],
