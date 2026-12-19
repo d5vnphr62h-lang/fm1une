@@ -51,6 +51,12 @@ jobs:
         run: node --check web-player/fm1-diag-console.js
       - name: Enforce feature parity contract
         run: node --test web-player/tests/feature-parity.test.mjs
+      - name: Stage diagnostic preset assets for Pages
+        run: |
+          mkdir -p web-player/schemas
+          cp schemas/fm1une-preset-bank.schema.json web-player/schemas/
+          cp schemas/fm1une-presets-extended-X01-X08.json web-player/schemas/
+          cp schemas/fm1une-presets-historical-H01-H06.json web-player/schemas/
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
