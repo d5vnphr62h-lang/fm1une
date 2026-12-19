@@ -5,6 +5,7 @@
 #include "fm1_eq.h"
 #include "fm1_deesser.h"
 #include "fm1_pitch_detector.h"
+#include "fm1_character.h"
 
 #include <stdio.h>
 #include <math.h>
@@ -80,6 +81,28 @@ int main(void)
     (void)fm1_pitch_detector_estimate(&native_detector,
                                       &detector_hz, &detector_confidence);
 
+    Fm1CharacterState native_character;
+    float character_robot_mid = 0.0f, character_robot_tail = 0.0f;
+    float character_telephone_mid = 0.0f, character_telephone_tail = 0.0f;
+    (void)fm1_character_configure(&native_character, 48000u,
+                                  FM1_CHARACTER_ROBOT);
+    for (unsigned i = 0u; i < 8192u; ++i) {
+        const int sample_step = (int)((i * 17u) % 127u) - 63;
+        const float input = (float)sample_step / 90.0f;
+        const float output = fm1_character_process(&native_character, input);
+        if (i == 3000u) character_robot_mid = output;
+        if (i == 8191u) character_robot_tail = output;
+    }
+    (void)fm1_character_configure(&native_character, 48000u,
+                                  FM1_CHARACTER_TELEPHONE);
+    for (unsigned i = 0u; i < 8192u; ++i) {
+        const int sample_step = (int)((i * 17u) % 127u) - 63;
+        const float input = (float)sample_step / 90.0f;
+        const float output = fm1_character_process(&native_character, input);
+        if (i == 3000u) character_telephone_mid = output;
+        if (i == 8191u) character_telephone_tail = output;
+    }
+
     fm1_wasm_pitch_ratio_reset();
     const float ramp_first = fm1_wasm_pitch_ratio_update(69u, 72, 127u, 0.005f, 0.0f);
 
@@ -99,7 +122,7 @@ int main(void)
            "\"pitch_ramp_first\":%.9g,\"pitch_up\":%.9g,\"pitch_down\":%.9g,"
            "\"pitch_shift_mid\":%.9g,\"pitch_shift_tail\":%.9g,"
            "\"dynamics_mid\":%.9g,\"dynamics_tail\":%.9g,"
-           "\"eq_mid\":%.9g,\"eq_tail\":%.9g,\"deesser_mid\":%.9g,\"deesser_tail\":%.9g,\"detector_hz\":%.9g,\"detector_confidence\":%.9g,"
+           "\"eq_mid\":%.9g,\"eq_tail\":%.9g,\"deesser_mid\":%.9g,\"deesser_tail\":%.9g,\"detector_hz\":%.9g,\"detector_confidence\":%.9g,\"character_robot_mid\":%.9g,\"character_robot_tail\":%.9g,\"character_telephone_mid\":%.9g,\"character_telephone_tail\":%.9g,"
            "\"guard_enter\":%.9g,\"guard_transient\":%.9g,\"guard_confirm\":%.9g,\"guard_follow\":%.9g,"
            "\"tie_hold\":%d,\"rest_clear\":%d,"
            "\"step_straight\":%u,\"step_swing_even\":%u,"
@@ -113,6 +136,8 @@ int main(void)
            (double)eq_mid, (double)eq_tail,
            (double)deesser_mid, (double)deesser_tail,
            (double)detector_hz, (double)detector_confidence,
+           (double)character_robot_mid, (double)character_robot_tail,
+           (double)character_telephone_mid, (double)character_telephone_tail,
            (double)guard_enter, (double)guard_transient, (double)guard_confirm, (double)guard_follow,
            fm1_wasm_sequence_resolve_note(60, 67, 1u),
            fm1_wasm_sequence_resolve_note(60, -1, 0u),
