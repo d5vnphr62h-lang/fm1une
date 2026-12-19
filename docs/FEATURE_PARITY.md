@@ -12,7 +12,7 @@ Rule: a feature is not called shared/complete until the same portable implementa
 | Sequence advance / loop handling | AudioWorklet calls WASM export | Native C runtime | `dsp-core/src/fm1_sequence.c` | Shared and tested |
 | Sequence tie/rest semantics | AudioWorklet calls WASM resolver | Native firmware adapter calls C resolver | `dsp-core/src/fm1_sequence.c` | Shared and tested; FX markers remain metadata |
 | YIN F0 estimation / candidate selection | JavaScript AudioWorklet | Not implemented | Web-only legacy implementation | Not at parity; shared guard only validates its output |
-| Dual-head time-domain pitch shifter | JavaScript AudioWorklet | Not implemented | Web-only legacy implementation | Not at parity |
+| Dual-head time-domain pitch shifter | AudioWorklet calls WASM export | Native firmware runtime adapter | `dsp-core/src/fm1_pitch_shifter.c` | Shared and tested; fixed 4096-float buffer, 8–88 kHz sample-rate support |
 | Input high-pass, gate and compressor | JavaScript AudioWorklet | Not implemented | Web-only legacy implementation | Not at parity |
 | Four-band EQ | JavaScript AudioWorklet | Not implemented | Web-only legacy implementation | Not at parity |
 | Robot / telephone / feedback effects | JavaScript AudioWorklet | Not implemented | Web-only legacy implementation | Not at parity |
@@ -23,20 +23,19 @@ Rule: a feature is not called shared/complete until the same portable implementa
 ## Verified in this branch
 
 - Strict native C11 build with `-Wall -Wextra -Wpedantic -Werror`.
-- Native unit tests for pitch quantization, absolute-note pitch slew, voiced-confidence hysteresis/octave-jump rejection, sequence sanitization/timing/advance/tie/rest resolution, WASM ABI wrappers and firmware runtime adapter.
+- Native unit tests for pitch quantization, absolute-note pitch slew, voiced-confidence hysteresis/octave-jump rejection, fixed-memory pitch shifting, sequence sanitization/timing/advance/tie/rest resolution, WASM ABI wrappers and firmware runtime adapter.
 - Emscripten build of a self-contained WebAssembly module from the same C sources.
-- Node WebAssembly parity tests compare quantization, pitch ratio, pitch guard transitions, sequence timing/advance and tie/rest resolution directly against a native C reference-vector executable.
+- Node WebAssembly parity tests compare quantization, pitch ratio, pitch guard transitions, pitch-shifter output samples, sequence timing/advance and tie/rest resolution directly against a native C reference-vector executable.
 - AudioWorklet startup fails closed if the shared WASM module or required exports are missing.
-- WebPlayer uses the shared WASM functions for scale quantization, pitch-ratio retune, voiced-confidence hysteresis/octave-jump guard and sequence timing/advance.
+- WebPlayer uses the shared WASM functions for scale quantization, pitch-ratio retune, voiced-confidence hysteresis/octave-jump guard, dual-head pitch shifting and sequence timing/advance.
 - `web-player/tests/feature-parity.test.mjs` verifies that every row labelled shared has canonical C, WASM and firmware-adapter call sites.
 
 ## Required migration order
 
-1. Port the time-domain pitch shifter to the shared C core and use it in both WebAssembly and native firmware adapters.
-2. Port input conditioning, gate, compressor, limiter and EQ into the shared core.
-3. Port the existing robot/telephone/feedback effects where they are appropriate for the device budget.
-4. Add recorded-voice/noise/transient fixtures and compare native C, WASM and hardware output.
-5. Only then assess whether the exact FM-1 hardware can run the complete profile; measure CPU, RAM, latency and thermal behavior.
+1. Port input conditioning, gate, compressor, limiter and EQ into the shared core.
+2. Port the existing robot/telephone/feedback effects where they are appropriate for the device budget.
+3. Add recorded-voice/noise/transient fixtures and compare native C, WASM and hardware output.
+4. Only then assess whether the exact FM-1 hardware can run the complete profile; measure CPU, RAM, latency and thermal behavior.
 
 ## Acceptance rule for future work
 
