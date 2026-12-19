@@ -81,7 +81,25 @@
 - [ ] Implement the monitor with one owned timeout and cleanup.
 - [ ] Verify GREEN.
 
-### Task 4: UI, CI and documentation
+### Task 4: Audio endpoint inventory and selected-input capture
+
+**Files:**
+- Modify: `web-player/fm1-diag-console.js`
+- Modify: `web-player/app.js`
+- Test: `web-player/tests/hardware-diagnostics.test.mjs`
+
+**Interfaces:**
+- Export pure helper `summarizeAudioDevices(devices)` returning only human-readable input/output labels.
+- Export pure helper `buildAudioInputConstraints(deviceId)`; a selected ID must be passed as `{ deviceId: { exact: id } }`.
+- Add `checkAudioDevices()` with no permission request.
+- `testMic()` uses the selected app input; it must not silently fall back to the system microphone when a specific input is selected.
+
+- [ ] Add failing tests for audio input/output enumeration and exact selected-device constraints.
+- [ ] Verify RED.
+- [ ] Implement inventory and selected-input capture.
+- [ ] Verify GREEN.
+
+### Task 5: UI, CI and documentation
 
 **Files:**
 - Modify: `web-player/fm1-diag-console.js`
