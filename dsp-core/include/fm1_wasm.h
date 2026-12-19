@@ -26,6 +26,9 @@ int fm1_wasm_eq_configure(unsigned sample_rate,
 void fm1_wasm_eq_reset(void);
 float fm1_wasm_eq_process(float input);
 
+float fm1_wasm_output_gain(unsigned output_level);
+float fm1_wasm_output_process(float input, unsigned output_level);
+
 int fm1_wasm_quantize_midi(int midi_note, unsigned root_pc, unsigned scale_mask);
 
 int fm1_wasm_pitch_shifter_init(unsigned sample_rate);
