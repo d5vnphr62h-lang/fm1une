@@ -44,6 +44,9 @@ int fm1_fw_runtime_tick(Fm1FirmwareRuntime *runtime,
                         uint8_t *fx_out,
                         uint16_t *retune_ms_out);
 
+float fm1_fw_runtime_output_gain(unsigned output_level);
+float fm1_fw_runtime_output_process(float input, unsigned output_level);
+
 int fm1_fw_runtime_eq_configure(Fm1FirmwareRuntime *runtime,
                                   uint32_t sample_rate,
                                   unsigned highpass,
