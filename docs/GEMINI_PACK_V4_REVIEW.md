@@ -70,11 +70,11 @@ The archive does not establish that the names correspond to validated, audible i
 ## Current repository result
 
 - Shared pitch guard added to the canonical C11 core.
-- WebPlayer calls it through the self-contained WASM module.
-- Firmware runtime adapter calls the same C function.
-- Native C, WASM and adapter tests cover entry/exit thresholds and transient octave jumps.
+- WebPlayer calls it through the self-contained WASM module; firmware runtime adapter calls the same C function.
+- The first-pass dual-head pitch shifter has also since been ported into the canonical C11 core and is consumed through WASM and the native firmware adapter.
+- Native C, WASM and adapter tests cover guard transitions, pitch-shifter output and native-to-WASM sample parity.
 - Feature-parity checks and the parity matrix now include the guard.
-- Existing browser-only DSP stages remain explicitly marked as parity gaps; this review does not relabel them firmware-equivalent.
+- YIN F0 estimation, gate, compressor, EQ and character effects remain explicitly marked as parity gaps; this review does not relabel them firmware-equivalent.
 
 ## Next gate
 
