@@ -353,7 +353,7 @@ export class Fm1DiagnosticConsole {
       '', 'Event log:', this.logs.slice(-40).join('\n')
     ].join('\n').slice(0, 4500);
     const url = 'https://github.com/d5vnphr62h-lang/fm1une/issues/new?' + new URLSearchParams({title:'WebPlayer diagnostic report',body:report}).toString();
-    this.log('GITHUB_DRAFT', true, 'Opent een vooraf ingevuld issue; controleer en verstuur pas op GitHub. Alleen technische status en maximaal 60 logregels; geen audio of bestanden.');
+    this.log('GITHUB_DRAFT', true, 'Opent een vooraf ingevuld issue; controleer en verstuur pas op GitHub. Alleen technische status en maximaal 40 logregels; geen audio of bestanden.');
     window.open(url, '_blank', 'noopener,noreferrer');
   }
 
@@ -388,7 +388,11 @@ export class Fm1DiagnosticConsole {
     await this._runSafe('Worklet/MIME', () => this.checkWorklet());
     await this._runSafe('Presets', () => this.checkPresets());
     await this._runSafe('Tone', () => this.testTone());
-    await this._runSafe('Mic RMS', () => this.testMic());
+    if (this.controller?.getSnapshot?.()?.running) {
+      await this._runSafe('Live Mic RMS', () => this.testMic());
+    } else {
+      this.log('MIC_TEST_SKIPPED', true, 'geen actieve WebPlayer-input; gebruik de afzonderlijke Mic RMS-knop om bewust een microfoontest te starten');
+    }
   }
 
   async unmount() {
