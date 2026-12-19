@@ -8,6 +8,16 @@ This note separates the iPhone MIDI transport question from the live-audio quest
 
 MIDIWeb Browser is a third-party iOS browser intended for Web MIDI sites. Its published implementation description says it bridges JavaScript Web MIDI calls to Apple's Core MIDI through a JavaScript shim and native Swift code. It is therefore a candidate host for the existing FM1UNE `Fm1MidiAdapter`; it is not an FM1UNE dependency and FM1UNE must not assume it is installed.
 
+The adapter intentionally depends on the standard Web MIDI surface, not on MIDIWeb-specific globals. Before treating a host as compatible, verify that its bridge provides all of the following:
+
+- `navigator.requestMIDIAccess({ sysex: false })` and a Promise resolving to a MIDI access object;
+- iterable `access.inputs` and `access.outputs` collections;
+- input ports with stable `id`, `name`, `state`, and `onmidimessage`;
+- output ports with stable `id`, `name`, `state`, and `send(bytes)`;
+- `access.onstatechange` notifications when ports connect or disconnect.
+
+The Web MIDI API requires a secure context (HTTPS) and user permission. FM1UNE requests access only after the user taps its MIDI control, with SysEx disabled. The MIDIWeb developer describes a JavaScript polyfill bridged to Apple's Core MIDI; that supports the architectural premise, but does not by itself prove every method and event above behaves identically on every app/iOS release. The physical compatibility check remains mandatory.
+
 The adapter must use feature detection at runtime:
 
 - If `navigator.requestMIDIAccess` exists, offer MIDI connection and request access from a user gesture.
