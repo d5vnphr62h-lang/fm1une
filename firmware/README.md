@@ -5,6 +5,9 @@
 ## Shared implementation already present
 
 - `firmware/portable/fm1_firmware_runtime.c` is a hardware-independent native adapter.
+- `firmware/portable/fm1_midi_router.c` parses USB/BLE MIDI byte streams (running status, real-time interleaving and SysEx framing), normalizes note/CC/pitch-bend/transport events, and places them in a bounded 64-event queue.
+- Queue overflow fails closed: stale queued events are discarded, note ownership is cleared and an All Notes Off resynchronization event is queued. Per-source note ownership prevents one input from releasing a note still held by another source.
+- The firmware runtime consumes normalized events for MIDI note targets and the implemented pitch-profile CCs. MIDI Target defaults ON, matching the WebPlayer and the project MIDI protocol.
 - It uses the same `dsp-core/` pitch quantization, absolute-note pitch slew, voiced-confidence hysteresis/octave-jump guard, dual-head pitch shifter, input gain/high-pass/gate/compressor dynamics, four-band EQ, sequence sanitization, step timing, loop advancement and tie/rest resolution as the WebPlayer's WebAssembly build.
 - `make test` compiles and tests the adapter with strict C11 warnings.
 - The WebPlayer uses the shared WASM core for scale quantization, pitch-ratio retune, voiced-confidence hysteresis/octave-jump guarding, dual-head pitch shifting, input dynamics, four-band EQ and sequence timing/advance. The F0 estimator itself remains browser-only. Both targets implement sequence tie/rest behavior; FX punch markers remain metadata. The F0 estimator, output gain/peak ceiling and character effects remain web-only; see [feature parity matrix](../docs/FEATURE_PARITY.md).
@@ -22,7 +25,7 @@ Prepare a hardware-adapter layer for a future FM-1 build while keeping musical d
 - Do not copy stock M-VAVE firmware, proprietary presets, assets, or protected implementation.
 - No experimental flash until hardware revision, SDK/ABI, bootloader, memory map, audio path, USB/BLE stack, and a tested recovery route are known.
 
-## Proposed firmware layers
+## Portable MIDI event adapter\n\nThe MIDI router is transport-independent: USB and BLE HALs feed incoming bytes with a source ID and monotonic microsecond timestamp; the control task drains normalized events and applies them to the firmware runtime. It does not own USB descriptors, BLE pairing, or a hardware UART. Outgoing transport scheduling remains the responsibility of the verified device HAL. The 64-event queue is bounded and intentionally prioritizes panic recovery over stale queued control messages.\n\n## Proposed firmware layers
 | Layer | Responsibility | Dependency rule |
 |---|---|---|
 | Device HAL | clocks, timers, GPIO, ADC/DAC or codec, DMA, display bus | vendor SDK only here |

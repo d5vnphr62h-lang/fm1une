@@ -14,7 +14,7 @@ void fm1_pitch_profile_defaults(Fm1PitchProfileConfig *cfg) {
     cfg->octave_sync = 1u;
     cfg->bypass_mask = 0u;
     for (unsigned i = 0u; i < 16u; ++i) cfg->note_bypass_mask[i] = 0u;
-    cfg->midi_target = 0u;
+    cfg->midi_target = 1u;
     cfg->transpose_st = 0;
 }
 

@@ -6,7 +6,7 @@
 int main(void) {
     Fm1PitchProfileConfig cfg;
     fm1_pitch_profile_defaults(&cfg);
-    assert(cfg.mode == FM1_PITCH_PROFILE_SMOOTH && cfg.octave_sync == 1u);
+    assert(cfg.mode == FM1_PITCH_PROFILE_SMOOTH && cfg.octave_sync == 1u && cfg.midi_target == 1u);
     float min_hz = 0.0f, max_hz = 0.0f;
     assert(fm1_pitch_profile_range_bounds(FM1_SOURCE_LOW_VOICE, &min_hz, &max_hz));
     assert(min_hz < max_hz);

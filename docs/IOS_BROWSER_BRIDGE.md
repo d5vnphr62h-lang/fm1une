@@ -30,7 +30,7 @@ The native host injects window.fm1NativeBridge only when the real bridge is avai
 - getCapabilities(): returns midiIn, midiOut, usbMidi and bleMidi booleans.
 - requestPorts(): requests access through native OS APIs and returns { inputs: [{ id, name }], outputs: [{ id, name }] } using session-scoped port handles.
 - sendMidi({portId,bytes,timestampUs}): sends a validated 1–3 byte MIDI packet to a selected output.
-- setEventHandler(handler): registers callbacks for { type: 'midi', portId, bytes, timestampUs } and { type: 'portsChanged } events.
+- setEventHandler(handler): registers callbacks for { type: 'midi', portId, bytes, timestampUs } and { type: 'portsChanged' } events.
 - close(): releases endpoint handles and listeners.
 
 WKWebView transport uses a dedicated WKScriptMessageHandler for JS-to-native commands and a serialized event channel back to the page. Validate protocol version, payload size, MIDI byte ranges and selected-port ownership on both sides. Never expose raw CoreMIDI object identifiers as persistent IDs.
