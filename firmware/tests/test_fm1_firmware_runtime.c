@@ -121,6 +121,7 @@ int main(void)
 
 
     Fm1PitchProfileConfig profile;
+    fm1_fw_runtime_init(&runtime, &c_major);
     fm1_pitch_profile_defaults(&profile);
     profile.tracking = 100u;
     profile.source_range = FM1_SOURCE_LOW_VOICE;
@@ -134,14 +135,14 @@ int main(void)
     profile.transpose_st = 2;
     profile.detune_cents = 25.0f;
     assert(fm1_fw_runtime_set_pitch_profile(&runtime, &profile) == 1);
-    ratio = fm1_fw_runtime_pitch_ratio(&runtime, 69u, 72, 0u, 0.0f);
+    for (unsigned i = 0u; i < 300u; ++i) ratio = fm1_fw_runtime_pitch_ratio(&runtime, 69u, 72, 0u, 0.0f);
     assert(fabsf(ratio - exp2f(5.0f * 100.0f / 1200.0f) * exp2f(25.0f / 1200.0f)) < 0.001f);
 
     profile.mode = FM1_PITCH_PROFILE_EDGE;
     assert(fm1_fw_runtime_set_pitch_profile(&runtime, &profile) == 1);
     fm1_fw_runtime_init(&runtime, &c_major);
     assert(fm1_fw_runtime_set_pitch_profile(&runtime, &profile) == 1);
-    ratio = fm1_fw_runtime_pitch_ratio(&runtime, 69u, 72, 0u, 0.0f);
+    for (unsigned i = 0u; i < 300u; ++i) ratio = fm1_fw_runtime_pitch_ratio(&runtime, 69u, 72, 0u, 0.0f);
     assert(fabsf(ratio - exp2f(3.0f * 100.0f / 1200.0f) * exp2f(25.0f / 1200.0f)) < 0.001f);
 
     profile.octave_sync = 0u;
