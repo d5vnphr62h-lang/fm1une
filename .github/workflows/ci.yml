@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main, feat/live-input-gate-compressor, feat/portable-sequencer-core]
   push:
-    branches: [main, feat/portable-sequencer-core, feat/shared-dsp-web-firmware]
+    branches: [main, feat/portable-sequencer-core, feat/shared-dsp-web-firmware, feat/diag-midi-hardware-observer-2026-12-19]
 
 permissions:
   contents: read
@@ -46,6 +46,8 @@ jobs:
         run: node --test web-player/tests/f0-detector.test.mjs
       - name: Test diagnostic console validators
         run: node --test web-player/tests/diag-console.test.mjs
+      - name: Test hardware diagnostics
+        run: node --test web-player/tests/hardware-diagnostics.test.mjs
       - name: Test collapsible diagnostic dock and viewport fit
         run: node --test web-player/tests/diag-console-ui.test.mjs
       - name: Syntax-check diagnostic console
