@@ -171,6 +171,7 @@ const state = {
 let audioContext=null,workletNode=null,sourceNode=null,mediaStream=null,fileAudio=null,fileObjectUrl=null,recordDestination=null,mediaRecorder=null,recordChunks=[];
 let midiAccess=null,midiOutput=null,midiInput=null,midiInputs=[],meterFrame=0,startGeneration=0,audioStartPromise=null;
 const recentMidiTx=new Map();
+let midiTxLogged=0;
 let selectedMidiInputId='',selectedMidiOutputId='';
 const keyElements=new Map();
 const heldNotes=new Map();
@@ -325,7 +326,7 @@ function bindKey(button,baseNote){
 }
 function sendMidi(bytes){
   if(!midiOutput){if(!window.__fm1NoMidiOutLogged){window.__fm1NoMidiOutLogged=true;diagEvent('MIDI_TX_BLOCKED',false,'no MIDI OUT port selected');}return false;}
-  try{midiOutput.send(bytes);diagEvent('MIDI_TX',true,bytes.join(' '));recentMidiTx.set(bytes.join(','),Date.now());if(recentMidiTx.size>64){const cutoff=Date.now()-500;for(const [key,time] of recentMidiTx)if(time<cutoff)recentMidiTx.delete(key);}return true;}catch{return false;}
+  try{midiOutput.send(bytes);if(midiTxLogged<20){midiTxLogged++;diagEvent('MIDI_TX',true,'status=0x'+bytes[0].toString(16)+' channel='+(bytes[0]&15)+' dataBytes='+Math.max(0,bytes.length-1));}recentMidiTx.set(bytes.join(','),Date.now());if(recentMidiTx.size>64){const cutoff=Date.now()-500;for(const [key,time] of recentMidiTx)if(time<cutoff)recentMidiTx.delete(key);}return true;}catch{return false;}
 }
 function sendCc(id,value){
   if(id==='pitchMode'){sendMidi([0xB0|MIDI_CHANNEL,58,state.pitchMode==='edge'?127:0]);return;}
@@ -662,7 +663,7 @@ function refreshMidi(){
 let midiRxLogged=0;
 function onMidiMessage(event){
   if(!midiInput)return;
-  if(midiRxLogged<12){midiRxLogged++;diagEvent('MIDI_RX',true,Array.from(event.data||[]).join(' '));}
+  if(midiRxLogged<20){midiRxLogged++;const statusByte=event.data?.[0]||0;const kindByte=statusByte&0xF0;diagEvent('MIDI_RX',true,'kind='+({144:'note-on',128:'note-off',176:'cc'}[kindByte]||'other')+' channel='+(statusByte&15));}
   const [status,data1,data2]=event.data,kind=status&0xF0,channel=status&0x0F;
   if(channel!==MIDI_CHANNEL)return;
   if(midiInput.id===midiOutput?.id){const sent=recentMidiTx.get([status,data1,data2].join(','));if(sent&&Date.now()-sent<100)return;}
