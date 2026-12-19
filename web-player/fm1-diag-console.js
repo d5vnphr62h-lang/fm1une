@@ -281,7 +281,8 @@ export class Fm1DiagnosticConsole {
   }
 
   async testFileDecode(file) {
-    const ctx = await this._ensureTestCtx();
+    const ctx = this.controller?.getAudioContext?.() || await this._ensureTestCtx();
+    if (ctx.state === 'suspended') await ctx.resume();
     const audioBuffer = await ctx.decodeAudioData(await file.arrayBuffer());
     const source = ctx.createBufferSource();
     const gain = ctx.createGain();
