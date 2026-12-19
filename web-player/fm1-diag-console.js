@@ -295,7 +295,7 @@ export class Fm1DiagnosticConsole {
     this.activeSources.add(source);
     source.start();
     source.stop(ctx.currentTime + Math.min(1.2, Math.max(0.1, audioBuffer.duration)));
-    this.log('FILE', true, `${file.name} ch=${audioBuffer.numberOfChannels} dur=${audioBuffer.duration.toFixed(2)}s sr=${audioBuffer.sampleRate}`);
+    this.log('FILE', true, `selected audio file decoded; ch=${audioBuffer.numberOfChannels} dur=${audioBuffer.duration.toFixed(2)}s sr=${audioBuffer.sampleRate}; filename omitted`);
   }
 
   async testMic() {
