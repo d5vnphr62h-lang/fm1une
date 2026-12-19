@@ -27,6 +27,7 @@ typedef struct {
  * presence peaking: -6..+6 dB at 3.6 kHz (Q .9);
  * high shelf: 0..+8 dB at 9 kHz.
  */
+void fm1_eq_init(Fm1EqState *state);
 int fm1_eq_configure(Fm1EqState *state,
                      uint32_t sample_rate,
                      unsigned highpass,
