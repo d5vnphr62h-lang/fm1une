@@ -8,40 +8,40 @@ export const FM1_AUTOTUNE_SURFACE = Object.freeze({
     'pitch.input_type',
     'pitch.tracking',
     'pitch.detune_cents',
-    'pitch.octave_sync'
+    'pitch.octave_link'
   ]),
   FORM: Object.freeze([
     'voice.transpose_st',
     'voice.formant_st',
     'voice.throat_pct',
-    'voice.formant_link'
+    'voice.tone_link'
   ]),
   LFO: Object.freeze([
     'vibrato.natural_amt',
     'vibrato.onset_delay_ms',
     'vibrato.onset_rate_ms',
-    'vibrato.preserve'
+    'vibrato.keep_natural'
   ]),
-  EDIT: Object.freeze(['pitch.bypass_mask', 'pitch.midi_perform'])
+  EDIT: Object.freeze(['pitch.bypass_mask', 'pitch.midi_target'])
 });
 
 export function decodeFm1Encoder(parameter, rawValue) {
   const value = Math.max(0, Math.min(127, Math.round(Number(rawValue) || 0)));
   switch (parameter) {
-    case 'pitch.input_type': return ['soprano', 'alto_tenor', 'low_male', 'instrument'][Math.min(3, Math.round(value * 3 / 127))];
+    case 'pitch.input_type': return ['high_voice', 'mid_voice', 'low_voice', 'instrument'][Math.min(3, Math.round(value * 3 / 127))];
     case 'pitch.tracking': return Math.round(value * 100 / 127);
     case 'pitch.detune_cents': return Math.max(-100, Math.min(100, Math.round((value - 64) * 100 / 63)));
-    case 'pitch.octave_sync': return value >= 64;
+    case 'pitch.octave_link': return value >= 64;
     case 'voice.transpose_st': return Math.round((value - 64) * 12 / 63);
     case 'voice.formant_st': return Math.round((value - 64) * 12 / 63);
     case 'voice.throat_pct': return Math.round(50 + value * 140 / 127);
-    case 'voice.formant_link': return value >= 64;
+    case 'voice.tone_link': return value >= 64;
     case 'vibrato.natural_amt': return (value - 64) * 12 / 63;
     case 'vibrato.onset_delay_ms': return Math.round(value * 2000 / 127);
     case 'vibrato.onset_rate_ms': return Math.round(value * 2000 / 127);
-    case 'vibrato.preserve': return value >= 64;
+    case 'vibrato.keep_natural': return value >= 64;
     case 'pitch.bypass_mask': return value;
-    case 'pitch.midi_perform': return value >= 64;
+    case 'pitch.midi_target': return value >= 64;
     default: return value;
   }
 }
