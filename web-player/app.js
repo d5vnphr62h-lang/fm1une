@@ -537,7 +537,14 @@ function bindUi(){
   });
   $('start-button').addEventListener('click',()=>{if(state.page==='SEQ'){toggleSequence();return;}state.running?stopAudio():scheduleInputChain({startMic:true});});
   $('record-button').addEventListener('click',()=>state.recording?stopRecording():startRecording());
-  $('monitor-button').addEventListener('click',()=>{\n    if(!state.monitorEnabled&&state.sourceMode==='mic'&&!state.wiredHeadphonesConfirmed){\n      if(!window.confirm('Bevestig dat een bedrade hoofdtelefoon is aangesloten. Monitoring via de luidspreker kan feedback veroorzaken.'))return;\n      state.wiredHeadphonesConfirmed=true;\n    }\n    setMonitor(!state.monitorEnabled);\n    scheduleInputChain({startMic:false}).catch(error=>{$('engine-status').textContent='CHAIN PLAN ERROR · '+error.message;});\n  });
+  $('monitor-button').addEventListener('click',()=>{
+    if(!state.monitorEnabled&&state.sourceMode==='mic'&&!state.wiredHeadphonesConfirmed){
+      if(!window.confirm('Bevestig dat een bedrade hoofdtelefoon is aangesloten. Monitoring via de luidspreker kan feedback veroorzaken.'))return;
+      state.wiredHeadphonesConfirmed=true;
+    }
+    setMonitor(!state.monitorEnabled);
+    scheduleInputChain({startMic:false}).catch(error=>{$('engine-status').textContent='CHAIN PLAN ERROR · '+error.message;});
+  });
   $('feedback-button').addEventListener('click',()=>setFeedback(!state.feedbackEnabled));
   $('output-route').addEventListener('change',e=>{const route=e.target.value;$('engine-status').textContent=route==='system'?'OUTPUT ROUTED BY IOS / BROWSER':route==='speaker'?'SELECT SPEAKER IN IOS OUTPUT ROUTER':'SELECT BLUETOOTH IN IOS OUTPUT ROUTER';});
   $('bypass-button').addEventListener('click',()=>setBypass(!state.bypass));
