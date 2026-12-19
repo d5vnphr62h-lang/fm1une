@@ -179,7 +179,7 @@ export class Fm1DiagnosticConsole {
     addBtn('Worklet / MIME', () => this.checkWorklet());
     addBtn('Presets', () => this.checkPresets());
     addBtn('440 Hz Tone', () => this.testTone());
-    addBtn('Mic RMS', () => this.testMic());
+    addBtn('Input RMS', () => this.testMic());
     addBtn('Copy Log', () => this.copyLog());
     addBtn('Hide', () => this.collapse());
 
@@ -537,7 +537,7 @@ export class Fm1DiagnosticConsole {
         peak = Math.max(peak, Math.abs(sample));
       }
       const rms = Math.sqrt(sumSquares / samples.length);
-      this.log('MIC', rms > 1e-5, `mode=${mode} device=${selectedDeviceLabel} rms=${rms.toFixed(6)} peak=${peak.toFixed(5)} tracks=${stream.getAudioTracks().length} ctx=${ctx.state}`);
+      this.log('INPUT_RMS', rms > 1e-5, `mode=${mode} device=${selectedDeviceLabel} rms=${rms.toFixed(6)} peak=${peak.toFixed(5)} tracks=${stream.getAudioTracks().length} ctx=${ctx.state}`);
     } finally {
       stream.getTracks().forEach((track) => track.stop());
       this.activeStreams.delete(stream);
@@ -572,7 +572,7 @@ export class Fm1DiagnosticConsole {
     await this._runSafe('Worklet/MIME', () => this.checkWorklet());
     await this._runSafe('Presets', () => this.checkPresets());
     await this._runSafe('Tone', () => this.testTone());
-    await this._runSafe('Mic RMS', () => this.testMic());
+    await this._runSafe('Input RMS', () => this.testMic());
   }
 
   async unmount() {
