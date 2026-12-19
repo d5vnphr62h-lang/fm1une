@@ -22,7 +22,8 @@ typedef struct {
 
 /*
  * Fixed-memory dual-head delay-line pitch shifter.
- * Supports 8–88 kHz; uses a 40 ms delay span plus a 5 ms minimum delay.
+ * Supports 8–88 kHz and pitch ratios 0.25–4.0; uses a 40 ms delay span
+ * plus a 5 ms minimum delay.
  * No allocation, locks, or platform APIs are used in process().
  */
 int fm1_pitch_shifter_init(Fm1PitchShifter *state, uint32_t sample_rate);
