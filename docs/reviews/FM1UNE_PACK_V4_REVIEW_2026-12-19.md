@@ -77,3 +77,33 @@ These files are a second audio/controller path. The current repository already h
 - **No firmware flashing or AUv3/GarageBand capability is established by this package.** Its README correctly keeps those boundaries separate.
 
 This branch contains this review only. No production files or preset banks have been copied into the default branch.
+
+
+## 6. Additional source-level defects and independent checks
+
+The nested package was also checked directly, beyond its own verifier:
+
+- `node --check` passed for all four supplied JavaScript files.
+- `test_pitch_engine.c` was compiled separately with C11, `-O2 -Wall -Wextra -Werror`, and executed; it printed `ALL_TESTS_OK`.
+- This direct test is still narrow and does not catch the following state/contract defects.
+
+### Pitch controller state defects
+
+1. **Slew results are not retained on two return paths.** In `dsp-core/fm1_pitch_engine.c:28-31`, the low-confidence path returns `fm1_slew_ratio(st->current_ratio, 1.0f, ...)` without assigning it back to `st->current_ratio`. The flex/deadband path at lines 39–40 does the same. The returned block value may move toward unity, but the next block starts from the old state; the intended slew is therefore not accumulated and can jump or remain stuck.
+2. **Humanize hold time crosses note changes.** `hold_frames` is reset on low confidence but not when `last_target_note` changes. A new note can inherit the previous note's accumulated hold time and receive an unexpectedly slower retune.
+3. **Quantization policy is not nearest-note.** `fm1_core.c:25-34` only searches `midi_note + offset`, never the lower direction. It can select a more distant higher scale note even when a lower allowed note is closer.
+4. **Empty-scale behavior is inconsistent.** `fm1_core.c:27` treats a zero mask as chromatic; `fm1_pitch_ext.c:14-20` prevents an empty mask by silently restoring C; the current FM1UNE `fm1_pitch.c` contract treats an empty mask as passthrough. These are three incompatible semantics.
+
+### Live voice controller and knob-map defects
+
+1. **No AudioContext resume.** `web-player/live-voice-controller.js:29-40` creates the context and loads the worklet but never calls `audioCtx.resume()`. This is not a complete iOS gesture-unlock path.
+2. **Permission failure leaks resources.** `getUserMedia()` at lines 50–57 has no catch/cleanup path. If permission is denied or the requested device is unavailable, the already-created AudioContext and worklet node are left open until a later explicit stop.
+3. **Knob IDs do not match controller state.** `finetune-controls.js:6-35` writes dotted keys, while `live-voice-controller.js:105-124` sends camelCase fields. Examples:
+   - `input.gain` is written, but `sync()` reads `inputGain` (and the knob is in dB while the worklet expects a linear gain).
+   - `input.gate.threshold_db` is written, but `sync()` reads `gateDb`.
+   - `lfo.vibrato_depth/rate_hz` are written, but `sync()` reads `vibratoDepth/vibratoRateHz`.
+   - `output.gain` is written, but `sync()` reads `outputGain` (again dB vs linear gain).
+4. **Mapped controls are not consumed.** Pitch retune/flex/humanize, compressor ratio, de-esser, root/scale/tuning reference/MIDI channel and sequencer BPM/swing/length are written to state by the maps but are not included in the live controller's worklet message. The pitch-ratio C engine is not imported or connected to this worklet.
+5. **Robot mode is not pitch correction.** The supplied worklet's robot mode is ring modulation. It does not apply the C engine's returned correction ratio to the audio samples.
+
+These defects mean the supplied controller, maps and pitch engine should remain a prototype until their contracts are unified and behavioral tests are added. Syntax success and the small C test do not validate their end-to-end behavior.
