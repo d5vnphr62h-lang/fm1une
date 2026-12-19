@@ -18,7 +18,8 @@ static float frame_sample(const Fm1PitchDetectorState *state,
 
 int fm1_pitch_detector_init(Fm1PitchDetectorState *state, uint32_t sample_rate)
 {
-    if (state == NULL || sample_rate < 8000u || sample_rate > 192000u) {
+    /* A 2048-sample frame can represent 65 Hz only up to this rate. */
+    if (state == NULL || sample_rate < 8000u || sample_rate > 66495u) {
         return 0;
     }
     memset(state, 0, sizeof(*state));
@@ -86,7 +87,8 @@ int fm1_pitch_detector_estimate(Fm1PitchDetectorState *state,
 
     uint32_t min_lag = state->sample_rate / 1000u;
     if (min_lag < 2u) min_lag = 2u;
-    uint32_t max_lag = state->sample_rate / 65u;
+    /* Ceiling division keeps the 65 Hz endpoint inside the candidate window. */
+    uint32_t max_lag = (state->sample_rate + 64u) / 65u;
     const uint32_t window_limit = (n / 2u) - 1u;
     if (max_lag > window_limit) max_lag = window_limit;
     if (max_lag >= FM1_PITCH_DETECTOR_LAGS) {
@@ -102,7 +104,10 @@ int fm1_pitch_detector_estimate(Fm1PitchDetectorState *state,
     }
 
     const uint32_t compare_count = n - max_lag;
-    for (uint32_t lag = min_lag; lag <= max_lag; ++lag) {
+    /* YIN's cumulative mean must include lags below min_lag; otherwise
+       the first candidate has a normalized value of 1 and the 1000 Hz
+       endpoint can be mistaken for its octave subharmonic. */
+    for (uint32_t lag = 1u; lag <= max_lag; ++lag) {
         double sum = 0.0;
         for (uint32_t i = 0u; i < compare_count; i += FM1_PITCH_DETECTOR_STRIDE) {
             const double delta =
@@ -114,16 +119,16 @@ int fm1_pitch_detector_estimate(Fm1PitchDetectorState *state,
     }
 
     double running = 0.0;
-    for (uint32_t lag = min_lag; lag <= max_lag; ++lag) {
+    for (uint32_t lag = 1u; lag <= max_lag; ++lag) {
         running += state->difference[lag];
         state->cmnd[lag] = running > 0.0
-            ? (float)((double)state->difference[lag] *
-                      (double)(lag - min_lag + 1u) / running)
+            ? (float)((double)state->difference[lag] * (double)lag / running)
             : 1.0f;
     }
 
     int candidate = -1;
-    for (uint32_t lag = min_lag + 1u; lag < max_lag; ++lag) {
+    /* Include min_lag: it is the 1000 Hz endpoint at common sample rates. */
+    for (uint32_t lag = min_lag; lag < max_lag; ++lag) {
         if (state->cmnd[lag] < FM1_PITCH_DETECTOR_YIN_THRESHOLD) {
             while (lag + 1u <= max_lag &&
                    state->cmnd[lag + 1u] < state->cmnd[lag]) {
@@ -154,7 +159,10 @@ int fm1_pitch_detector_estimate(Fm1PitchDetectorState *state,
     const float center = state->cmnd[selected];
     const float right = state->cmnd[right_index];
     const float denominator = left - 2.0f * center + right;
-    const float correction = fabsf(denominator) > 1e-12f
+    /* Parabolic interpolation needs both neighbours. At a search boundary,
+       keep the integer lag instead of biasing the estimate outside the range. */
+    const float correction = selected > min_lag && selected < max_lag &&
+                             fabsf(denominator) > 1e-12f
         ? 0.5f * (left - right) / denominator : 0.0f;
     const float bounded_correction =
         fmaxf(-1.0f, fminf(1.0f, correction));
