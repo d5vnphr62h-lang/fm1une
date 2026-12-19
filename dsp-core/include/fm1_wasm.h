@@ -3,6 +3,10 @@
 
 #include <stdint.h>
 
+int fm1_wasm_deesser_configure(unsigned sample_rate, unsigned threshold, unsigned frequency, unsigned amount, unsigned enabled);
+void fm1_wasm_deesser_reset(void);
+float fm1_wasm_deesser_process(float input);
+
 #ifdef __cplusplus
 extern "C" {
 #endif
