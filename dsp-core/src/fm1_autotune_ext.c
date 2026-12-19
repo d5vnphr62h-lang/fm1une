@@ -7,8 +7,8 @@ static int clamp_int(int value, int lo, int hi) {
 
 void fm1_autotune_ext_defaults(Fm1AutoTuneExtConfig *cfg) {
     if (!cfg) return;
-    cfg->mode = FM1_MODE_MODERN;
-    cfg->input_type = FM1_RANGE_ALTO_TENOR;
+    cfg->mode = FM1_MODE_SMOOTH;
+    cfg->input_type = FM1_RANGE_MID_VOICE;
     cfg->tracking = 50u;
     cfg->detune_cents = 0.0f;
     cfg->octave_sync = 1u;
@@ -20,8 +20,8 @@ void fm1_autotune_ext_defaults(Fm1AutoTuneExtConfig *cfg) {
 
 int fm1_autotune_ext_validate(Fm1AutoTuneExtConfig *cfg) {
     if (!cfg) return 0;
-    cfg->mode = cfg->mode == FM1_MODE_CLASSIC ? FM1_MODE_CLASSIC : FM1_MODE_MODERN;
-    if (cfg->input_type > FM1_RANGE_INSTRUMENT) cfg->input_type = FM1_RANGE_ALTO_TENOR;
+    cfg->mode = cfg->mode == FM1_MODE_EDGE ? FM1_MODE_EDGE : FM1_MODE_SMOOTH;
+    if (cfg->input_type > FM1_RANGE_INSTRUMENT) cfg->input_type = FM1_RANGE_MID_VOICE;
     if (cfg->tracking > 100u) cfg->tracking = 100u;
     if (!isfinite(cfg->detune_cents)) cfg->detune_cents = 0.0f;
     if (cfg->detune_cents < -100.0f) cfg->detune_cents = -100.0f;
@@ -84,7 +84,7 @@ int fm1_autotune_ext_resolve_target(const Fm1AutoTuneExtConfig *cfg,
     }
     if (cfg->midi_perform && midi_target >= 0) *target_out = midi_target;
     else *target_out = scale_target_midi;
-    if (cfg->mode == FM1_MODE_MODERN) {
+    if (cfg->mode == FM1_MODE_SMOOTH) {
         int transposed = *target_out + cfg->transpose_st;
         if (transposed < 0) transposed = 0;
         if (transposed > 127) transposed = 127;
