@@ -4,8 +4,10 @@
 #include "fm1_dynamics.h"
 #include "fm1_eq.h"
 #include "fm1_deesser.h"
+#include "fm1_pitch_detector.h"
 
 #include <stdio.h>
+#include <math.h>
 
 int main(void)
 {
@@ -66,6 +68,18 @@ int main(void)
         if (i == 8191u) deesser_tail = output;
     }
 
+    Fm1PitchDetectorState native_detector;
+    float detector_hz = 0.0f, detector_confidence = 0.0f;
+    (void)fm1_pitch_detector_init(&native_detector, 48000u);
+    for (unsigned i = 0u; i < FM1_PITCH_DETECTOR_WINDOW; ++i) {
+        const float input = 0.25f * sinf(
+            6.28318530717958647692f * 220.0f * (float)i / 48000.0f
+        );
+        fm1_pitch_detector_push(&native_detector, input);
+    }
+    (void)fm1_pitch_detector_estimate(&native_detector,
+                                      &detector_hz, &detector_confidence);
+
     fm1_wasm_pitch_ratio_reset();
     const float ramp_first = fm1_wasm_pitch_ratio_update(69u, 72, 127u, 0.005f, 0.0f);
 
@@ -98,6 +112,7 @@ int main(void)
            (double)dynamics_mid, (double)dynamics_tail,
            (double)eq_mid, (double)eq_tail,
            (double)deesser_mid, (double)deesser_tail,
+           (double)detector_hz, (double)detector_confidence,
            (double)guard_enter, (double)guard_transient, (double)guard_confirm, (double)guard_follow,
            fm1_wasm_sequence_resolve_note(60, 67, 1u),
            fm1_wasm_sequence_resolve_note(60, -1, 0u),
