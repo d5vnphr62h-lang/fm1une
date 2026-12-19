@@ -59,6 +59,16 @@ int main(void)
     assert(fm1_wasm_dynamics_configure(7999u, 127u, 0u,
                                        127u, 0u, 0u, 1u) == 0);
 
+    assert(fm1_wasm_character_configure(48000u, 0u) == 1);
+    assert(fabsf(fm1_wasm_character_process(0.25f) - 0.25f) < 1e-7f);
+    assert(fm1_wasm_character_configure(48000u, 1u) == 1);
+    assert(isfinite(fm1_wasm_character_process(0.25f)));
+    fm1_wasm_character_reset();
+    assert(fm1_wasm_character_configure(48000u, 2u) == 1);
+    assert(isfinite(fm1_wasm_character_process(0.25f)));
+    assert(fm1_wasm_character_configure(7999u, 2u) == 0);
+    assert(fm1_wasm_character_configure(48000u, 3u) == 0);
+
     assert(fm1_wasm_deesser_configure(48000u, 64u, 64u, 127u, 1u) == 1);
     assert(isfinite(fm1_wasm_deesser_process(0.25f)));
     fm1_wasm_deesser_reset();
