@@ -37,6 +37,7 @@ int main(void)
     fm1_deesser_reset(&state);
     const float bypass = measure(&state, 6000.0f, SAMPLE_RATE);
     assert(bypass > 0.17f);
+    assert(sibilant_after < bypass * 0.82f);
 
     assert(isfinite(fm1_deesser_process(&state, NAN)));
     assert(fm1_deesser_configure(&state, 7999u, 64u, 64u, 127u, 1u) == 0);
