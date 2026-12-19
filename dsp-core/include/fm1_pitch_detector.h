@@ -22,7 +22,10 @@ typedef struct {
     uint8_t initialized;
 } Fm1PitchDetectorState;
 
-/* Portable YIN-style F0 estimator matching the WebPlayer's first-pass contract. */
+/* Portable YIN-style F0 estimator (65–1000 Hz, 8–66495 Hz sample rate).
+ * Higher input rates must be explicitly downsampled by the platform adapter;
+ * accepting them here would silently raise the detector's low-frequency floor.
+ */
 int fm1_pitch_detector_init(Fm1PitchDetectorState *state, uint32_t sample_rate);
 void fm1_pitch_detector_reset(Fm1PitchDetectorState *state);
 void fm1_pitch_detector_push(Fm1PitchDetectorState *state, float sample);
