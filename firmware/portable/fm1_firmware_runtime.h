@@ -7,6 +7,7 @@
 #include "fm1_dynamics.h"
 #include "fm1_eq.h"
 #include "fm1_deesser.h"
+#include "fm1_pitch_detector.h"
 
 #include <stdint.h>
 
@@ -23,6 +24,7 @@ typedef struct {
     Fm1DynamicsState dynamics;
     Fm1EqState eq;
     Fm1DeEsserState deesser;
+    Fm1PitchDetectorState pitch_detector;
     uint64_t step_elapsed_samples;
     uint8_t step_index;
     uint8_t running;
@@ -45,6 +47,11 @@ int fm1_fw_runtime_tick(Fm1FirmwareRuntime *runtime,
                         int16_t *note_out,
                         uint8_t *fx_out,
                         uint16_t *retune_ms_out);
+
+int fm1_fw_runtime_pitch_detector_configure(Fm1FirmwareRuntime *runtime, uint32_t sample_rate);
+void fm1_fw_runtime_pitch_detector_reset(Fm1FirmwareRuntime *runtime);
+void fm1_fw_runtime_pitch_detector_push(Fm1FirmwareRuntime *runtime, float sample);
+int fm1_fw_runtime_pitch_detector_estimate(Fm1FirmwareRuntime *runtime, float *frequency_hz, float *confidence);
 
 int fm1_fw_runtime_deesser_configure(Fm1FirmwareRuntime *runtime, uint32_t sample_rate, unsigned threshold, unsigned frequency, unsigned amount, unsigned enabled);
 float fm1_fw_runtime_deesser_process(Fm1FirmwareRuntime *runtime, float input);
