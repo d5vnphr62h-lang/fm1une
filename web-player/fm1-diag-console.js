@@ -189,7 +189,7 @@ export class Fm1DiagnosticConsole {
     this.log('AUDIO_SESSION', liveSessionType !== 'unavailable' && liveSessionType !== 'n/a',
       `type=${liveSessionType}`);
     if (/iPhone|iPad|iPod/i.test(navigator.userAgent || '')) {
-      this.log('MIC_CAPSULE', false, 'Web APIs identificeren niet welke fysieke iPhone-microfooncapsule actief is; vergelijk alleen meetwaarden per route.');
+      this.log('MIC_CAPSULE', true, 'LIMITATION: Web APIs identificeren niet welke fysieke iPhone-microfooncapsule actief is; vergelijk meetwaarden per route.');
     }
     if (!navigator.mediaDevices?.getUserMedia) {
       this.log('MEDIA_DEVICES', false, 'getUserMedia niet beschikbaar');
