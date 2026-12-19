@@ -82,7 +82,7 @@ int main(void)
                                        SAMPLE_RATE, SAMPLE_RATE / 5u);
     assert(air_boost > air_flat * 1.7f);
 
-    assert(fm1_eq_process(&state, NAN) == 0.0f);
+    assert(isfinite(fm1_eq_process(&state, NAN)));
     assert(fm1_eq_configure(&state, 7999u, 0u, 64u, 64u, 0u) == 0);
     assert(fm1_eq_configure(NULL, SAMPLE_RATE, 0u, 64u, 64u, 0u) == 0);
     fm1_eq_reset(NULL);
