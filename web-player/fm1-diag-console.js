@@ -8,6 +8,29 @@ export function inspectHardwareCapabilities({ secureContext = false, midi = fals
   };
 }
 
+
+export function summarizeAudioDevices(devices = []) {
+  const inputs = [];
+  const outputs = [];
+  for (const device of devices) {
+    if (device?.kind === 'audioinput') inputs.push(device.label || 'INPUT ' + (inputs.length + 1));
+    if (device?.kind === 'audiooutput') outputs.push(device.label || 'OUTPUT ' + (outputs.length + 1));
+  }
+  return { inputs, outputs };
+}
+
+export function buildAudioInputConstraints(deviceId = null) {
+  return {
+    audio: {
+      echoCancellation: false,
+      noiseSuppression: false,
+      autoGainControl: false,
+      channelCount: 1,
+      ...(deviceId ? { deviceId: { exact: deviceId } } : {})
+    }
+  };
+}
+
 export function summarizeMidiMessage(data) {
   if (!data || typeof data.length !== 'number' || data.length < 1) return null;
   const bytes = Array.from(data).slice(0, 3).map((value) => Number(value) & 0xFF);
@@ -148,6 +171,7 @@ export class Fm1DiagnosticConsole {
 
     addBtn('Run All', () => this.runAll());
     addBtn('Hardware / API', () => this.checkHardware());
+    addBtn('Audio devices', () => this.checkAudioDevices());
     addBtn('Connect MIDI', () => this.connectMidi());
     addBtn('Listen 10s', () => this.startMidiMonitor());
     addBtn('Stop MIDI', () => this.stopMidiMonitor('manual'));
@@ -268,6 +292,23 @@ export class Fm1DiagnosticConsole {
       caps.webBluetoothAvailable ? 'Web Bluetooth API beschikbaar; BLE-MIDI service/compatibiliteit niet aangetoond' : 'Web Bluetooth API niet beschikbaar');
     this.log('SECURE_CONTEXT', caps.secureContext, caps.secureContext ? 'HTTPS/secure context actief' : 'Geen secure context');
     return caps;
+  }
+
+  async checkAudioDevices() {
+    if (!navigator.mediaDevices?.enumerateDevices) {
+      this.log('AUDIO_DEVICES', false, 'enumerateDevices niet beschikbaar');
+      return null;
+    }
+    await this.controller?.refreshAudioDevices?.();
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const summary = summarizeAudioDevices(devices);
+    const selected = this.controller?.getSnapshot?.()?.inputDeviceLabel || 'SYSTEM DEFAULT';
+    const found = summary.inputs.length > 0;
+    this.log('AUDIO_DEVICES', found,
+      'IN=' + summary.inputs.length + ' [' + (summary.inputs.join('; ') || 'none') +
+      '] OUT=' + summary.outputs.length + ' [' + (summary.outputs.join('; ') || 'none') +
+      '] selected=' + selected);
+    return summary;
   }
 
   checkMidiPorts(snapshot = this.controller?.getMidiSnapshot?.()) {
@@ -464,12 +505,18 @@ export class Fm1DiagnosticConsole {
     const ctx = await this._ensureTestCtx();
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('getUserMedia niet beschikbaar');
     let stream;
-    let mode = 'strict';
+    const appSnapshot = this.controller?.getSnapshot?.() ?? null;
+    const selectedDeviceId = appSnapshot?.inputDeviceId || null;
+    const selectedDeviceLabel = appSnapshot?.inputDeviceLabel || 'SYSTEM DEFAULT';
+    let mode = selectedDeviceId ? 'selected' : 'strict';
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 }
-      });
+      stream = await navigator.mediaDevices.getUserMedia(buildAudioInputConstraints(selectedDeviceId));
     } catch (error) {
+      if (selectedDeviceId) {
+        const selectedError = new Error('Selected audio input "' + selectedDeviceLabel + '" could not be opened: ' + (error?.message || error?.name || 'unknown error'));
+        selectedError.name = error?.name || 'NotFoundError';
+        throw selectedError;
+      }
       if (!['OverconstrainedError', 'ConstraintNotSatisfiedError', 'TypeError'].includes(error?.name)) throw error;
       mode = 'fallback';
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -490,7 +537,7 @@ export class Fm1DiagnosticConsole {
         peak = Math.max(peak, Math.abs(sample));
       }
       const rms = Math.sqrt(sumSquares / samples.length);
-      this.log('MIC', rms > 1e-5, `mode=${mode} rms=${rms.toFixed(6)} peak=${peak.toFixed(5)} tracks=${stream.getAudioTracks().length} ctx=${ctx.state}`);
+      this.log('MIC', rms > 1e-5, `mode=${mode} device=${selectedDeviceLabel} rms=${rms.toFixed(6)} peak=${peak.toFixed(5)} tracks=${stream.getAudioTracks().length} ctx=${ctx.state}`);
     } finally {
       stream.getTracks().forEach((track) => track.stop());
       this.activeStreams.delete(stream);
@@ -521,6 +568,7 @@ export class Fm1DiagnosticConsole {
     }
     this.checkEnv();
     this.checkHardware();
+    await this._runSafe('Audio devices', () => this.checkAudioDevices());
     await this._runSafe('Worklet/MIME', () => this.checkWorklet());
     await this._runSafe('Presets', () => this.checkPresets());
     await this._runSafe('Tone', () => this.testTone());
