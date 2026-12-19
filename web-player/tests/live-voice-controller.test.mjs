@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Fm1LiveVoiceController } from '../live-voice-controller.mjs';
+import { Fm1LiveVoiceController, inspectAudioInputTrack } from '../live-voice-controller.mjs';
 
 test('controller delegates to the existing audio chain and never creates another engine', async () => {
   const calls = [];
@@ -30,4 +30,26 @@ test('controller delegates to the existing audio chain and never creates another
 
 test('controller rejects incomplete integration contracts', () => {
   assert.throws(() => new Fm1LiveVoiceController(), /required/);
+});
+
+test('input diagnostics expose actual track settings without leaking device identifiers', () => {
+  const result = inspectAudioInputTrack({
+    getSettings: () => ({
+      deviceId: 'private-device-token',
+      groupId: 'private-group-token',
+      sampleRate: 48000,
+      channelCount: 1,
+      echoCancellation: false,
+      noiseSuppression: false,
+      autoGainControl: false
+    }),
+    getCapabilities: () => ({ echoCancellation: [false, true], noiseSuppression: [false], autoGainControl: [false] })
+  });
+  assert.equal(result.available, true);
+  assert.equal(result.sampleRate, 48000);
+  assert.equal(result.channelCount, 1);
+  assert.equal(result.deviceIdAvailable, true);
+  assert.equal(result.groupIdAvailable, true);
+  assert.equal('deviceId' in result, false);
+  assert.equal('groupId' in result, false);
 });
