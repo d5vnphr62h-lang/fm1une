@@ -22,7 +22,7 @@ int main(void) {
     cfg.mode = FM1_MODE_CLASSIC;
     assert(fm1_autotune_ext_resolve_target(&cfg, 60, 62, 64, &target) && target == 64);
     cfg.detune_cents = 25.0f;
-    assert(fabsf(fm1_autotune_ext_apply_ratio(&cfg, 1.0f, 10.0f) - 1.0f) < 1e-5f);
+    assert(fabsf(fm1_autotune_ext_apply_ratio(&cfg, 1.0f, 10.0f) - exp2f(25.0f / 1200.0f)) < 1e-5f);
     cfg.mode = FM1_MODE_MODERN;
     cfg.detune_cents = 0.0f;
     assert(fabsf(fm1_autotune_ext_apply_ratio(&cfg, 1.0f, 0.0f) - 1.0f) < 1e-5f);
