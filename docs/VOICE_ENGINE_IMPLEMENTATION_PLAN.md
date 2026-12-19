@@ -5,9 +5,9 @@
 ## Current branch progress (2026-12-19)
 
 - **Split-band de-esser:** portable C module added in `dsp-core/src/fm1_deesser.c`; connected to the WASM ABI, AudioWorklet, and native firmware runtime adapter. The WebPlayer exposes threshold, split frequency, amount and enable controls on the FX page, and includes these values in preset snapshots. The effect defaults OFF. Native response tests and native/WASM parity vectors are added; the first native/WASM CI suite passed, but no listening test on iPhone or FM-1 hardware has been performed.
-- **YIN F0 estimator:** the former JavaScript difference/CMND loop has been ported to `dsp-core/src/fm1_pitch_detector.c`. The AudioWorklet now feeds the shared WASM detector sample-by-sample; the firmware adapter calls the same C implementation. Native tests and a native/WASM reference vector are added; voice/noise fixture validation and target CPU profiling remain pending.
+- **YIN F0 estimator:** the former JavaScript difference/CMND loop has been ported to `dsp-core/src/fm1_pitch_detector.c`. The AudioWorklet now feeds the shared WASM detector sample-by-sample; the firmware adapter calls the same C implementation. Native tests and a native/WASM reference vector pass CI; recorded voice/noise fixture validation and target CPU profiling remain pending.
 - **Preset allocation:** WebPlayer now treats slots 1–12 as the current factory set, slot 13 as a protected reserved placeholder (patch content still needs confirmation), and slots 14–16 as the three user slots. The placeholder is deliberately non-writable; no existing factory patch is overwritten.
-- **Validation:** browser and AudioWorklet syntax checks and the preset-bank schema validation passed on the preceding CI attempt. Native DSP build, WASM parity, sanitizer and CodeQL results for the latest source revision are pending.
+- **Validation:** CI run #325 passed native C and WASM builds, ASan/UBSan, native/WASM parity, the 110/220/440/880 Hz F0 tests, target-key and monitor/record-bus safety tests, diagnostic-console tests, feature-parity checks, browser/AudioWorklet syntax and preset-bank schema validation. CodeQL for the latest documentation-updated head is pending. No iPhone or FM-1 listening test has been performed.
 
 ## 1. Product boundary
 
@@ -21,7 +21,7 @@ Moog55 / M55 Pocket is a separate project and is not part of this plan.
 
 ## 2. Source-of-truth status
 
-The following modules are already present in the default-branch source and are consumed by the WebPlayer through WASM and by the host-buildable firmware adapter through native C:
+The following modules are present in `main` or are added by this PR #13 branch, and are consumed by the WebPlayer through WASM and by the host-buildable firmware adapter through native C:
 
 | Module | Current shared implementation | Important limitation |
 |---|---|---|
@@ -66,7 +66,7 @@ Recommended low-latency default:
 14. Output gain and final peak protection.
 15. Independent monitor and record buses.
 
-The exact order of EQ, de-esser and compression may be user-selectable in a later advanced routing page. The default must remain deterministic and low-latency. A look-ahead limiter, FFT denoiser or high-quality phase-vocoder is an optional quality mode, not a default hardware assumption.
+The current first-pass chain applies input dynamics before pitch analysis, then pitch shift, EQ and de-esser. The exact order of EQ, de-esser and compression may be user-selectable in a later advanced routing page. The default must remain deterministic and low-latency. A look-ahead limiter, FFT denoiser or high-quality phase-vocoder is an optional quality mode, not a default hardware assumption.
 
 ### Safety invariants
 
