@@ -46,6 +46,11 @@ int main(void)
     assert(fm1_wasm_dynamics_configure(7999u, 127u, 0u,
                                        127u, 0u, 0u, 1u) == 0);
 
+    assert(fm1_wasm_deesser_configure(48000u, 64u, 64u, 127u, 1u) == 1);
+    assert(isfinite(fm1_wasm_deesser_process(0.25f)));
+    fm1_wasm_deesser_reset();
+    assert(fm1_wasm_deesser_configure(7999u, 64u, 64u, 127u, 1u) == 0);
+
     assert(fm1_wasm_eq_configure(48000u, 90u, 100u, 80u, 100u) == 1);
     assert(isfinite(fm1_wasm_eq_process(0.25f)));
     fm1_wasm_eq_reset();
