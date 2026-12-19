@@ -1,6 +1,6 @@
 import { Fm1ChainScheduler } from './fm1-chain-planner.mjs';
 import { Fm1LiveVoiceController, inspectAudioInputTrack } from './live-voice-controller.mjs';
-import { sanitizePitchProfileParams } from './pitch-profile-controls.mjs';
+import { sanitizePitchProfileParams, setPitchNoteBypassed, isPitchNoteBypassed } from './pitch-profile-controls.mjs';
 import { buildVoiceHostPlan } from './voice-host-plan.mjs';
 import { decodeFm1Encoder } from './fm1-control-map.mjs';
 const WHITE = [48,50,52,53,55,57,59,60,62,64,65,67,69,71,72,74];
@@ -48,7 +48,7 @@ const PITCH_MODE_LABELS=['SMOOTH','EDGE'];
 const EXT_CONTROL_IDS=['algorithmEffect','latencyModeIndex','pitchInputType','pitchTracking','pitchDetuneCents','pitchOctaveLink','voiceTranspose','voiceFormantShift','voiceThroat','voiceToneLink','vibratoDepth','vibratoDelay','vibratoRate','vibratoKeepNatural','pitchBypassMask','pitchMidiTarget','harmonyActiveVoices',...Array.from({length:4},(_,i)=>['harmonyInterval'+i,'harmonyLevel'+i,'harmonyPan'+i]).flat()];
 const EXT_CONTROL_CC={algorithmEffect:60,latencyModeIndex:59,pitchInputType:40,pitchTracking:41,pitchDetuneCents:42,pitchOctaveLink:43,voiceTranspose:44,voiceFormantShift:45,voiceThroat:46,voiceToneLink:47,vibratoDepth:48,vibratoDelay:49,vibratoRate:50,vibratoKeepNatural:51,pitchBypassMask:52,pitchMidiTarget:53,harmonyActiveVoices:54};
 for(let i=0;i<4;i++){EXT_CONTROL_CC['harmonyInterval'+i]=55;EXT_CONTROL_CC['harmonyLevel'+i]=56;EXT_CONTROL_CC['harmonyPan'+i]=57;}
-const EXT_DEFAULTS={algorithmEffect:0,latencyModeIndex:1,pitchInputType:1,pitchTracking:50,pitchDetuneCents:0,pitchOctaveLink:1,pitchNoteBypassMask:Array(16).fill(0),voiceTranspose:0,voiceFormantShift:0,voiceThroat:100,voiceToneLink:0,vibratoDepth:0,vibratoDelay:0,vibratoRate:250,vibratoKeepNatural:0,pitchBypassMask:0,pitchMidiTarget:1,harmonyActiveVoices:0,harmonyInterval0:7,harmonyLevel0:80,harmonyPan0:0,harmonyInterval1:4,harmonyLevel1:70,harmonyPan1:-24,harmonyInterval2:-5,harmonyLevel2:70,harmonyPan2:24,harmonyInterval3:-12,harmonyLevel3:60,harmonyPan3:0};
+const EXT_DEFAULTS={algorithmEffect:0,latencyModeIndex:1,pitchInputType:1,pitchTracking:50,pitchDetuneCents:0,pitchOctaveLink:1,pitchNoteBypassMask:Array(16).fill(0),pendingBypassNote:null,voiceTranspose:0,voiceFormantShift:0,voiceThroat:100,voiceToneLink:0,vibratoDepth:0,vibratoDelay:0,vibratoRate:250,vibratoKeepNatural:0,pitchBypassMask:0,pitchMidiTarget:1,harmonyActiveVoices:0,harmonyInterval0:7,harmonyLevel0:80,harmonyPan0:0,harmonyInterval1:4,harmonyLevel1:70,harmonyPan1:-24,harmonyInterval2:-5,harmonyLevel2:70,harmonyPan2:24,harmonyInterval3:-12,harmonyLevel3:60,harmonyPan3:0};
 const EXT_PARAM_BY_ID={latencyModeIndex:'engine.latency_mode',pitchInputType:'pitch.source_range',pitchTracking:'pitch.tracking',pitchDetuneCents:'pitch.detune_cents',pitchOctaveLink:'pitch.octave_link',voiceTranspose:'voice.transpose_st',voiceFormantShift:'voice.formant_shift_st',voiceThroat:'voice.tract_length_pct',voiceToneLink:'voice.tone_link',vibratoDepth:'vibrato.depth_st',vibratoDelay:'vibrato.onset_delay_ms',vibratoRate:'vibrato.onset_rate_ms',vibratoKeepNatural:'vibrato.keep_natural',pitchBypassMask:'pitch.bypass_mask',pitchMidiTarget:'pitch.midi_target'};
 function presetSnapshot(p){return {name:String(p.name||'User').slice(0,24),root:Number(p.root),scale:Number(p.scale),retune:Number(p.retune),flex:Number(p.flex),humanize:Number(p.humanize),vibrato:Number(p.vibrato),inputGain:Number(p.inputGain),outputLevel:Number(p.outputLevel),gateThreshold:Number(p.gateThreshold??24),compThreshold:Number(p.compThreshold??76),compRatio:Number(p.compRatio??24),compMakeup:Number(p.compMakeup??0),eqHighpass:Number(p.eqHighpass??24),eqLowMid:Number(p.eqLowMid??64),eqPresence:Number(p.eqPresence??64),eqAir:Number(p.eqAir??0),feedbackEnabled:Boolean(p.feedbackEnabled),algorithm:Number(state.algorithmEffect??p.algorithm??0),pitchMode:state.pitchMode,...Object.fromEntries(EXT_CONTROL_IDS.map(id=>[id,Number(state[id])]))};}
 function showPreset(){
@@ -104,7 +104,7 @@ function adjustControl(id,delta){if(id==='feedbackEnabled'){setFeedback(delta>0?
 function bindUtilityKnobs(){document.querySelectorAll('[data-knob]').forEach(knob=>{
   const id=knob.dataset.knob;if(['algorithmEffect','retune','flex','humanize','vibrato','inputGain','outputLevel'].includes(id))return;
   let y=0,step=0;knob.addEventListener('pointerdown',e=>{y=e.clientY;step=0;knob.setPointerCapture(e.pointerId);});
-  knob.addEventListener('pointermove',e=>{if(!knob.hasPointerCapture(e.pointerId))return;const next=Math.trunc((y-e.clientY)/3);if(next!==step){const d=next-step;step=next;if(id==='presets')loadPreset(selectedPreset+d);else if(id==='select'){if(state.page==='HARM'){state.harmonySelectedVoice=(state.harmonySelectedVoice+d+4)%4;setPage('HARM');}else{selectedParameter=(selectedParameter+d+4)%4;const out=knob.closest('.knob-unit')?.querySelector('output');if(out)out.textContent='KNOB '+(selectedParameter+1);$('engine-status').textContent='SELECTED KNOB '+(selectedParameter+1);}}else if(id==='algorithm'){state.pitchMode=state.pitchMode==='smooth'?'edge':'smooth';const out=knob.closest('.knob-unit')?.querySelector('output');if(out)out.textContent=PITCH_MODE_LABELS[state.pitchMode==='smooth'?0:1];$('engine-status').textContent='CORRECTION MODE · '+state.pitchMode.toUpperCase()+' · CONTROL PROFILE';syncWorkletParams();sendCc('pitchMode',state.pitchMode);drawTft();}else if(id==='master')adjustControl('outputLevel',d);}});
+  knob.addEventListener('pointermove',e=>{if(!knob.hasPointerCapture(e.pointerId))return;const next=Math.trunc((y-e.clientY)/3);if(next!==step){const d=next-step;step=next;if(id==='presets')loadPreset(selectedPreset+d);else if(id==='select'){if(state.page==='NOTES'){toggleSelectedNoteBypass();}else if(state.page==='HARM'){state.harmonySelectedVoice=(state.harmonySelectedVoice+d+4)%4;setPage('HARM');}else{selectedParameter=(selectedParameter+d+4)%4;const out=knob.closest('.knob-unit')?.querySelector('output');if(out)out.textContent='KNOB '+(selectedParameter+1);$('engine-status').textContent='SELECTED KNOB '+(selectedParameter+1);}}else if(id==='algorithm'){state.pitchMode=state.pitchMode==='smooth'?'edge':'smooth';const out=knob.closest('.knob-unit')?.querySelector('output');if(out)out.textContent=PITCH_MODE_LABELS[state.pitchMode==='smooth'?0:1];$('engine-status').textContent='CORRECTION MODE · '+state.pitchMode.toUpperCase()+' · CONTROL PROFILE';syncWorkletParams();sendCc('pitchMode',state.pitchMode);drawTft();}else if(id==='master')adjustControl('outputLevel',d);}});
   knob.addEventListener('click',()=>{if(id==='presets')loadPreset(selectedPreset);else if(id==='select'){if(state.page==='HARM'){state.harmonySelectedVoice=(state.harmonySelectedVoice+1)%4;setPage('HARM');}else{const ids=PAGE_KNOBS[state.page]||PAGE_KNOBS.HOME;adjustControl(ids[selectedParameter],1);}}else if(id==='algorithm'){state.pitchMode=state.pitchMode==='smooth'?'edge':'smooth';const out=knob.closest('.knob-unit')?.querySelector('output');if(out)out.textContent=PITCH_MODE_LABELS[state.pitchMode==='smooth'?0:1];syncWorkletParams();sendCc('pitchMode',state.pitchMode);drawTft();}});
 });}
 
@@ -232,6 +232,29 @@ function updateTarget(){
   $('target-readout').textContent='TARGET '+(state.targetNote===null?'—':NOTE_NAMES[((state.targetNote%12)+12)%12]+' / '+state.targetNote);
   keyElements.forEach((el,note)=>el.classList.toggle('active',[...heldNotes.values()].some(v=>v.note===note)));
   syncWorkletParams();drawTft();
+}
+function toggleSelectedNoteBypass(){
+  const note=state.targetNote;
+  if(!Number.isInteger(note)||note<0||note>127){
+    $('engine-status').textContent='NOTES · HOLD A KEY FIRST';
+    return;
+  }
+  const raw={
+    'pitch.octave_link':Boolean(state.pitchOctaveLink),
+    'pitch.bypass_mask':state.pitchBypassMask,
+    'pitch.note_bypass_mask':state.pitchNoteBypassMask
+  };
+  const enabled=!isPitchNoteBypassed(raw,note);
+  const next=setPitchNoteBypassed(raw,note,enabled);
+  state.pitchBypassMask=next['pitch.bypass_mask'];
+  state.pitchNoteBypassMask=next['pitch.note_bypass_mask'];
+  const maskControl=$('pitchBypassMask');
+  if(maskControl)maskControl.value=String(Math.round(state.pitchBypassMask*127/4095));
+  syncControls();
+  syncWorkletParams();
+  sendMidi([0xB0|MIDI_CHANNEL,61,note]);
+  sendMidi([0xB0|MIDI_CHANNEL,62,enabled?127:0]);
+  $('engine-status').textContent='NOTE '+NOTE_NAMES[note%12]+' '+note+' · '+(enabled?'BYPASS ON':'BYPASS OFF')+(state.pitchOctaveLink?' · OCTAVE LINK':' · THIS NOTE');
 }
 function holdNote(id,note,source){
   heldNotes.delete(id);heldNotes.set(id,{note,source});
@@ -603,6 +626,8 @@ function onMidiMessage(event){
   if(kind===0x90&&data2>0){if(state.pitchMidiTarget)holdNote('midi:'+channel+':'+data1,data1,'midi');return;}
   if(kind===0x80||(kind===0x90&&data2===0)){releaseNote('midi:'+channel+':'+data1);return;}
   if(kind===0xB0){
+    if(data1===61){state.pendingBypassNote=data2;return;}
+    if(data1===62){if(Number.isInteger(state.pendingBypassNote)){const note=state.pendingBypassNote;state.pendingBypassNote=null;const raw={'pitch.octave_link':Boolean(state.pitchOctaveLink),'pitch.bypass_mask':state.pitchBypassMask,'pitch.note_bypass_mask':state.pitchNoteBypassMask};const next=setPitchNoteBypassed(raw,note,data2>=64);state.pitchBypassMask=next['pitch.bypass_mask'];state.pitchNoteBypassMask=next['pitch.note_bypass_mask'];const maskControl=$('pitchBypassMask');if(maskControl)maskControl.value=String(Math.round(state.pitchBypassMask*127/4095));syncControls();syncWorkletParams();}return;}
     if(data1===58){state.pitchMode=data2>=64?'edge':'smooth';updatePitchModeLabel();syncWorkletParams();drawTft();return;}
     if(data1>=55&&data1<=57){const id=(data1===55?'harmonyInterval':data1===56?'harmonyLevel':'harmonyPan')+state.harmonySelectedVoice;const el=$(id);if(!el)return;const min=Number(el.min||0),max=Number(el.max||127);el.value=String(Math.round(min+(data2/127)*(max-min)));syncControls();return;}
     const pair=Object.entries(CC).find(([,cc])=>cc===data1);if(!pair)return;
