@@ -285,7 +285,7 @@ export class Fm1DiagnosticConsole {
       bluetooth: Boolean(navigator.bluetooth)
     });
     this.log('WEB_MIDI', caps.webMidiAvailable,
-      caps.webMidiAvailable ? 'API beschikbaar; dit bewijst nog geen verbonden MIDI-apparaat' : 'API niet beschikbaar in deze browser; iOS Safari biedt geen Web MIDI');
+      caps.webMidiAvailable ? 'API beschikbaar; dit bewijst nog geen verbonden MIDI-apparaat' : 'API niet beschikbaar in deze browser; iOS-browsers op WebKit bieden geen Web MIDI');
     this.log('WEBUSB', caps.webUsbAvailable,
       caps.webUsbAvailable ? 'WebUSB API beschikbaar; USB-MIDI compatibiliteit is hiermee niet aangetoond' : 'WebUSB API niet beschikbaar');
     this.log('WEB_BLUETOOTH', caps.webBluetoothAvailable,
