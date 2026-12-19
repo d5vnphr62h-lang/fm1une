@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {
   Fm1DiagnosticConsole,
   inspectHardwareCapabilities,
-  summarizeMidiMessage
+  summarizeMidiMessage,
+  summarizeAudioDevices
 } from '../fm1-diag-console.js';
 
 test('reports browser transport APIs independently without implying device connectivity', () => {
@@ -82,4 +83,16 @@ test('monitor can be stopped manually and reports no-port or unsupported states 
   assert.equal(connected.monitorActive, false);
   assert.equal(connected.monitorTimer, null);
   assert.ok(connected.logs.some((line) => line.includes('manual')));
+});
+
+test('lists audio inputs and outputs without exposing device identifiers', () => {
+  assert.deepEqual(summarizeAudioDevices([
+    { kind: 'audioinput', label: 'FM-1 USB Audio', deviceId: 'private-input-id' },
+    { kind: 'audioinput', label: '', deviceId: 'private-default-id' },
+    { kind: 'audiooutput', label: 'iPhone Speaker', deviceId: 'private-output-id' },
+    { kind: 'videoinput', label: 'Camera' }
+  ]), {
+    inputs: ['FM-1 USB Audio', 'INPUT 2'],
+    outputs: ['iPhone Speaker']
+  });
 });
