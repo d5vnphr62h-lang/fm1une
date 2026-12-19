@@ -6,6 +6,7 @@ const read = (path) => readFileSync(new URL('../../' + path, import.meta.url), '
 const parity = read('docs/FEATURE_PARITY.md');
 const pitch = read('dsp-core/src/fm1_pitch.c');
 const pitchShifter = read('dsp-core/src/fm1_pitch_shifter.c');
+const dynamics = read('dsp-core/src/fm1_dynamics.c');
 const sequence = read('dsp-core/src/fm1_sequence.c');
 const wasm = read('dsp-core/src/fm1_wasm.c');
 const firmware = read('firmware/portable/fm1_firmware_runtime.c');
@@ -20,7 +21,8 @@ test('every feature labelled shared has a canonical portable C implementation', 
     'Sequence advance / loop handling',
     'Sequence tie/rest semantics',
     'Voiced-confidence hysteresis and octave-jump guard',
-    'Dual-head time-domain pitch shifter'
+    'Dual-head time-domain pitch shifter',
+    'Input gain, 70 Hz high-pass, gate and compressor'
   ]) {
     const row = parity.split('\n').find((line) => line.startsWith('| ' + label + ' |'));
     assert.ok(row, 'missing parity row: ' + label);
@@ -30,6 +32,7 @@ test('every feature labelled shared has a canonical portable C implementation', 
   assert.match(pitch, /float fm1_pitch_slew_note_ratio\(/);
   assert.match(pitch, /int fm1_pitch_guard_filter\(/);
   assert.match(pitchShifter, /float fm1_pitch_shifter_process\(/);
+  assert.match(dynamics, /float fm1_dynamics_process\(/);
   assert.match(sequence, /uint32_t fm1_sequence_step_samples\(/);
   assert.match(sequence, /int fm1_sequence_next_index\(/);
   assert.match(sequence, /int16_t fm1_sequence_resolve_note\(/);
@@ -41,6 +44,7 @@ test('WebAssembly and firmware adapters call the canonical C functions', () => {
     'fm1_pitch_slew_note_ratio',
     'fm1_pitch_guard_filter',
     'fm1_pitch_shifter_process',
+    'fm1_dynamics_process',
     'fm1_sequence_step_samples',
     'fm1_sequence_next_index',
     'fm1_sequence_resolve_note'
@@ -56,6 +60,8 @@ test('WebPlayer uses WASM for every feature currently marked shared', () => {
     'this.sharedDsp.pitchRatio',
     'this.sharedDsp.pitchGuardUpdate',
     'this.sharedDsp.pitchShifterProcess',
+    'this.sharedDsp.dynamicsProcess',
+    'this.sharedDsp.dynamicsConfigure',
     'this.sharedDsp.sequenceStepSamples',
     'this.sharedDsp.sequenceNextIndex',
     'this.sharedDsp.sequenceResolveNote'
