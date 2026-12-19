@@ -196,7 +196,7 @@ export class Fm1MidiAdapter {
   selectOutput(id) {
     id = String(id ?? '');
     if (id && !this.outputs.some(p => String(p.id) === id && p.state !== 'disconnected')) return false;
-    this.cfg.outputId = id; this.save(); this.onChange(); return true;
+    this.cfg.outputId = id; this.outputConnected = Boolean(this._output()); this.save(); this.onChange(); return true;
   }
   setProfile(profile) {
     if (!['stock', 'remotefm1'].includes(profile)) return false;
