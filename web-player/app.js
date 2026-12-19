@@ -1,3 +1,5 @@
+import { Fm1ChainScheduler } from './fm1-chain-planner.mjs';
+import { Fm1LiveVoiceController } from './live-voice-controller.mjs';
 const WHITE = [48,50,52,53,55,57,59,60,62,64,65,67,69,71,72,74];
 const BLACK = [[49,6.25,'OP1'],[51,12.5,'OP2'],[54,18.75,'OP3'],[56,31.25,'OP4'],[58,37.5,'OP5'],[61,50,'OP6'],[63,56.25,'PIT'],[66,62.5,'GLD'],[68,75,'MONO'],[70,81.25,'POLY'],[73,93.75,'']];
 
@@ -110,7 +112,7 @@ const CC = {root:20,scale:21,retune:22,flex:23,humanize:24,vibrato:25,inputGain:
 const SCALE_MASKS = {0:0xAB5,1:0x5AD,2:0xFFF};
 const $ = (id) => document.getElementById(id);
 const state = {
-  sourceMode:'mic',deviceId:'',running:false,octaveShift:0,targetNote:null,
+  sourceMode:'mic',deviceId:'',running:false,starting:false,fmControlSource:'virtual',wiredHeadphonesConfirmed:false,octaveShift:0,targetNote:null,
   retune:24,flex:48,humanize:12,vibrato:0,inputGain:96,outputLevel:100,
   gateThreshold:24,compThreshold:76,compRatio:24,compMakeup:0,eqHighpass:24,eqLowMid:64,eqPresence:64,eqAir:0,
   root:0,scale:0,bypass:false,monitorEnabled:false,feedbackEnabled:false,recording:false,rms:0,peak:0,clipped:false,f0Hz:0,detectedMidi:null,pitchConfidence:0,pitchTargetMidi:null,pitchCents:0,correctionRatio:1,
@@ -118,9 +120,51 @@ const state = {
   status:'STOPPED',page:'HOME',master:100
 };
 let audioContext=null,workletNode=null,sourceNode=null,mediaStream=null,fileAudio=null,fileObjectUrl=null,recordDestination=null,mediaRecorder=null,recordChunks=[];
-let midiAccess=null,midiOutput=null,midiInputs=[],meterFrame=0,startGeneration=0;
+let midiAccess=null,midiOutput=null,midiInputs=[],meterFrame=0,startGeneration=0,audioStartPromise=null;
 const keyElements=new Map();
 const heldNotes=new Map();
+
+const liveVoiceController=new Fm1LiveVoiceController({
+  getState:()=>({running:state.running,starting:state.starting}),
+  applyParams:(params)=>{
+    for(const [key,value] of Object.entries(params)){
+      if(!(key in state))continue;
+      state[key]=value;
+      const control=$(key);
+      if(control)control.value=String(value);
+      const output=$(key+'-value');
+      if(output)output.textContent=String(value);
+    }
+    drawTft();
+  },
+  startAudio:({deviceId})=>startAudio({deviceId,forceRestart:false}),
+  stopAudio,
+  syncWorkletParams,
+  setDeviceId:(id)=>{state.deviceId=String(id||'');if($('mic-device'))$('mic-device').value=state.deviceId;}
+});
+const fm1ChainScheduler=new Fm1ChainScheduler({
+  voiceController:liveVoiceController,
+  onPlanChange:(plan)=>{state.fmControlSource=plan.source;}
+});
+function scheduleInputChain({startMic=true}={}){
+  return fm1ChainScheduler.schedule({
+    fmSource:state.fmControlSource,
+    deviceId:state.deviceId,
+    presetParams:{
+      root:state.root,scale:state.scale,retune:state.retune,flex:state.flex,
+      humanize:state.humanize,vibrato:state.vibrato,inputGain:state.inputGain,
+      outputLevel:state.outputLevel,gateThreshold:state.gateThreshold,
+      compThreshold:state.compThreshold,compRatio:state.compRatio,
+      compMakeup:state.compMakeup,eqHighpass:state.eqHighpass,eqLowMid:state.eqLowMid,
+      eqPresence:state.eqPresence,eqAir:state.eqAir,feedbackEnabled:state.feedbackEnabled,
+      algorithm:algorithmIndex
+    },
+    monitorEnabled:state.monitorEnabled,
+    bypass:state.bypass,
+    wiredHeadphonesConfirmed:state.wiredHeadphonesConfirmed,
+    startMic
+  });
+}
 
 function fit(){
   const w=innerWidth,h=innerHeight,portrait=h>w,aw=portrait?h:w,ah=portrait?w:h;
@@ -258,7 +302,7 @@ function refreshInputDevices(){
 }
 function stopMeterLoop(){if(meterFrame){cancelAnimationFrame(meterFrame);meterFrame=0;}}
 async function stopAudio(){
-  startGeneration++;state.running=false;state.sequencePlaying=false;stopMeterLoop();
+  startGeneration++;state.running=false;state.starting=false;state.sequencePlaying=false;stopMeterLoop();
   if(mediaRecorder&&mediaRecorder.state!=='inactive'){try{mediaRecorder.stop();}catch{}} else {mediaRecorder=null;recordChunks=[];}
   recordDestination=null;state.recording=false;
   $('record-button').setAttribute('aria-pressed','false');$('record-button').textContent='REC';
@@ -269,12 +313,14 @@ async function stopAudio(){
   if(mediaStream){mediaStream.getTracks().forEach(t=>t.stop());mediaStream=null;}
   if(fileAudio){fileAudio.pause();fileAudio.removeAttribute('src');fileAudio.load();fileAudio=null;}
   if(fileObjectUrl){URL.revokeObjectURL(fileObjectUrl);fileObjectUrl=null;}
-  if(audioContext){const ctx=audioContext;audioContext=null;await ctx.close().catch(()=>{});}
+  let closePromise=Promise.resolve();
+  if(audioContext){const ctx=audioContext;audioContext=null;closePromise=ctx.close().catch(()=>{});}
   state.rms=0;state.peak=0;state.clipped=false;state.f0Hz=0;state.detectedMidi=null;state.pitchConfidence=0;state.pitchTargetMidi=null;state.pitchCents=0;state.monitorEnabled=false;state.feedbackEnabled=false;
   $('feedback-button').setAttribute('aria-pressed','false');$('feedback-button').textContent='FB OFF';
   $('monitor-button').setAttribute('aria-pressed','false');$('monitor-button').textContent='MONITOR OFF';
   $('audio-led').classList.remove('on');$('audio-status').textContent='INPUT OFF';
   setStatus('STOPPED');
+  await closePromise;
 }
 async function loadSharedDspModule(){
   if(!('WebAssembly' in window))throw new Error('Shared DSP WebAssembly is unavailable');
@@ -284,63 +330,111 @@ async function loadSharedDspModule(){
   if(WebAssembly.Module.imports(module).length)throw new Error('Shared DSP module has unresolved host imports');
   return module;
 }
-async function startAudio(){
-  await stopAudio();
+function startAudio({forceRestart=false,deviceId=state.deviceId}={}){
+  if(audioStartPromise&&!forceRestart)return audioStartPromise;
+  if(state.running&&!forceRestart){syncWorkletParams();return Promise.resolve(true);}
+  if(deviceId!==undefined)state.deviceId=String(deviceId||'');
+  const requestedMonitor=state.monitorEnabled;
+  const requestedFeedback=state.feedbackEnabled;
+  // stopAudio performs all teardown synchronously before its first await. Do not
+  // await it here: iOS WebKit requires resume() and getUserMedia() to begin
+  // inside the original tap/user activation.
+  void stopAudio();
+  state.monitorEnabled=requestedMonitor;
+  state.feedbackEnabled=requestedFeedback;
   const generation=++startGeneration,selectedFile=$('audio-file').files?.[0];
-  if(state.sourceMode==='file'&&!selectedFile){setStatus('NO FILE SELECTED');return;}
-  if(!window.isSecureContext){setStatus('HTTPS REQUIRED');return;}
+  if(state.sourceMode==='file'&&!selectedFile){setStatus('NO FILE SELECTED');return Promise.resolve(false);}
+  if(!window.isSecureContext){setStatus('HTTPS REQUIRED');return Promise.resolve(false);}
   const Ctx=window.AudioContext||window.webkitAudioContext;
-  if(!Ctx){setStatus('WEB AUDIO UNAVAILABLE');return;}
-  try{
-    audioContext=new Ctx({latencyHint:'interactive'});
-    const sharedDspModule=await loadSharedDspModule();
-    await audioContext.audioWorklet.addModule(new URL('./worklet/fm1-media-processor.js',import.meta.url));
-    if(generation!==startGeneration)throw new DOMException('Start cancelled','AbortError');
-    workletNode=new AudioWorkletNode(audioContext,'fm1-media-processor',{numberOfInputs:1,numberOfOutputs:2,outputChannelCount:[1,1],processorOptions:{dspModule:sharedDspModule}});
-    workletNode.port.onmessage=e=>{
-      if(e.data?.type==='meter'){state.rms=e.data.rms;state.peak=e.data.peak;state.clipped=e.data.clipped;drawTft();}
-      if(e.data?.type==='pitch'){
-        state.f0Hz=Number.isFinite(e.data.f0Hz)?e.data.f0Hz:0;
-        state.detectedMidi=Number.isFinite(e.data.midi)?e.data.midi:null;
-        state.pitchTargetMidi=Number.isFinite(e.data.targetMidi)?e.data.targetMidi:null;
-        state.pitchConfidence=Number.isFinite(e.data.confidence)?e.data.confidence:0;
-        state.pitchCents=Number.isFinite(e.data.cents)?e.data.cents:0;
-        state.correctionRatio=Number.isFinite(e.data.correctionRatio)?e.data.correctionRatio:1;
-        drawTft();
+  if(!Ctx){setStatus('WEB AUDIO UNAVAILABLE');return Promise.resolve(false);}
+
+  const task=(async()=>{
+    let micPromise=null;
+    try{
+      audioContext=new Ctx({latencyHint:'interactive'});
+      // These two operations are deliberately started before any await.
+      const resumePromise=audioContext.resume().catch(()=>{});
+      if(state.sourceMode==='mic'){
+        const constraints={audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:1,
+          ...(state.deviceId?{deviceId:{exact:state.deviceId}}:{})}};
+        micPromise=navigator.mediaDevices.getUserMedia(constraints);
+        micPromise.catch(()=>{});
       }
-      if(e.data?.type==='seq:state'){
-        state.sequencePlaying=Boolean(e.data.running);
-        if(state.page==='SEQ'&&state.running)$('start-button').textContent=state.sequencePlaying?'SEQ STOP':'SEQ PLAY';
-        if(state.page==='SEQ'){
-          const noteLabel=Number.isInteger(e.data.note)?'MIDI '+e.data.note:'REST';
-          const fxLabel=e.data.fxPunch&&e.data.fxPunch!=='none'?' · FX MARKER '+e.data.fxPunch.toUpperCase():'';
-          $('engine-status').textContent=state.sequencePlaying?'SEQ STEP '+(e.data.index+1)+' · '+noteLabel+fxLabel+' · FX MARKERS ARE METADATA':'SEQUENCE STOPPED';
-        }
-      }
-    };
-    if(state.sourceMode==='file'){
-      fileAudio=document.createElement('audio');fileObjectUrl=URL.createObjectURL(selectedFile);
-      fileAudio.src=fileObjectUrl;fileAudio.loop=true;sourceNode=audioContext.createMediaElementSource(fileAudio);
-    }else{
-      const constraints={audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:1,
-        ...(state.deviceId?{deviceId:{exact:state.deviceId}}:{})}};
-      mediaStream=await navigator.mediaDevices.getUserMedia(constraints);
+
+      let sharedDspModule=null,dspFallbackReason='';
+      try{sharedDspModule=await loadSharedDspModule();}catch(error){dspFallbackReason=error.message||'WASM unavailable';}
+      const processorName=sharedDspModule?'fm1-media-processor':'fm1-meter-fallback';
+      const workletUrl=sharedDspModule?'./worklet/fm1-media-processor.js':'./worklet/fm1-meter-fallback.js';
+      await audioContext.audioWorklet.addModule(new URL(workletUrl,import.meta.url));
       if(generation!==startGeneration)throw new DOMException('Start cancelled','AbortError');
-      sourceNode=audioContext.createMediaStreamSource(mediaStream);
+      workletNode=new AudioWorkletNode(audioContext,processorName,{
+        numberOfInputs:1,numberOfOutputs:2,outputChannelCount:[1,1],
+        ...(sharedDspModule?{processorOptions:{dspModule:sharedDspModule}}:{})
+      });
+      workletNode.onprocessorerror=()=>{
+        if(generation!==startGeneration)return;
+        const rate=audioContext?.sampleRate;
+        stopAudio().then(()=>setStatus('DSP PROCESSOR ERROR @'+rate+' HZ'));
+      };
+      workletNode.port.onmessage=e=>{
+        if(e.data?.type==='meter'){state.rms=e.data.rms;state.peak=e.data.peak;state.clipped=e.data.clipped;drawTft();}
+        if(e.data?.type==='pitch'){
+          state.f0Hz=Number.isFinite(e.data.f0Hz)?e.data.f0Hz:0;
+          state.detectedMidi=Number.isFinite(e.data.midi)?e.data.midi:null;
+          state.pitchTargetMidi=Number.isFinite(e.data.targetMidi)?e.data.targetMidi:null;
+          state.pitchConfidence=Number.isFinite(e.data.confidence)?e.data.confidence:0;
+          state.pitchCents=Number.isFinite(e.data.cents)?e.data.cents:0;
+          state.correctionRatio=Number.isFinite(e.data.correctionRatio)?e.data.correctionRatio:1;
+          drawTft();
+        }
+        if(e.data?.type==='seq:state'){
+          state.sequencePlaying=Boolean(e.data.running);
+          if(state.page==='SEQ'&&state.running)$('start-button').textContent=state.sequencePlaying?'SEQ STOP':'SEQ PLAY';
+          if(state.page==='SEQ'){
+            const noteLabel=Number.isInteger(e.data.note)?'MIDI '+e.data.note:'REST';
+            const fxLabel=e.data.fxPunch&&e.data.fxPunch!=='none'?' · FX MARKER '+e.data.fxPunch.toUpperCase():'';
+            $('engine-status').textContent=state.sequencePlaying?'SEQ STEP '+(e.data.index+1)+' · '+noteLabel+fxLabel+' · FX MARKERS ARE METADATA':'SEQUENCE STOPPED';
+          }
+        }
+      };
+      if(state.sourceMode==='file'){
+        fileAudio=document.createElement('audio');fileObjectUrl=URL.createObjectURL(selectedFile);
+        fileAudio.src=fileObjectUrl;fileAudio.loop=true;sourceNode=audioContext.createMediaElementSource(fileAudio);
+      }else{
+        mediaStream=await micPromise;
+        if(generation!==startGeneration)throw new DOMException('Start cancelled','AbortError');
+        sourceNode=audioContext.createMediaStreamSource(mediaStream);
+      }
+      sourceNode.connect(workletNode);workletNode.connect(audioContext.destination);
+      recordDestination=audioContext.createMediaStreamDestination();workletNode.connect(recordDestination,1,0);
+      setMonitor(state.sourceMode==='file'||(requestedMonitor&&state.wiredHeadphonesConfirmed));
+      setFeedback(requestedFeedback);
+      syncWorkletParams();syncSequence();if(state.page==='SEQ')startSequence();
+      await resumePromise;
+      if(audioContext?.state!=='running')await audioContext?.resume();
+      if(fileAudio)await fileAudio.play();
+      if(generation!==startGeneration)throw new DOMException('Start cancelled','AbortError');
+      state.running=true;state.starting=false;
+      $('start-button').setAttribute('aria-pressed','true');$('start-button').textContent=state.page==='SEQ'?'SEQ STOP':'STOP';
+      $('audio-led').classList.add('on');
+      $('audio-status').textContent=state.sourceMode==='file'?'FILE INPUT ACTIVE':'MIC INPUT ACTIVE';
+      setStatus(state.sourceMode==='file'?'FILE INPUT':'MIC INPUT');
+      if(!sharedDspModule)$('engine-status').textContent='PITCH DSP OFF · METER ONLY · '+dspFallbackReason;
+      if(state.sourceMode==='mic')await refreshInputDevices();
+      return true;
+    }catch(error){
+      micPromise?.then(stream=>stream.getTracks().forEach(t=>t.stop()),()=>{});
+      if(generation===startGeneration){
+        await stopAudio();
+        setStatus(error.message?.includes('Shared DSP')?'SHARED DSP UNAVAILABLE':error.name==='NotAllowedError'?'MIC PERMISSION DENIED':error.name==='NotFoundError'?'NO INPUT DEVICE':error.name==='AbortError'?'START CANCELLED':'AUDIO ERROR');
+      }
+      return false;
     }
-    sourceNode.connect(workletNode);workletNode.connect(audioContext.destination);
-    recordDestination=audioContext.createMediaStreamDestination();workletNode.connect(recordDestination,1,0);
-    setMonitor(state.sourceMode==='file');syncWorkletParams();syncSequence();if(state.page==='SEQ')startSequence();await audioContext.resume();
-    if(fileAudio)await fileAudio.play();
-    if(generation!==startGeneration)throw new DOMException('Start cancelled','AbortError');
-    state.running=true;$('start-button').setAttribute('aria-pressed','true');$('start-button').textContent=state.page==='SEQ'?'SEQ STOP':'STOP';$('audio-led').classList.add('on');
-    $('audio-status').textContent=state.sourceMode==='file'?'FILE INPUT ACTIVE':'MIC INPUT ACTIVE';
-    setStatus(state.sourceMode==='file'?'FILE INPUT':'MIC INPUT');
-    if(state.sourceMode==='mic')await refreshInputDevices();
-  }catch(error){
-    await stopAudio();
-    setStatus(error.message?.includes('Shared DSP')?'SHARED DSP UNAVAILABLE':error.name==='NotAllowedError'?'MIC PERMISSION DENIED':error.name==='NotFoundError'?'NO INPUT DEVICE':error.name==='AbortError'?'START CANCELLED':'AUDIO ERROR');
-  }
+  })();
+  state.starting=true;
+  const wrapped=task.finally(()=>{if(audioStartPromise===wrapped)audioStartPromise=null;});
+  audioStartPromise=wrapped;
+  return wrapped;
 }
 function setFeedback(on){
   state.feedbackEnabled=Boolean(on);
@@ -369,7 +463,12 @@ function startRecording(){
 }
 function stopRecording(){if(mediaRecorder&&mediaRecorder.state!=='inactive')mediaRecorder.stop();state.recording=false;$('record-button').textContent='REC';$('record-button').setAttribute('aria-pressed','false');}
 function setMonitor(on){
-  state.monitorEnabled=Boolean(on);
+  let requested=Boolean(on);
+  if(requested&&state.sourceMode==='mic'&&!state.wiredHeadphonesConfirmed){
+    requested=false;
+    $('engine-status').textContent='MONITOR BLOCKED · CONFIRM WIRED HEADPHONES FIRST';
+  }
+  state.monitorEnabled=requested;
   $('monitor-button').setAttribute('aria-pressed',String(state.monitorEnabled));
   $('monitor-button').textContent=state.monitorEnabled?'MONITOR ON':'MONITOR OFF';
   syncWorkletParams();drawTft();
@@ -425,11 +524,20 @@ function bindKnobs(){
   });
 }
 function bindUi(){
-  $('source-mode').addEventListener('change',e=>{state.sourceMode=e.target.value;if(state.running)startAudio();});
-  $('mic-device').addEventListener('change',e=>{state.deviceId=e.target.value;if(state.running)startAudio();});
-  $('start-button').addEventListener('click',()=>{if(state.page==='SEQ'){toggleSequence();return;}state.running?stopAudio():startAudio();});
+  $('source-mode').addEventListener('change',e=>{state.sourceMode=e.target.value;if(state.running)startAudio({forceRestart:true});});
+  $('mic-device').addEventListener('change',e=>{state.deviceId=e.target.value;if(state.running)startAudio({forceRestart:true});});
+  $('fm-control-source')?.addEventListener('change',e=>{
+    state.fmControlSource=e.target.value;
+    scheduleInputChain({startMic:false}).then(plan=>{
+      const warning=plan.warnings[0];
+      $('engine-status').textContent=warning==='physical_midi_bridge_unavailable'
+        ?'PHYSICAL FM-1 SELECTED · MIDI BRIDGE UNAVAILABLE IN THIS BROWSER'
+        :plan.source.toUpperCase()+' CONTROL SOURCE · AUDIO CHAIN '+(state.running?'REUSED':'READY');
+    }).catch(error=>{$('engine-status').textContent='CHAIN PLAN ERROR · '+error.message;});
+  });
+  $('start-button').addEventListener('click',()=>{if(state.page==='SEQ'){toggleSequence();return;}state.running?stopAudio():scheduleInputChain({startMic:true});});
   $('record-button').addEventListener('click',()=>state.recording?stopRecording():startRecording());
-  $('monitor-button').addEventListener('click',()=>setMonitor(!state.monitorEnabled));
+  $('monitor-button').addEventListener('click',()=>{\n    if(!state.monitorEnabled&&state.sourceMode==='mic'&&!state.wiredHeadphonesConfirmed){\n      if(!window.confirm('Bevestig dat een bedrade hoofdtelefoon is aangesloten. Monitoring via de luidspreker kan feedback veroorzaken.'))return;\n      state.wiredHeadphonesConfirmed=true;\n    }\n    setMonitor(!state.monitorEnabled);\n    scheduleInputChain({startMic:false}).catch(error=>{$('engine-status').textContent='CHAIN PLAN ERROR · '+error.message;});\n  });
   $('feedback-button').addEventListener('click',()=>setFeedback(!state.feedbackEnabled));
   $('output-route').addEventListener('change',e=>{const route=e.target.value;$('engine-status').textContent=route==='system'?'OUTPUT ROUTED BY IOS / BROWSER':route==='speaker'?'SELECT SPEAKER IN IOS OUTPUT ROUTER':'SELECT BLUETOOTH IN IOS OUTPUT ROUTER';});
   $('bypass-button').addEventListener('click',()=>setBypass(!state.bypass));
@@ -442,7 +550,7 @@ function bindUi(){
   }));
   $('save-button').addEventListener('click',saveUserPreset);
   window.addEventListener('blur',releaseAllNotes);
-  document.addEventListener('visibilitychange',()=>{if(document.hidden){releaseAllNotes();stopAudio();}});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseAllNotes();});
   window.addEventListener('pagehide',()=>{releaseAllNotes();stopAudio();});
 }
 buildKeybed();bindKnobs();bindUtilityKnobs();bindUi();syncControls();setPage('HOME');loadPreset(0);fit();drawTft();
