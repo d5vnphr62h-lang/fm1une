@@ -129,6 +129,14 @@ int main(void)
     assert(fm1_fw_runtime_filter_pitch(&runtime, 80.0f, 0.60f, &guarded_hz) == 1);
     assert(fabsf(guarded_hz - 80.0f) < 0.001f);
     assert(fm1_fw_runtime_filter_pitch(&runtime, 500.0f, 0.95f, &guarded_hz) == 0);
+    /* Out-of-range candidates must not erase the previous voiced pitch.
+       A genuine octave transition is accepted only after three confirmations. */
+    assert(fm1_fw_runtime_filter_pitch(&runtime, 160.0f, 0.95f, &guarded_hz) == 1);
+    assert(fabsf(guarded_hz - 80.0f) < 0.001f);
+    assert(fm1_fw_runtime_filter_pitch(&runtime, 160.0f, 0.95f, &guarded_hz) == 1);
+    assert(fabsf(guarded_hz - 80.0f) < 0.001f);
+    assert(fm1_fw_runtime_filter_pitch(&runtime, 160.0f, 0.95f, &guarded_hz) == 1);
+    assert(fabsf(guarded_hz - 160.0f) < 0.001f);
 
     fm1_fw_runtime_init(&runtime, &c_major);
     fm1_pitch_profile_defaults(&profile);
