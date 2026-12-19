@@ -9,14 +9,14 @@ const clamp = (v, lo, hi, fallback) => {
 export function buildHostVoiceGraphPlan(rawParams = {}, sampleRate = 48000) {
   const p = sanitizeExtendedVoiceParams(rawParams);
   const sr = Number.isFinite(sampleRate) && sampleRate > 1000 ? sampleRate : 48000;
-  const classic = p['pitch.mode'] === 'classic';
+  const classic = p['pitch.mode'] === 'edge';
   const formantShift = classic ? 0 : p['voice.formant_st'];
   const throatScale = classic ? 1 : p['voice.throat_pct'] / 100;
   const spectralTiltDb = clamp(formantShift * 0.6 + (throatScale - 1) * 6, -12, 12, 0);
   const latencyProfile = p['engine.latency_mode'] === 'live'
     ? {label:'live', targetFrames:128, maxHarmonyVoices:1}
-    : p['engine.latency_mode'] === 'hq'
-      ? {label:'hq', targetFrames:512, maxHarmonyVoices:4}
+    : p['engine.latency_mode'] === 'quality'
+      ? {label:'quality', targetFrames:512, maxHarmonyVoices:4}
       : {label:'low', targetFrames:256, maxHarmonyVoices:2};
   const activeLimit = Math.min(p['harmony.active_voices'], latencyProfile.maxHarmonyVoices);
   const harmonyBuses = p['harmony.voices'].map((voice, index) => {
@@ -34,13 +34,13 @@ export function buildHostVoiceGraphPlan(rawParams = {}, sampleRate = 48000) {
   return {
     sampleRate:sr, mode:p['pitch.mode'], inputRange:p['pitch.input_type'],
     tracking:p['pitch.tracking'], detuneCents:p['pitch.detune_cents'],
-    octaveSync:p['pitch.octave_sync'], bypassMask:p['pitch.bypass_mask'],
-    midiPerform:p['pitch.midi_perform'],
+    octaveSync:p['pitch.octave_link'], bypassMask:p['pitch.bypass_mask'],
+    midiPerform:p['pitch.midi_target'],
     transposeSemitones:classic ? 0 : p['voice.transpose_st'],
-    formantLink:classic ? false : p['voice.formant_link'],
+    formantLink:classic ? false : p['voice.tone_link'],
     spectralTiltDb,
     vibratoEnvelope:{
-      preserve:p['vibrato.preserve'], naturalAmountSt:p['vibrato.natural_amt'],
+      preserve:p['vibrato.keep_natural'], naturalAmountSt:p['vibrato.natural_amt'],
       onsetDelaySec:p['vibrato.onset_delay_ms']/1000,
       onsetRateSec:p['vibrato.onset_rate_ms']/1000
     },
