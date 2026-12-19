@@ -5,6 +5,7 @@
 #include "fm1_pitch_shifter.h"
 #include "fm1_dynamics.h"
 #include "fm1_eq.h"
+#include "fm1_output.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -94,6 +95,21 @@ void fm1_wasm_eq_reset(void)
 float fm1_wasm_eq_process(float input)
 {
     return fm1_eq_process(&eq_state, input);
+}
+
+float fm1_wasm_output_gain(unsigned output_level)
+{
+    return fm1_output_gain(output_level);
+}
+
+float fm1_wasm_output_peak_limit(float input)
+{
+    return fm1_output_peak_limit(input);
+}
+
+float fm1_wasm_output_process(float input, unsigned output_level)
+{
+    return fm1_output_process(input, output_level);
 }
 
 int fm1_wasm_quantize_midi(int midi_note, unsigned root_pc, unsigned scale_mask)

@@ -1,4 +1,5 @@
 #include "fm1_wasm.h"
+#include "fm1_output.h"
 
 #include <assert.h>
 #include <math.h>
@@ -51,6 +52,11 @@ int main(void)
     fm1_wasm_eq_reset();
     assert(fm1_wasm_eq_process(NAN) == 0.0f);
     assert(fm1_wasm_eq_configure(7999u, 90u, 100u, 80u, 100u) == 0);
+
+    assert(fm1_wasm_output_gain(0u) == 0.0f);
+    assert(fm1_wasm_output_gain(127u) == 1.0f);
+    assert(fm1_wasm_output_peak_limit(2.0f) == FM1_OUTPUT_PEAK_CEILING);
+    assert(fm1_wasm_output_process(2.0f, 127u) == FM1_OUTPUT_PEAK_CEILING);
 
     fm1_wasm_pitch_ratio_reset();
     float ratio = 1.0f;
