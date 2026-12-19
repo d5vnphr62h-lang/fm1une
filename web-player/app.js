@@ -289,6 +289,7 @@ function extendedVoiceParams(){
     'pitch.profile':state.pitchMode,'pitch.source_range':ranges[state.pitchInputType]||'mid_voice',
     'pitch.tracking':state.pitchTracking,'pitch.detune_cents':state.pitchDetuneCents,
     'pitch.octave_link':Boolean(state.pitchOctaveLink),'pitch.bypass_mask':state.pitchBypassMask,
+    'pitch.note_bypass_mask':state.pitchNoteBypassMask,
     'pitch.midi_target':Boolean(state.pitchMidiTarget),'voice.transpose_st':state.voiceTranspose,
     'voice.formant_shift_st':state.voiceFormantShift,'voice.tract_length_pct':state.voiceThroat,
     'voice.tone_link':Boolean(state.voiceToneLink),'vibrato.keep_natural':Boolean(state.vibratoKeepNatural),
