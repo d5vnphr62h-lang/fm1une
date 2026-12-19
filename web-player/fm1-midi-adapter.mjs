@@ -28,12 +28,12 @@ export function platformInfo(ua = '', touchPoints = 0) {
   const browser = /CriOS/.test(ua) ? 'chrome-ios'
     : /FxiOS/.test(ua) ? 'firefox-ios'
     : /EdgiOS/.test(ua) ? 'edge-ios'
-    : ios ? (/Safari\\//.test(ua) ? 'safari-ios' : 'ios-other')
+    : ios ? (/Safari\//.test(ua) ? 'safari-ios' : 'ios-other')
     : /Android/.test(ua) ? (/Firefox/.test(ua) ? 'firefox-android' : 'chrome-android')
-    : /Edg\\//.test(ua) ? 'edge'
-    : /Chrome\\//.test(ua) ? 'chrome'
-    : /Firefox\\//.test(ua) ? 'firefox'
-    : /Safari\\//.test(ua) ? 'safari' : 'other';
+    : /Edg\//.test(ua) ? 'edge'
+    : /Chrome\//.test(ua) ? 'chrome'
+    : /Firefox\//.test(ua) ? 'firefox'
+    : /Safari\//.test(ua) ? 'safari' : 'other';
   return { os: ios ? 'ios' : /Android/.test(ua) ? 'android' : 'desktop', browser, engine: 'unknown' };
 }
 
