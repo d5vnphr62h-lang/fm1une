@@ -4,7 +4,8 @@
 
 ## Current branch progress (2026-12-19)
 
-- **Split-band de-esser:** portable C module added in `dsp-core/src/fm1_deesser.c`; connected to the WASM ABI, AudioWorklet, and native firmware runtime adapter. The WebPlayer exposes threshold, split frequency, amount and enable controls on the FX page, and includes these values in preset snapshots. The effect defaults OFF. Native response tests and native/WASM parity vectors are added; CI is still pending and no listening test on iPhone or FM-1 hardware has been performed.
+- **Split-band de-esser:** portable C module added in `dsp-core/src/fm1_deesser.c`; connected to the WASM ABI, AudioWorklet, and native firmware runtime adapter. The WebPlayer exposes threshold, split frequency, amount and enable controls on the FX page, and includes these values in preset snapshots. The effect defaults OFF. Native response tests and native/WASM parity vectors are added; the first native/WASM CI suite passed, but no listening test on iPhone or FM-1 hardware has been performed.
+- **YIN F0 estimator:** the former JavaScript difference/CMND loop has been ported to `dsp-core/src/fm1_pitch_detector.c`. The AudioWorklet now feeds the shared WASM detector sample-by-sample; the firmware adapter calls the same C implementation. Native tests and a native/WASM reference vector are added; voice/noise fixture validation and target CPU profiling remain pending.
 - **Preset allocation:** WebPlayer now treats slots 1–12 as the current factory set, slot 13 as a protected reserved placeholder (patch content still needs confirmation), and slots 14–16 as the three user slots. The placeholder is deliberately non-writable; no existing factory patch is overwritten.
 - **Validation:** browser and AudioWorklet syntax checks and the preset-bank schema validation passed on the preceding CI attempt. Native DSP build, WASM parity, sanitizer and CodeQL results for the latest source revision are pending.
 
@@ -26,7 +27,7 @@ The following modules are already present in the default-branch source and are c
 |---|---|---|
 | Scale quantization and target-note slew | `fm1_pitch.c` | F0 estimator is a separate shared module |
 | YIN F0 estimator | `fm1_pitch_detector.c` | Shared first-pass port on this branch; hardware voice/noise listening validation pending |
-| Voiced-confidence / octave-jump guard | `fm1_pitch.c` | Guards the browser estimator output; does not itself estimate F0 |
+| Voiced-confidence / octave-jump guard | `fm1_pitch.c` | Guards the shared detector output; it remains a separate stage from F0 estimation |
 | Dual-head pitch shifter | `fm1_pitch_shifter.c` | Time-domain first pass; formant preservation and vocal quality are not established |
 | Input gain, 70 Hz HPF, gate and compressor | `fm1_dynamics.c` | Current parameter set is intentionally compact |
 | Four-band EQ | `fm1_eq.c` | Four fixed musical bands, not a fully parametric EQ |
@@ -35,10 +36,9 @@ The following modules are already present in the default-branch source and are c
 
 The following remain gaps or platform-specific work:
 
-- Formant-preserving pitch processing, harmony voices, doubling, delay and reverb: not yet shared and verified. YIN F0 estimation has been ported to the shared C core on this branch; see current branch progress.
 - Output gain and final peak ceiling: WebPlayer only on `main`; an open PR proposes a shared implementation and must be reviewed before reuse.
 - Robot / telephone / feedback character path: WebPlayer only.
-- Formant-preserving pitch processing, harmony voices, doubling, delay and reverb: not yet shared and verified. The split-band de-esser and YIN estimator have been added on this branch; see current branch progress.
+- Formant-preserving pitch processing, harmony voices, doubling, delay and reverb: not yet shared and verified.
 - Browser capture, microphone permissions, monitor and recording: browser adapter; not a firmware capability.
 - FM-1 hardware audio input/output, codec path, SDK/ABI, MCU budget and recovery process: unverified.
 
@@ -91,10 +91,10 @@ The exact order of EQ, de-esser and compression may be user-selectable in a late
 
 **De-esser (first new effect module; implemented on this branch, validation pending):**
 
-- Parameter IDs: `deesser.enabled`, `deesser.threshold_db`, `deesser.frequency_hz`, `deesser.amount`, `deesser.attack_ms`, `deesser.release_ms`.
+- Parameter IDs: `deesser.enabled`, `deesser.threshold`, `deesser.frequency`, `deesser.amount` (all controls use the validated 0–127 range except the boolean enable flag).
 - Initial design: split-band high-frequency detector and controlled high-band attenuation, not a broadband volume dip.
 - Frequency range must be clamped below Nyquist with a safe margin.
-- Detector envelope must have separate attack/release smoothing and a bounded maximum gain reduction.
+- Detector envelope uses fixed v1 attack/release smoothing (1.5 ms / 75 ms); gain reduction uses 3 ms / 90 ms smoothing. These are internal constants in v1, not exposed controls. Maximum attenuation is bounded at 12 dB.
 - Tests: steady sibilant-band tone, non-sibilant low-frequency tone, mixed voice-like signal, silence, transient consonant, parameter extremes, sample-rate changes and NaN/Inf input.
 - Acceptance: sibilance reduction is measurable while low-band level remains substantially unchanged; no pumping or clicks on enable/bypass.
 - Firmware: same C state/configure/process functions; no heap allocation. Add only after CPU and RAM profiling on the actual target.
