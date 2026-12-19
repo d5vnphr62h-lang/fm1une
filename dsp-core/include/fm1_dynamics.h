@@ -41,6 +41,7 @@ typedef struct {
  * compressor threshold: -36..-6 dB; ratio: 1:1..8:1;
  * makeup: 0..+12 dB. High-pass is fixed at 70 Hz.
  */
+void fm1_dynamics_init(Fm1DynamicsState *state);
 int fm1_dynamics_configure(Fm1DynamicsState *state,
                            uint32_t sample_rate,
                            unsigned input_gain,
