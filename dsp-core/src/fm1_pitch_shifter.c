@@ -61,8 +61,8 @@ float fm1_pitch_shifter_process(Fm1PitchShifter *state,
 
     const float x = isfinite(input) ? input : 0.0f;
     float safe_ratio = isfinite(ratio) ? ratio : 1.0f;
-    if (safe_ratio < 0.5f) safe_ratio = 0.5f;
-    else if (safe_ratio > 2.0f) safe_ratio = 2.0f;
+    if (safe_ratio < 0.25f) safe_ratio = 0.25f;
+    else if (safe_ratio > 4.0f) safe_ratio = 4.0f;
 
     const float difference = safe_ratio - 1.0f;
     const float absolute_difference = fabsf(difference);
