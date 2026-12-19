@@ -1,5 +1,5 @@
 import { Fm1ChainScheduler } from './fm1-chain-planner.mjs';
-import { Fm1LiveVoiceController } from './live-voice-controller.mjs';
+import { Fm1LiveVoiceController, inspectAudioInputTrack } from './live-voice-controller.mjs';
 const WHITE = [48,50,52,53,55,57,59,60,62,64,65,67,69,71,72,74];
 const BLACK = [[49,6.25,'OP1'],[51,12.5,'OP2'],[54,18.75,'OP3'],[56,31.25,'OP4'],[58,37.5,'OP5'],[61,50,'OP6'],[63,56.25,'PIT'],[66,62.5,'GLD'],[68,75,'MONO'],[70,81.25,'POLY'],[73,93.75,'']];
 
@@ -112,7 +112,7 @@ const CC = {root:20,scale:21,retune:22,flex:23,humanize:24,vibrato:25,inputGain:
 const SCALE_MASKS = {0:0xAB5,1:0x5AD,2:0xFFF};
 const $ = (id) => document.getElementById(id);
 const state = {
-  sourceMode:'mic',deviceId:'',running:false,starting:false,fmControlSource:'virtual',wiredHeadphonesConfirmed:false,octaveShift:0,targetNote:null,
+  sourceMode:'mic',deviceId:'',running:false,starting:false,fmControlSource:'virtual',wiredHeadphonesConfirmed:false,inputTrackDiagnostics:null,octaveShift:0,targetNote:null,
   retune:24,flex:48,humanize:12,vibrato:0,inputGain:96,outputLevel:100,
   gateThreshold:24,compThreshold:76,compRatio:24,compMakeup:0,eqHighpass:24,eqLowMid:64,eqPresence:64,eqAir:0,
   root:0,scale:0,bypass:false,monitorEnabled:false,feedbackEnabled:false,recording:false,rms:0,peak:0,clipped:false,f0Hz:0,detectedMidi:null,pitchConfidence:0,pitchTargetMidi:null,pitchCents:0,correctionRatio:1,
@@ -315,7 +315,7 @@ async function stopAudio(){
   if(fileObjectUrl){URL.revokeObjectURL(fileObjectUrl);fileObjectUrl=null;}
   let closePromise=Promise.resolve();
   if(audioContext){const ctx=audioContext;audioContext=null;closePromise=ctx.close().catch(()=>{});}
-  state.rms=0;state.peak=0;state.clipped=false;state.f0Hz=0;state.detectedMidi=null;state.pitchConfidence=0;state.pitchTargetMidi=null;state.pitchCents=0;state.monitorEnabled=false;state.feedbackEnabled=false;
+  state.rms=0;state.peak=0;state.clipped=false;state.f0Hz=0;state.detectedMidi=null;state.pitchConfidence=0;state.pitchTargetMidi=null;state.pitchCents=0;state.monitorEnabled=false;state.feedbackEnabled=false;state.inputTrackDiagnostics=null;
   $('feedback-button').setAttribute('aria-pressed','false');$('feedback-button').textContent='FB OFF';
   $('monitor-button').setAttribute('aria-pressed','false');$('monitor-button').textContent='MONITOR OFF';
   $('audio-led').classList.remove('on');$('audio-status').textContent='INPUT OFF';
@@ -352,6 +352,8 @@ function startAudio({forceRestart=false,deviceId=state.deviceId}={}){
     let micPromise=null;
     try{
       audioContext=new Ctx({latencyHint:'interactive'});
+      // Ask iOS WebKit for a recording-capable route when the Audio Session API exists.
+      try{if(navigator.audioSession&&'type' in navigator.audioSession)navigator.audioSession.type='play-and-record';}catch{}
       // These two operations are deliberately started before any await.
       const resumePromise=audioContext.resume().catch(()=>{});
       if(state.sourceMode==='mic'){
@@ -403,6 +405,7 @@ function startAudio({forceRestart=false,deviceId=state.deviceId}={}){
       }else{
         mediaStream=await micPromise;
         if(generation!==startGeneration)throw new DOMException('Start cancelled','AbortError');
+        state.inputTrackDiagnostics=inspectAudioInputTrack(mediaStream.getAudioTracks?.()[0]);
         sourceNode=audioContext.createMediaStreamSource(mediaStream);
       }
       sourceNode.connect(workletNode);workletNode.connect(audioContext.destination);
@@ -419,8 +422,12 @@ function startAudio({forceRestart=false,deviceId=state.deviceId}={}){
       $('audio-led').classList.add('on');
       $('audio-status').textContent=state.sourceMode==='file'?'FILE INPUT ACTIVE':'MIC INPUT ACTIVE';
       setStatus(state.sourceMode==='file'?'FILE INPUT':'MIC INPUT');
+      if(state.sourceMode==='mic'){
+        const track=state.inputTrackDiagnostics||{};
+        $('engine-status').textContent='MIC TRACK · '+(track.sampleRate?track.sampleRate+' HZ':'RATE N/A')+' · '+(track.channelCount?track.channelCount+' CH':'CHANNELS N/A');
+        await refreshInputDevices();
+      }
       if(!sharedDspModule)$('engine-status').textContent='PITCH DSP OFF · METER ONLY · '+dspFallbackReason;
-      if(state.sourceMode==='mic')await refreshInputDevices();
       return true;
     }catch(error){
       micPromise?.then(stream=>stream.getTracks().forEach(t=>t.stop()),()=>{});
@@ -579,7 +586,7 @@ if(new URLSearchParams(window.location.search).has('diag')){
           monitorEnabled:state.monitorEnabled,
           bypass:state.bypass,
           rms:state.rms,
-          outputRoute:$('output-route')?.value||'system'
+          outputRoute:$('output-route')?.value||'system',\n          inputTrack:state.inputTrackDiagnostics,\n          audioSessionType:navigator.audioSession?.type||'unavailable'
         })
       },
       workletUrl:new URL('./worklet/fm1-media-processor.js',import.meta.url),
