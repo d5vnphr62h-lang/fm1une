@@ -632,8 +632,8 @@ function bindUi(){
   $('midi-input-port').addEventListener('change',e=>{selectedMidiInputId=e.target.value;refreshMidi();});
   $('midi-output-port').addEventListener('change',e=>{selectedMidiOutputId=e.target.value;refreshMidi();});
   ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup','seqBpm','seqSwing','seqLength','seqLoop',...EXT_CONTROL_IDS].forEach(id=>$(id).addEventListener('input',()=>{syncControls();sendCc(id,$(id).value);}));
-  $('oct-down').addEventListener('click',()=>{state.octaveShift=Math.max(-2,state.octaveShift-1);updateTarget();});
-  $('oct-up').addEventListener('click',()=>{state.octaveShift=Math.min(2,state.octaveShift+1);updateTarget();});
+  $('oct-down').addEventListener('click',()=>{state.voiceTranspose=Math.max(-12,state.voiceTranspose-1);$('voiceTranspose').value=String(state.voiceTranspose);syncControls();updateTarget();});
+  $('oct-up').addEventListener('click',()=>{state.voiceTranspose=Math.min(12,state.voiceTranspose+1);$('voiceTranspose').value=String(state.voiceTranspose);syncControls();updateTarget();});
   document.querySelectorAll('[data-page]').forEach(b=>b.addEventListener('click',()=>{
     setPage(b.dataset.page);
   }));
