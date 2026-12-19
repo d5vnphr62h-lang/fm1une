@@ -214,7 +214,8 @@ export class Fm1ChainScheduler {
       );
       if (startMic && !active) {
         // Invoke before the first await in this method to preserve user activation.
-        const started = this.voice.start(deviceId, plan);\n        return Promise.resolve(started).then(() => plan);
+        const started = this.voice.start(deviceId, plan);
+        return Promise.resolve(started).then(() => plan);
       }
 
       if (typeof this.voice.sync === 'function') this.voice.sync(plan.dspPlan, plan);
