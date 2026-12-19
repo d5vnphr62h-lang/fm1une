@@ -341,7 +341,9 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     const targetMidi = untransposedTarget === null ? null
       : Math.max(0, Math.min(127, untransposedTarget + this.params.voiceTranspose));
     const cents = (midi - targetMidi) * 100;
-    if (confidence >= 0.72 && targetMidi !== null && this.params.mode !== 'bypass' && !this.params.bypass) {
+    const sourcePitchClass=((Math.round(midi)%12)+12)%12;
+    const noteBypassed=this.params.pitchOctaveLink&&Boolean(this.params.pitchBypassMask&(1<<sourcePitchClass));
+    if (confidence >= (0.90-(this.params.pitchTracking/100)*0.40) && targetMidi !== null && this.params.mode !== 'bypass' && !this.params.bypass && !noteBypassed) {
       const sourceMidi = Math.max(0, Math.min(127, Math.round(midi)));
       const errorCents = (targetMidi - midi) * 100 + this.params.pitchDetuneCents;
       const flexDeadband = this.params.pitchMode === 'edge' ? 0 : this.params.flex * (45 / 127);
@@ -357,6 +359,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       );
       this.unvoicedFrames = 0;
     } else {
+      if(noteBypassed){this.pitchRatioTarget=1;this.sharedDsp.resetPitch();}
       this.unvoicedFrames++;
       if (this.unvoicedFrames > 3) {
         this.pitchRatioTarget = 1;
@@ -374,7 +377,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     if (!Number.isFinite(midi)) return null;
     const source=Math.round(midi);
     const pc=((source%12)+12)%12;
-    if(this.params.pitchBypassMask&(1<<pc))return source;
+    if(this.params.pitchOctaveLink&&(this.params.pitchBypassMask&(1<<pc)))return source;
     const quantized=this.sharedDsp.quantizeMidi(source,this.params.rootPc,this.params.scaleMask);
     return Math.max(0,Math.min(127,quantized));
   }
