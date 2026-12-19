@@ -51,7 +51,7 @@ int main(void)
     assert(fm1_dynamics_configure(&state, SAMPLE_RATE, 127u, 127u,
                                   127u, 0u, 0u, 1u) == 1);
     const float closed_rms = run_sine_rms(&state, 1000.0f, 0.01f,
-                                          SAMPLE_RATE / 2u, SAMPLE_RATE / 10u);
+                                          SAMPLE_RATE, SAMPLE_RATE / 2u);
     assert(closed_rms < 0.001f);
     const float open_rms = run_sine_rms(&state, 1000.0f, 0.5f,
                                         SAMPLE_RATE / 2u, SAMPLE_RATE / 10u);
