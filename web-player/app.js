@@ -591,7 +591,9 @@ if(new URLSearchParams(window.location.search).has('diag')){
           monitorEnabled:state.monitorEnabled,
           bypass:state.bypass,
           rms:state.rms,
-          outputRoute:$('output-route')?.value||'system',\n          inputTrack:state.inputTrackDiagnostics,\n          audioSessionType:navigator.audioSession?.type||'unavailable'
+          outputRoute:$('output-route')?.value||'system',
+          inputTrack:state.inputTrackDiagnostics,
+          audioSessionType:navigator.audioSession?.type||'unavailable'
         })
       },
       workletUrl:new URL('./worklet/fm1-media-processor.js',import.meta.url),
