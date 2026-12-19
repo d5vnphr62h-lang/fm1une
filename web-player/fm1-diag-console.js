@@ -32,7 +32,7 @@ export function validatePresetBank(data, expectedSlots = []) {
   return {
     valid: data?.contract_version === 1 &&
       typeof data?.schema_version === 'string' &&
-      presets.length === expectedSlots.length &&
+      (expectedSlots.length === 0 ? presets.length > 0 : presets.length === expectedSlots.length) &&
       slotsMatch && unique.size === ids.length && entriesValid,
     count: presets.length,
     ids,
@@ -42,9 +42,9 @@ export function validatePresetBank(data, expectedSlots = []) {
 }
 
 export function inspectWorkletResponse({ ok, contentType = '', body = '' }) {
-  const looksHtml = /^\\s*(?:<!doctype\\s+html|<html|<head|<body)/i.test(body);
-  const hasRegistration = /registerProcessor\\s*\\(/.test(body);
-  const javascriptMime = /^(?:text|application)\\/(?:java|ecma)script(?:\\s*;|$)/i.test(contentType.trim());
+  const looksHtml = /^\s*(?:<!doctype\s+html|<html|<head|<body)/i.test(body);
+  const hasRegistration = /registerProcessor\s*\(/.test(body);
+  const javascriptMime = /^(?:text|application)\/(?:java|ecma)script(?:\s*;|$)/i.test(contentType.trim());
   return {
     valid: Boolean(ok && javascriptMime && !looksHtml && hasRegistration),
     looksHtml,
@@ -142,7 +142,7 @@ export class Fm1DiagnosticConsole {
 
   _render() {
     if (!this.logEl) return;
-    this.logEl.textContent = this.logs.join('\\n') || 'Klaar voor diagnose.';
+    this.logEl.textContent = this.logs.join('\n') || 'Klaar voor diagnose.';
     this.logEl.scrollTop = this.logEl.scrollHeight;
   }
 
@@ -308,7 +308,7 @@ export class Fm1DiagnosticConsole {
   }
 
   async copyLog() {
-    const text = this.logs.join('\\n');
+    const text = this.logs.join('\n');
     if (!text) {
       this.log('CLIPBOARD', false, 'Geen logregels om te kopiëren');
       return;
