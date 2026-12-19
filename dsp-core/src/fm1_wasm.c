@@ -7,6 +7,7 @@
 #include "fm1_eq.h"
 #include "fm1_deesser.h"
 #include "fm1_pitch_detector.h"
+#include "fm1_character.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -19,6 +20,7 @@ static Fm1DynamicsState dynamics_state;
 static Fm1EqState eq_state;
 static Fm1DeEsserState deesser_state;
 static Fm1PitchDetectorState pitch_detector_state;
+static Fm1CharacterState character_state;
 
 int fm1_wasm_pitch_detector_init(unsigned sample_rate)
 {
@@ -103,6 +105,21 @@ void fm1_wasm_dynamics_reset(void)
 float fm1_wasm_dynamics_process(float input)
 {
     return fm1_dynamics_process(&dynamics_state, input);
+}
+
+int fm1_wasm_character_configure(unsigned sample_rate, unsigned mode)
+{
+    return fm1_character_configure(&character_state, (uint32_t)sample_rate, mode);
+}
+
+void fm1_wasm_character_reset(void)
+{
+    fm1_character_reset(&character_state);
+}
+
+float fm1_wasm_character_process(float input)
+{
+    return fm1_character_process(&character_state, input);
 }
 
 int fm1_wasm_deesser_configure(unsigned sample_rate, unsigned threshold, unsigned frequency, unsigned amount, unsigned enabled)
