@@ -81,7 +81,7 @@ int main(void)
     (void)fm1_pitch_detector_estimate(&native_detector,
                                       &detector_hz, &detector_confidence);
 
-    Fm1CharacterState native_character;
+    Fm1CharacterState native_character = {0};
     float character_robot_mid = 0.0f, character_robot_tail = 0.0f;
     float character_telephone_mid = 0.0f, character_telephone_tail = 0.0f;
     (void)fm1_character_configure(&native_character, 48000u,
