@@ -141,7 +141,7 @@ export class Fm1DiagnosticConsole {
   log(tag, ok, message) {
     const ts = new Date().toISOString().slice(11, 23);
     const safeTag = String(tag).replace(/[^A-Z0-9 _.-]/gi, '').slice(0, 32);
-    const safeMessage = String(message).replace(/(?:Bearer|token|password|authorization)\s*[:=]\s*\S+/gi, '$1=[redacted]').replace(/https?:\/\/[^\s?]+\?[^\s]+/gi, '[URL with query redacted]').slice(0, 500);
+    const safeMessage = String(message).replace(/(Bearer|token|password|authorization)\s*[:=]\s*\S+/gi, '$1=[redacted]').replace(/https?:\/\/[^\s?]+\?[^\s]+/gi, '[URL with query redacted]').slice(0, 500);
     this.logs.push(`${ts} [${ok ? 'OK' : 'ERR'}] ${safeTag}: ${safeMessage}`);
     if (this.logs.length > 120) this.logs.shift();
     this._render();
@@ -182,7 +182,7 @@ export class Fm1DiagnosticConsole {
     const snapshot = this.controller?.getSnapshot?.() ?? null;
     const sessionType = navigator.audioSession?.type ?? 'n/a';
     const secure = Boolean(window.isSecureContext);
-    const route = `session=${sessionType} baseLatency=${snapshot?.baseLatency ?? this.testCtx?.baseLatency ?? 'n/a'} outputLatency=${snapshot?.outputLatency ?? this.testCtx?.outputLatency ?? 'n/a'} routeSelection=${snapshot?.outputRoute ?? 'browser/system'}`;
+    const route = `session=${sessionType} baseLatency=${snapshot?.baseLatency ?? 'n/a'} outputLatency=${snapshot?.outputLatency ?? 'n/a'} routeSelection=${snapshot?.outputRoute ?? 'browser/system'}`;
     this.log('ENV', secure, `secure=${secure} ${route}`);
     if (snapshot) {
       this.log('LIVE_APP', true,
@@ -351,7 +351,7 @@ export class Fm1DiagnosticConsole {
       `MIDI: api=${Boolean(snapshot.hasWebMidi)} input=${Boolean(snapshot.midiInputConnected)} output=${Boolean(snapshot.midiOutputConnected)} inPorts=${snapshot.midiInputCount ?? 'n/a'} outPorts=${snapshot.midiOutputCount ?? 'n/a'}`,
       '', 'Event log:', this.logs.slice(-60).join('\\n')
     ].join('\\n').slice(0, 6500);
-    const url = 'https://github.com/d5vnphr62h-lang/fm1une/issues/new?' + new URLSearchParams({title:'WebPlayer diagnostic report',body:report,labels:'bug'}).toString();
+    const url = 'https://github.com/d5vnphr62h-lang/fm1une/issues/new?' + new URLSearchParams({title:'WebPlayer diagnostic report',body:report}).toString();
     this.log('GITHUB_DRAFT', true, 'Opent een vooraf ingevuld issue; controleer en verstuur pas op GitHub. Alleen technische status en maximaal 60 logregels; geen audio of bestanden.');
     window.open(url, '_blank', 'noopener,noreferrer');
   }
