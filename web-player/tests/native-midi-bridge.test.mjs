@@ -7,6 +7,7 @@ function fakeBridge() {
   let ports = { inputs: [{ id: 'usb-in', name: 'FM-1 IN' }], outputs: [{ id: 'usb-out', name: 'FM-1 OUT' }] };
   const sent = [];
   return {
+    version: 1,
     sent,
     setEventHandler(fn) { handler = fn; },
     emit(event) { handler?.(event); },

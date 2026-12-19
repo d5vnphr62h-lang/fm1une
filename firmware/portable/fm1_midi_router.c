@@ -28,7 +28,7 @@ int fm1_midi_router_push(Fm1MidiRouter *router, const Fm1MidiEvent *event)
     if (enqueue_raw(router, event)) return 1;
 
     /* Fail safe: discard stale queued events and force downstream note release. */
-    router->dropped_events++;
+    router->dropped_events += (uint32_t)router->count + 1u;
     router->overflow_resyncs++;
     router->head = 0u;
     router->tail = 0u;
