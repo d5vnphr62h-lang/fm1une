@@ -11,9 +11,9 @@ Both use contract version 1 and are validated against `schemas/fm1une-preset-ban
 
 ## Important implementation boundary
 
-These files are **preset metadata, not yet executable presets**. The current WebPlayer has its own 12 factory presets and four user slots. The imported X/H banks are not silently injected into that selector.
+These files are **preset metadata, not yet executable presets**. The current WebPlayer has 12 concrete factory presets, slot 13 as a protected reserved placeholder (the corresponding existing patch content still needs confirmation), and exactly three user slots in positions 14–16. Slot 13 is non-writable; the user save path cannot overwrite slots 1–13. The imported X/H banks are not silently injected into that selector.
 
-The imported parameter vocabulary includes `deesser.amount`, `character.drive` and `fx.mix`, alongside controls whose units differ from the current WebPlayer's normalized 0–127 UI values. A `profile_scope: "shared_c11"` label in source JSON is not proof that every field is implemented identically in the portable C engine and the browser. Before making a bank loadable, each field needs an explicit unit/range mapping and a parity row backed by native C, WASM and firmware-adapter tests.
+The imported parameter vocabulary includes `deesser.amount`, `character.drive` and `fx.mix`, alongside controls whose units differ from the current WebPlayer's normalized 0–127 UI values. A split-band de-esser and first-pass robot/telephone character modes now exist in the shared C/WASM/native-adapter core on PR #13, but this does not automatically make the imported metadata bank loadable. A `profile_scope: "shared_c11"` label in source JSON is not proof that every field is implemented identically. Before making a bank loadable, each field needs an explicit unit/range mapping and a parity row backed by native C, WASM and firmware-adapter tests.
 
 ## Diagnostic URLs
 
