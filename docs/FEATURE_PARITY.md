@@ -17,7 +17,7 @@ Rule: a feature is not called shared/complete until the same portable implementa
 | Output gain and hard peak ceiling | JavaScript AudioWorklet | Not implemented | Web-only legacy implementation | Not at parity; current ceiling is a hard clamp |
 | Four-band EQ | AudioWorklet calls WASM EQ API | Native firmware runtime adapter | `dsp-core/src/fm1_eq.c` | Shared and tested: high-pass, low-mid, presence and air shelf; four biquad sections with canonical 0–127 mapping |
 | Split-band de-esser | AudioWorklet calls WASM de-esser API | Native firmware runtime adapter | `dsp-core/src/fm1_deesser.c` | Shared implementation and native/WASM parity tests passed in CI run #124. Independent high-band detector, 2.5–6 kHz split (Nyquist-clamped), 0–12 dB bounded attenuation; default OFF pending listening tests |
-| Robot ring modulation / telephone filter | AudioWorklet calls WASM character API | Native firmware runtime adapter | `dsp-core/src/fm1_character.c` | Shared first-pass character modes; native/WASM parity tests added, listening validation pending |
+| Robot ring modulation / telephone filter | AudioWorklet calls WASM character API | Native firmware runtime adapter | `dsp-core/src/fm1_character.c` | Shared first-pass character modes; native/WASM parity tests passed in CI run #140, listening validation pending |
 | Feedback / saturation effects | JavaScript AudioWorklet | Not implemented | Web-only legacy implementation | Not at parity |
 | Microphone/file capture, monitor and recording | Browser adapter | Hardware audio path unverified | Platform adapters | Platform-specific; firmware blocked on hardware facts |
 | 27-key visual control surface | Browser UI | Physical 27-key map not verified | UI/HAL adapters | Visual constraint retained; physical map unverified |
@@ -26,7 +26,7 @@ Rule: a feature is not called shared/complete until the same portable implementa
 ## Verified in this branch
 
 - Strict native C11 build with `-Wall -Wextra -Wpedantic -Werror`.
-- Native unit tests for YIN F0 estimation, pitch quantization, absolute-note pitch slew, voiced-confidence hysteresis/octave-jump rejection, fixed-memory pitch shifting, input dynamics (HPF/gate/compressor), four-band EQ response, split-band de-esser response, sequence sanitization/timing/advance/tie/rest resolution, WASM ABI wrappers and firmware runtime adapter.
+- Native unit tests for YIN F0 estimation, pitch quantization, absolute-note pitch slew, voiced-confidence hysteresis/octave-jump rejection, fixed-memory pitch shifting, input dynamics (HPF/gate/compressor), four-band EQ response, split-band de-esser response, robot/telephone character behavior, sequence sanitization/timing/advance/tie/rest resolution, WASM ABI wrappers and firmware runtime adapter.
 - Emscripten build of a self-contained WebAssembly module from the same C sources.
 - Node WebAssembly parity tests compare quantization, pitch ratio, pitch guard transitions, pitch-shifter, dynamics and EQ output samples, sequence timing/advance and tie/rest resolution directly against a native C reference-vector executable.
 - AudioWorklet startup fails closed if the shared WASM module or required exports are missing.
