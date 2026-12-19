@@ -11,7 +11,7 @@ test('FM1 surface assigns the extended controls to compact pages',()=>{
 test('encoder conversion is bounded and returns semantic values',()=>{
  assert.equal(decodeFm1Encoder('pitch.input_type',127),'instrument');
  assert.equal(decodeFm1Encoder('pitch.tracking',127),100);
- assert.equal(decodeFm1Encoder('pitch.detune_cents',0),-102);
+ assert.equal(decodeFm1Encoder('pitch.detune_cents',0),-100);
  assert.equal(decodeFm1Encoder('voice.throat_pct',127),190);
  assert.equal(decodeFm1Encoder('pitch.octave_sync',127),true);
 });
