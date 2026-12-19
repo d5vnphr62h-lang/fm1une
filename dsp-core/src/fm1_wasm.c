@@ -3,6 +3,7 @@
 #include "fm1_pitch.h"
 #include "fm1_sequence.h"
 #include "fm1_pitch_shifter.h"
+#include "fm1_dynamics.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -11,6 +12,7 @@
 static Fm1PitchSlew pitch_state;
 static Fm1PitchShifter pitch_shifter;
 static Fm1PitchGuard pitch_guard;
+static Fm1DynamicsState dynamics_state;
 
 void fm1_wasm_pitch_guard_reset(void)
 {
@@ -42,6 +44,33 @@ void fm1_wasm_pitch_shifter_reset(void)
 float fm1_wasm_pitch_shifter_process(float input, float ratio)
 {
     return fm1_pitch_shifter_process(&pitch_shifter, input, ratio);
+}
+
+int fm1_wasm_dynamics_configure(unsigned sample_rate,
+                                    unsigned input_gain,
+                                    unsigned gate_threshold,
+                                    unsigned compressor_threshold,
+                                    unsigned compressor_ratio,
+                                    unsigned compressor_makeup,
+                                    unsigned enabled)
+{
+    if (dynamics_state.initialized == 0u) {
+        fm1_dynamics_init(&dynamics_state);
+    }
+    return fm1_dynamics_configure(&dynamics_state, (uint32_t)sample_rate,
+                                  input_gain, gate_threshold,
+                                  compressor_threshold, compressor_ratio,
+                                  compressor_makeup, enabled);
+}
+
+void fm1_wasm_dynamics_reset(void)
+{
+    fm1_dynamics_reset(&dynamics_state);
+}
+
+float fm1_wasm_dynamics_process(float input)
+{
+    return fm1_dynamics_process(&dynamics_state, input);
 }
 
 int fm1_wasm_quantize_midi(int midi_note, unsigned root_pc, unsigned scale_mask)
