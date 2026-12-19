@@ -3,6 +3,7 @@
 #include "fm1_pitch_shifter.h"
 #include "fm1_dynamics.h"
 #include "fm1_eq.h"
+#include "fm1_deesser.h"
 
 #include <stdio.h>
 
@@ -53,6 +54,18 @@ int main(void)
         if (i == 8191u) eq_tail = output;
     }
 
+    Fm1DeEsserState native_deesser;
+    fm1_deesser_init(&native_deesser);
+    (void)fm1_deesser_configure(&native_deesser, 48000u, 64u, 64u, 100u, 1u);
+    float deesser_mid = 0.0f, deesser_tail = 0.0f;
+    for (unsigned i = 0u; i < 8192u; ++i) {
+        const int sample_step = (int)((i * 23u) % 127u) - 63;
+        const float input = (float)sample_step / 90.0f;
+        const float output = fm1_deesser_process(&native_deesser, input);
+        if (i == 3000u) deesser_mid = output;
+        if (i == 8191u) deesser_tail = output;
+    }
+
     fm1_wasm_pitch_ratio_reset();
     const float ramp_first = fm1_wasm_pitch_ratio_update(69u, 72, 127u, 0.005f, 0.0f);
 
@@ -84,6 +97,7 @@ int main(void)
            (double)pitch_shift_mid, (double)pitch_shift_tail,
            (double)dynamics_mid, (double)dynamics_tail,
            (double)eq_mid, (double)eq_tail,
+           (double)deesser_mid, (double)deesser_tail,
            (double)guard_enter, (double)guard_transient, (double)guard_confirm, (double)guard_follow,
            fm1_wasm_sequence_resolve_note(60, 67, 1u),
            fm1_wasm_sequence_resolve_note(60, -1, 0u),
