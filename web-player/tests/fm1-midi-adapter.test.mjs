@@ -90,3 +90,22 @@ test('selected output disconnect is detected and clears only its captured routes
   assert.equal(a.sendNoteOff(token),false);
   assert.equal(a.outputNotes.size,0);
 });
+
+
+test('iOS Web MIDI host bridge is accepted when requestMIDIAccess is injected', async () => {
+  const output = port('fm1-ios-out', 'M-VAVE FM-1', 'output');
+  const access = midiAccess([], [output]);
+  const nav = {
+    userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 27_3 like Mac OS X) AppleWebKit/605.1.15 Version/27.3 Mobile/15E148 Safari/604.1',
+    maxTouchPoints: 5,
+    requestMIDIAccess: async () => access
+  };
+  const a = new Fm1MidiAdapter({ navigator: nav, storage: storage() });
+  const result = await a.connect();
+  assert.equal(result.ok, true, 'the adapter uses the host-provided MIDI API rather than rejecting iOS by user-agent');
+  assert.equal(a.selectOutput('fm1-ios-out'), true);
+  const token = a.sendNoteOn(1, 60, 100, 'ios-host-test');
+  assert.ok(token);
+  assert.equal(a.sendNoteOff(token), true);
+  assert.deepEqual(output.sent, [[0x90, 60, 100], [0x80, 60, 0]]);
+});
