@@ -26,12 +26,17 @@ static float db_to_linear(float db)
 
 static void reset_envelopes(Fm1DynamicsState *state)
 {
-    state->hp_previous_input = 0.0f;
-    state->hp_previous_output = 0.0f;
     state->gate_envelope = 0.0f;
     state->gate_gain = 1.0f;
     state->compressor_envelope = 0.0f;
     state->compressor_gain = 1.0f;
+}
+
+static void reset_all(Fm1DynamicsState *state)
+{
+    state->hp_previous_input = 0.0f;
+    state->hp_previous_output = 0.0f;
+    reset_envelopes(state);
 }
 
 int fm1_dynamics_configure(Fm1DynamicsState *state,
@@ -83,8 +88,9 @@ int fm1_dynamics_configure(Fm1DynamicsState *state,
     state->enabled = (uint8_t)(enabled != 0u);
     state->initialized = 1u;
 
-    if (was_initialized == 0u || was_enabled != state->enabled ||
-        old_sample_rate != sample_rate) {
+    if (was_initialized == 0u || old_sample_rate != sample_rate) {
+        reset_all(state);
+    } else if (was_enabled != state->enabled) {
         reset_envelopes(state);
     }
     return 1;
@@ -93,7 +99,7 @@ int fm1_dynamics_configure(Fm1DynamicsState *state,
 void fm1_dynamics_reset(Fm1DynamicsState *state)
 {
     if (state == NULL || state->initialized == 0u) return;
-    reset_envelopes(state);
+    reset_all(state);
 }
 
 float fm1_dynamics_process(Fm1DynamicsState *state, float input)
@@ -103,6 +109,8 @@ float fm1_dynamics_process(Fm1DynamicsState *state, float input)
 
     float sample = finite_input * state->input_gain;
     if (state->enabled == 0u) {
+        state->hp_previous_input = sample;
+        state->hp_previous_output = 0.0f;
         reset_envelopes(state);
         return sample;
     }
