@@ -286,10 +286,10 @@ export class Fm1DiagnosticConsole {
     });
     this.log('WEB_MIDI', caps.webMidiAvailable,
       caps.webMidiAvailable ? 'API beschikbaar; dit bewijst nog geen verbonden MIDI-apparaat' : 'API niet beschikbaar in deze browser; iOS-browsers op WebKit bieden geen Web MIDI');
-    this.log('WEBUSB', caps.webUsbAvailable,
-      caps.webUsbAvailable ? 'WebUSB API beschikbaar; USB-MIDI compatibiliteit is hiermee niet aangetoond' : 'WebUSB API niet beschikbaar');
-    this.log('WEB_BLUETOOTH', caps.webBluetoothAvailable,
-      caps.webBluetoothAvailable ? 'Web Bluetooth API beschikbaar; BLE-MIDI service/compatibiliteit niet aangetoond' : 'Web Bluetooth API niet beschikbaar');
+    this.log('WEBUSB', true,
+      'available=' + caps.webUsbAvailable + '; API-aanwezigheid bewijst geen USB-MIDI-compatibiliteit');
+    this.log('WEB_BLUETOOTH', true,
+      'available=' + caps.webBluetoothAvailable + '; API-aanwezigheid bewijst geen BLE-MIDI-service/compatibiliteit');
     this.log('SECURE_CONTEXT', caps.secureContext, caps.secureContext ? 'HTTPS/secure context actief' : 'Geen secure context');
     return caps;
   }
