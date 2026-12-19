@@ -32,7 +32,11 @@ export class Fm1LiveVoiceController {
     this.lastPlan = plan;
     // startAudio must synchronously invoke AudioContext.resume() and getUserMedia()
     // before its first await; this call is intentionally not deferred.
-    return this.startAudioCallback({ deviceId, plan, forceRestart: false });
+    const result = this.startAudioCallback({ deviceId, plan, forceRestart: false });
+    return Promise.resolve(result).then(value => {
+      if (value === false) throw new Error('AUDIO_START_FAILED');
+      return value;
+    });
   }
 
   sync(params = null, plan = null) {
