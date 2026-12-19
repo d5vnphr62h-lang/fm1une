@@ -2,8 +2,17 @@
 
 #include <math.h>
 #include <stddef.h>
+#include <string.h>
 
 #define FM1_DYNAMICS_PI 3.14159265358979323846f
+
+void fm1_dynamics_init(Fm1DynamicsState *state)
+{
+    if (state == NULL) return;
+    memset(state, 0, sizeof(*state));
+    state->gate_gain = 1.0f;
+    state->compressor_gain = 1.0f;
+}
 
 static float clamp_control(unsigned value)
 {
