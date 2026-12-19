@@ -303,10 +303,14 @@ async function startAudio(){
       micPromise=navigator.mediaDevices.getUserMedia(constraints);
       micPromise.catch(()=>{}); /* fout wordt hieronder afgehandeld via await micPromise */
     }
-    const sharedDspModule=await loadSharedDspModule();
-    await audioContext.audioWorklet.addModule(new URL('./worklet/fm1-media-processor.js',import.meta.url));
+    let sharedDspModule=null,dspFallbackReason='';
+    try{sharedDspModule=await loadSharedDspModule();}catch(error){dspFallbackReason=error.message||'WASM unavailable';}
+    const processorName=sharedDspModule?'fm1-media-processor':'fm1-meter-fallback';
+    await audioContext.audioWorklet.addModule(new URL(sharedDspModule?'./worklet/fm1-media-processor.js':'./worklet/fm1-meter-fallback.js',import.meta.url));
     if(generation!==startGeneration)throw new DOMException('Start cancelled','AbortError');
-    workletNode=new AudioWorkletNode(audioContext,'fm1-media-processor',{numberOfInputs:1,numberOfOutputs:2,outputChannelCount:[1,1],processorOptions:{dspModule:sharedDspModule}});
+    workletNode=new AudioWorkletNode(audioContext,processorName,{numberOfInputs:1,numberOfOutputs:2,outputChannelCount:[1,1],...(sharedDspModule?{processorOptions:{dspModule:sharedDspModule}}:{})});
+    /* Een fout in de processor-constructor komt alleen hier binnen; zonder handler lijkt de invoer 'actief' maar dood. */
+    workletNode.onprocessorerror=()=>{const rate=audioContext?.sampleRate;stopAudio().then(()=>setStatus('DSP PROCESSOR ERROR @'+rate+' HZ'));};
     workletNode.port.onmessage=e=>{
       if(e.data?.type==='meter'){state.rms=e.data.rms;state.peak=e.data.peak;state.clipped=e.data.clipped;drawTft();}
       if(e.data?.type==='pitch'){
@@ -344,6 +348,7 @@ async function startAudio(){
     state.running=true;$('start-button').setAttribute('aria-pressed','true');$('start-button').textContent=state.page==='SEQ'?'SEQ STOP':'STOP';$('audio-led').classList.add('on');
     $('audio-status').textContent=state.sourceMode==='file'?'FILE INPUT ACTIVE':'MIC INPUT ACTIVE';
     setStatus(state.sourceMode==='file'?'FILE INPUT':'MIC INPUT');
+    if(!sharedDspModule)$('engine-status').textContent='PITCH DSP OFF · METER ONLY · '+dspFallbackReason;
     if(state.sourceMode==='mic')await refreshInputDevices();
   }catch(error){
     micPromise?.then(stream=>stream.getTracks().forEach(t=>t.stop()),()=>{}); /* mic nooit open laten na een mislukte start */

@@ -50,3 +50,7 @@ jobs:
         run: node --check web-player/fm1-diag-console.js
       - name: Enforce feature parity contract
         run: node --test web-player/tests/feature-parity.test.mjs
+      - name: Test meter-only fallback worklet
+        run: |
+          node --check web-player/worklet/fm1-meter-fallback.js
+          node --test web-player/tests/meter-fallback.test.mjs
