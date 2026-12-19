@@ -4,7 +4,7 @@ Open the WebPlayer with `?diag=1`, for example:
 
 `https://d5vnphr62h-lang.github.io/fm1une/?diag=1`
 
-The console is opt-in and does not change the normal FM1-physical-layout UI when the query parameter is absent.
+The console is opt-in and does not change the normal FM1-physical-layout UI when the query parameter is absent. When `?diag=1` is present, it starts as a compact **DIAG** button. Expand it to open a dock beside the FM-1 in landscape or below it in portrait; the player resizes into the remaining viewport, so the 27-key keyboard stays visible. **Hide** collapses the panel without deleting the log; tap **DIAG** to reopen it.
 
 ## Run order
 
