@@ -346,7 +346,7 @@ export class Fm1DiagnosticConsole {
     const snapshot = this.controller?.getSnapshot?.() ?? {};
     const report = [
       'FM1UNE WebPlayer diagnostic report (user-reviewed; no audio data)',
-      `Platform: ${snapshot.platform || 'unknown'}; secure=${Boolean(window.isSecureContext)}`,
+      `Platform: ${snapshot.platform || 'unknown'}; secure=${Boolean(window.isSecureContext)} audioContext=${Boolean(snapshot.hasAudioContext)} worklet=${Boolean(snapshot.hasAudioWorklet)} getUserMedia=${Boolean(snapshot.hasGetUserMedia)} webMIDI=${Boolean(snapshot.hasWebMidi)}`,
       `Audio: running=${Boolean(snapshot.running)} context=${snapshot.audioContextState || 'none'} sampleRate=${snapshot.sampleRate || 'n/a'} worklet=${Boolean(snapshot.workletConnected)} dsp=${snapshot.dspMode || 'unknown'} monitor=${Boolean(snapshot.monitorEnabled)} output=${Boolean(snapshot.outputConnected)}`,
       `Pitch: f0=${snapshot.f0Hz || 0} target=${snapshot.pitchTargetMidi ?? 'n/a'} confidence=${Number(snapshot.pitchConfidence || 0).toFixed(2)} ratio=${Number(snapshot.correctionRatio || 1).toFixed(4)}`,
       `MIDI: api=${Boolean(snapshot.hasWebMidi)} input=${Boolean(snapshot.midiInputConnected)} output=${Boolean(snapshot.midiOutputConnected)} inPorts=${snapshot.midiInputCount ?? 'n/a'} outPorts=${snapshot.midiOutputCount ?? 'n/a'}`,
