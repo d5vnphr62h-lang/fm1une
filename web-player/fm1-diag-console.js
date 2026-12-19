@@ -178,6 +178,19 @@ export class Fm1DiagnosticConsole {
     } else {
       this.log('LIVE_APP', false, 'Geen live-app snapshot gekoppeld');
     }
+    const inputTrack = snapshot?.inputTrack;
+    if (inputTrack?.available) {
+      this.log('INPUT_TRACK', true,
+        `sampleRate=${inputTrack.sampleRate ?? 'n/a'} channelCount=${inputTrack.channelCount ?? 'n/a'} deviceIdAvailable=${Boolean(inputTrack.deviceIdAvailable)} groupIdAvailable=${Boolean(inputTrack.groupIdAvailable)} echoCancellation=${inputTrack.echoCancellation ?? 'n/a'} noiseSuppression=${inputTrack.noiseSuppression ?? 'n/a'} autoGainControl=${inputTrack.autoGainControl ?? 'n/a'}`);
+    } else {
+      this.log('INPUT_TRACK', false, 'Geen actieve microfoontrack-instellingen beschikbaar');
+    }
+    const liveSessionType = snapshot?.audioSessionType || sessionType;
+    this.log('AUDIO_SESSION', liveSessionType !== 'unavailable' && liveSessionType !== 'n/a',
+      `type=${liveSessionType}`);
+    if (/iPhone|iPad|iPod/i.test(navigator.userAgent || '')) {
+      this.log('MIC_CAPSULE', false, 'Web APIs identificeren niet welke fysieke iPhone-microfooncapsule actief is; vergelijk alleen meetwaarden per route.');
+    }
     if (!navigator.mediaDevices?.getUserMedia) {
       this.log('MEDIA_DEVICES', false, 'getUserMedia niet beschikbaar');
     } else {
