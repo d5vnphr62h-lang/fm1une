@@ -39,13 +39,16 @@ const pitchDetectorReset = exported('fm1_wasm_pitch_detector_reset');
 const pitchDetectorPush = exported('fm1_wasm_pitch_detector_push');
 const pitchDetectorEstimate = exported('fm1_wasm_pitch_detector_estimate');
 const pitchDetectorConfidence = exported('fm1_wasm_pitch_detector_confidence');
+const characterConfigure = exported('fm1_wasm_character_configure');
+const characterReset = exported('fm1_wasm_character_reset');
+const characterProcess = exported('fm1_wasm_character_process');
 const stepSamples = exported('fm1_wasm_sequence_step_samples');
 const resolveNote = exported('fm1_wasm_sequence_resolve_note');
 const nextIndex = exported('fm1_wasm_sequence_next_index');
 
 test('WASM exports the complete shared DSP ABI', () => {
   for (const [name, fn] of Object.entries({
-    quantize, guardReset, guardUpdate, resetPitch, pitchRatio, pitchShifterInit, pitchShifterReset, pitchShifterProcess, dynamicsConfigure, dynamicsReset, dynamicsProcess, eqConfigure, eqReset, eqProcess, deesserConfigure, deesserReset, deesserProcess, pitchDetectorInit, pitchDetectorReset, pitchDetectorPush, pitchDetectorEstimate, pitchDetectorConfidence, stepSamples, nextIndex, resolveNote
+    quantize, guardReset, guardUpdate, resetPitch, pitchRatio, pitchShifterInit, pitchShifterReset, pitchShifterProcess, dynamicsConfigure, dynamicsReset, dynamicsProcess, eqConfigure, eqReset, eqProcess, deesserConfigure, deesserReset, deesserProcess, pitchDetectorInit, pitchDetectorReset, pitchDetectorPush, pitchDetectorEstimate, pitchDetectorConfidence, characterConfigure, characterReset, characterProcess, stepSamples, nextIndex, resolveNote
   })) assert.equal(typeof fn, 'function', name + ' export missing');
 });
 
@@ -116,6 +119,26 @@ test('WASM four-band EQ is sample-identical to native C vectors', () => {
   assert.ok(Math.abs(middle - nativeVectors.eq_mid) < 1e-5);
   assert.ok(Math.abs(tail - nativeVectors.eq_tail) < 1e-5);
   eqReset();
+});
+
+test('WASM robot and telephone character modes match native C vectors', () => {
+  for (const [mode, midKey, tailKey] of [
+    [1, 'character_robot_mid', 'character_robot_tail'],
+    [2, 'character_telephone_mid', 'character_telephone_tail']
+  ]) {
+    assert.equal(characterConfigure(48000, mode), 1);
+    let middle = 0, tail = 0;
+    for (let i = 0; i < 8192; i++) {
+      const input = Math.fround((((i * 17) % 127) - 63) / 90);
+      const output = characterProcess(input);
+      if (i === 3000) middle = output;
+      if (i === 8191) tail = output;
+    }
+    assert.ok(Math.abs(middle - nativeVectors[midKey]) < 1e-5);
+    assert.ok(Math.abs(tail - nativeVectors[tailKey]) < 1e-5);
+    characterReset();
+  }
+  assert.equal(characterConfigure(7999, 0), 0);
 });
 
 test('WASM YIN F0 detector matches native C reference vector', () => {
