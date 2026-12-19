@@ -320,11 +320,14 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     const detectedF0Hz = sampleRate / period;
     const confidence = Math.max(0, Math.min(1, 1 - center));
     const confidenceFloor = 0.90 - (this.params.pitchTracking / 100) * 0.40;
+    const confidenceExit = Math.max(0, confidenceFloor - 0.15);
     const inSelectedRange = detectedF0Hz >= minHz && detectedF0Hz <= maxHz;
     /* Ignore out-of-range candidates without clearing voiced/jump history.
        In-range confidence is delegated to the shared hysteresis guard. */
+    const guardConfidence = Math.max(0, Math.min(1,
+      0.55 + (confidence - confidenceExit) * (0.17 / Math.max(0.01, confidenceFloor - confidenceExit))));
     const f0Hz = inSelectedRange
-      ? this.sharedDsp.pitchGuardUpdate(detectedF0Hz, confidence)
+      ? this.sharedDsp.pitchGuardUpdate(detectedF0Hz, guardConfidence)
       : 0;
     if (!(f0Hz > 0)) {
       this.unvoicedFrames++;
