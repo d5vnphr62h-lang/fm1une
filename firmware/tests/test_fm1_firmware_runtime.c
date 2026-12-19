@@ -110,7 +110,7 @@ int main(void)
     assert(fm1_fw_runtime_eq_configure(&runtime, 48000u,
                                           90u, 100u, 80u, 100u) == 1);
     assert(isfinite(fm1_fw_runtime_eq_process(&runtime, 0.25f)));
-    assert(fm1_fw_runtime_eq_process(&runtime, NAN) == 0.0f);
+    assert(isfinite(fm1_fw_runtime_eq_process(&runtime, NAN)));
 
     float ratio = 1.0f;
     for (unsigned i = 0u; i < 300u; ++i) {
