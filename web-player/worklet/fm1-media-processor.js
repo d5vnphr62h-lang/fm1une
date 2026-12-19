@@ -10,6 +10,11 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     const wasmExports = wasmInstance.exports;
     const getExport = (name) => wasmExports[name] ?? wasmExports['_' + name];
     this.sharedDsp = {
+      pitchDetectorInit: getExport('fm1_wasm_pitch_detector_init'),
+      pitchDetectorReset: getExport('fm1_wasm_pitch_detector_reset'),
+      pitchDetectorPush: getExport('fm1_wasm_pitch_detector_push'),
+      pitchDetectorEstimate: getExport('fm1_wasm_pitch_detector_estimate'),
+      pitchDetectorConfidence: getExport('fm1_wasm_pitch_detector_confidence'),
       quantizeMidi: getExport('fm1_wasm_quantize_midi'),
       pitchGuardReset: getExport('fm1_wasm_pitch_guard_reset'),
       pitchGuardUpdate: getExport('fm1_wasm_pitch_guard_update'),
@@ -36,6 +41,9 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     }
     this.sharedDsp.resetPitch();
     this.sharedDsp.pitchGuardReset();
+    if (!this.sharedDsp.pitchDetectorInit(sampleRate)) {
+      throw new Error('FM1UNE shared pitch detector does not support this sample rate');
+    }
     if (!this.sharedDsp.pitchShifterInit(sampleRate)) {
       throw new Error('FM1UNE shared pitch shifter does not support this sample rate');
     }
@@ -57,13 +65,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     this.sumSquares = 0;
     this.peak = 0;
     this.analysisSize = 2048;
-    this.analysisBuffer = new Float32Array(this.analysisSize * 2);
-    this.writeIndex = 0;
     this.samplesSinceAnalysis = 0;
-    this.analysisSamples = 0;
-    this.analysisFrame = new Float32Array(this.analysisSize);
-    this.difference = new Float64Array(Math.floor(this.analysisSize / 2));
-    this.cmnd = new Float64Array(Math.floor(this.analysisSize / 2));
     this.feedbackBuffer = new Float32Array(Math.max(1, Math.floor(sampleRate * 0.28)));
     this.feedbackIndex = 0;
     this.robotPhase = 0;
@@ -108,6 +110,8 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
         this.sharedDsp.pitchShifterReset();
         this.sharedDsp.eqReset();
         this.sharedDsp.deesserReset();
+        this.sharedDsp.pitchDetectorReset();
+        this.sharedDsp.pitchGuardReset();
         this.pitchRatio = 1;
         this.pitchRatioTarget = 1;
       }
@@ -234,17 +238,9 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
   }
 
   estimatePitch() {
-    const n = this.analysisSize;
-    if (this.analysisSamples < n) return;
-    const start = (this.writeIndex - n + this.analysisBuffer.length) % this.analysisBuffer.length;
-    let energy = 0;
-    for (let i = 0; i < n; i++) {
-      const sample = this.analysisBuffer[(start + i) % this.analysisBuffer.length];
-      this.analysisFrame[i] = sample;
-      energy += sample * sample;
-    }
-    const rms = Math.sqrt(energy / n);
-    if (rms < 0.008) {
+    const detectedF0Hz = this.sharedDsp.pitchDetectorEstimate();
+    const confidence = this.sharedDsp.pitchDetectorConfidence();
+    if (!(detectedF0Hz > 0)) {
       this.sharedDsp.pitchGuardUpdate(0, 0);
       this.unvoicedFrames++;
       if (this.unvoicedFrames > 3) {
@@ -255,63 +251,6 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       return;
     }
 
-    // YIN difference function. Decimated comparisons keep the analysis bounded
-    // enough for a real-time worklet while retaining a 65–1000 Hz voice range.
-    const minLag = Math.max(2, Math.floor(sampleRate / 1000));
-    const maxLag = Math.min(Math.floor(sampleRate / 65), Math.floor(n / 2) - 1);
-    const difference = this.difference;
-    difference.fill(0, 0, maxLag + 1);
-    const stride = 4;
-    for (let lag = minLag; lag <= maxLag; lag++) {
-      let sum = 0;
-      for (let i = 0; i < n - maxLag; i += stride) {
-        const delta = this.analysisFrame[i] - this.analysisFrame[i + lag];
-        sum += delta * delta;
-      }
-      difference[lag] = sum;
-    }
-
-    let running = 0;
-    const cmnd = this.cmnd;
-    cmnd.fill(1, 0, maxLag + 1);
-    for (let lag = minLag; lag <= maxLag; lag++) {
-      running += difference[lag];
-      cmnd[lag] = running > 0 ? difference[lag] * (lag - minLag + 1) / running : 1;
-    }
-
-    let candidate = -1;
-    for (let lag = minLag + 1; lag < maxLag; lag++) {
-      if (cmnd[lag] < 0.15) {
-        while (lag + 1 <= maxLag && cmnd[lag + 1] < cmnd[lag]) lag++;
-        candidate = lag;
-        break;
-      }
-    }
-    if (candidate < 0) {
-      let best = 1;
-      for (let lag = minLag; lag <= maxLag; lag++) {
-        if (cmnd[lag] < best) { best = cmnd[lag]; candidate = lag; }
-      }
-      if (candidate < 0 || best > 0.35) {
-        this.sharedDsp.pitchGuardUpdate(0, 0);
-        this.unvoicedFrames++;
-        if (this.unvoicedFrames > 3) {
-          this.pitchRatioTarget = 1;
-          this.sharedDsp.resetPitch();
-        }
-        this.port.postMessage({ type: 'pitch', f0Hz: 0, confidence: 0, midi: null, correctionRatio: this.pitchRatioTarget });
-        return;
-      }
-    }
-
-    const left = cmnd[Math.max(minLag, candidate - 1)];
-    const center = cmnd[candidate];
-    const right = cmnd[Math.min(maxLag, candidate + 1)];
-    const denominator = left - 2 * center + right;
-    const correction = Math.abs(denominator) > 1e-12 ? 0.5 * (left - right) / denominator : 0;
-    const period = candidate + Math.max(-1, Math.min(1, correction));
-    const detectedF0Hz = sampleRate / period;
-    const confidence = Math.max(0, Math.min(1, 1 - center));
     const f0Hz = this.sharedDsp.pitchGuardUpdate(detectedF0Hz, confidence);
     if (!(f0Hz > 0)) {
       this.unvoicedFrames++;
@@ -341,7 +280,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       const retune = this.sequenceRunning ? this.sequenceRetune : this.params.retune;
       this.pitchRatioTarget = this.sharedDsp.pitchRatio(
         sourceMidi, targetMidi, retune,
-        n / sampleRate, modulationCents
+        this.analysisSize / sampleRate, modulationCents
       );
       this.unvoicedFrames = 0;
     } else {
@@ -410,9 +349,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       if (abs > this.peak) this.peak = abs;
       this.sumSquares += sample * sample;
       this.sampleCount++;
-      this.analysisBuffer[this.writeIndex] = sample;
-      this.analysisSamples = Math.min(this.analysisSamples + 1, this.analysisSize * 2);
-      this.writeIndex = (this.writeIndex + 1) % this.analysisBuffer.length;
+      this.sharedDsp.pitchDetectorPush(sample);
       this.samplesSinceAnalysis++;
       // Build the capture/effects signal independently of the speaker monitor.
       // The shared C pitch-slew state supplies the retune-smoothed ratio per analysis frame.
