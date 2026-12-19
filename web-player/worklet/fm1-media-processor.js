@@ -95,6 +95,13 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       if (typeof data.feedbackEnabled === 'boolean') next.feedbackEnabled = data.feedbackEnabled;
       if (typeof data.bypass === 'boolean') next.bypass = data.bypass;
       if (integer(data.algorithm,0,2)) next.algorithm = data.algorithm;
+      const wasBypassed = this.params.bypass || this.params.mode === 'bypass';
+      const willBeBypassed = next.bypass || next.mode === 'bypass';
+      if (wasBypassed !== willBeBypassed) {
+        this.sharedDsp.pitchShifterReset();
+        this.pitchRatio = 1;
+        this.pitchRatioTarget = 1;
+      }
       this.params = next;
     };
   }
