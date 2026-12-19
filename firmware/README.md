@@ -93,3 +93,8 @@ No RAM, flash, CPU, sample-rate, or block-size numbers are assumed. Measure them
 
 ## Exit criteria
 Firmware may be called buildable only when it compiles against the verified vendor toolchain. It may be called testable only when the hardware test matrix is documented and executed. It may be called flashable only when the image format, bootloader procedure, signing requirements and recovery route are verified on the exact device revision.
+
+
+## Voice engine expansion plan
+
+The next implementation sequence and firmware parity requirements are defined in [VOICE_ENGINE_IMPLEMENTATION_PLAN.md](../docs/VOICE_ENGINE_IMPLEMENTATION_PLAN.md). It includes the 27-key semantic control contract, 13 protected + 3 user preset-slot rule, de-esser and later DSP modules, and explicit hardware/audio-I/O gates. This is a plan, not a claim that those modules or a flashable FM-1 target exist.
