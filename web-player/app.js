@@ -240,7 +240,7 @@ function drawTft(){
   x.fillStyle='#aab4bf';x.font='8px ui-monospace,monospace';x.fillText(state.status+'  '+(state.sourceMode==='file'?'FILE':'MIC'),14,38);
   x.fillText('INPUT RMS',14,56);
   x.strokeStyle='#546c86';x.strokeRect(14,62,210,12);
-  x.fillStyle=state.clipped?'#c44840':'#c47a42';x.fillRect(15,63,Math.min(208,state.rms*620),10);
+  x.fillStyle=state.clipped?'#c44840':'#c47a42';x.fillRect(15,63,208*Math.max(0,Math.min(1,(20*Math.log10(Math.max(state.rms,1e-6))+60)/60)),10); /* dBFS-schaal: -60 dB = leeg, 0 dB = vol */
   x.fillStyle='#aab4bf';x.fillText('PEAK',14,88);
   x.fillStyle='#eceef0';x.fillText((state.peak*100).toFixed(1)+'%',52,88);
   x.fillStyle='#aab4bf';x.fillText('PITCH TRACKING',14,108);
