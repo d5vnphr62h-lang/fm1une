@@ -280,7 +280,7 @@ function stopSequence(){
   if(state.page==='SEQ')$('start-button').textContent='SEQ PLAY';
 }
 function toggleSequence(){
-  if(!state.running){startAudio();return;}
+  if(!state.running){scheduleInputChain({startMic:true});return;}
   if(state.sequencePlaying)stopSequence();else startSequence();
 }
 function syncControls(){
@@ -302,7 +302,7 @@ function refreshInputDevices(){
 }
 function stopMeterLoop(){if(meterFrame){cancelAnimationFrame(meterFrame);meterFrame=0;}}
 async function stopAudio(){
-  startGeneration++;state.running=false;state.starting=false;state.sequencePlaying=false;stopMeterLoop();
+  startGeneration++;audioStartPromise=null;state.running=false;state.starting=false;state.sequencePlaying=false;stopMeterLoop();
   if(mediaRecorder&&mediaRecorder.state!=='inactive'){try{mediaRecorder.stop();}catch{}} else {mediaRecorder=null;recordChunks=[];}
   recordDestination=null;state.recording=false;
   $('record-button').setAttribute('aria-pressed','false');$('record-button').textContent='REC';
