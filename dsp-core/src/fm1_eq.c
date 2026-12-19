@@ -3,12 +3,19 @@
 #include <math.h>
 #include <stddef.h>
 #include <string.h>
+#include <string.h>
 
 #define FM1_EQ_PI 3.14159265358979323846f
 #define FM1_EQ_Q_HIGH_PASS 0.70710678f
 #define FM1_EQ_Q_LOW_MID 0.85f
 #define FM1_EQ_Q_PRESENCE 0.9f
 #define FM1_EQ_SHELF_S 0.70710678f
+
+void fm1_eq_init(Fm1EqState *state)
+{
+    if (state == NULL) return;
+    memset(state, 0, sizeof(*state));
+}
 
 static float clamp_control(unsigned value)
 {
