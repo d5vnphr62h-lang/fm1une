@@ -18,7 +18,8 @@ static float frame_sample(const Fm1PitchDetectorState *state,
 
 int fm1_pitch_detector_init(Fm1PitchDetectorState *state, uint32_t sample_rate)
 {
-    if (state == NULL || sample_rate < 8000u || sample_rate > 192000u) {
+    /* A 2048-sample frame can represent 65 Hz only up to this rate. */
+    if (state == NULL || sample_rate < 8000u || sample_rate > 66495u) {
         return 0;
     }
     memset(state, 0, sizeof(*state));
