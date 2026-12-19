@@ -34,13 +34,18 @@ const eqProcess = exported('fm1_wasm_eq_process');
 const deesserConfigure = exported('fm1_wasm_deesser_configure');
 const deesserReset = exported('fm1_wasm_deesser_reset');
 const deesserProcess = exported('fm1_wasm_deesser_process');
+const pitchDetectorInit = exported('fm1_wasm_pitch_detector_init');
+const pitchDetectorReset = exported('fm1_wasm_pitch_detector_reset');
+const pitchDetectorPush = exported('fm1_wasm_pitch_detector_push');
+const pitchDetectorEstimate = exported('fm1_wasm_pitch_detector_estimate');
+const pitchDetectorConfidence = exported('fm1_wasm_pitch_detector_confidence');
 const stepSamples = exported('fm1_wasm_sequence_step_samples');
 const resolveNote = exported('fm1_wasm_sequence_resolve_note');
 const nextIndex = exported('fm1_wasm_sequence_next_index');
 
 test('WASM exports the complete shared DSP ABI', () => {
   for (const [name, fn] of Object.entries({
-    quantize, guardReset, guardUpdate, resetPitch, pitchRatio, pitchShifterInit, pitchShifterReset, pitchShifterProcess, dynamicsConfigure, dynamicsReset, dynamicsProcess, eqConfigure, eqReset, eqProcess, deesserConfigure, deesserReset, deesserProcess, stepSamples, nextIndex, resolveNote
+    quantize, guardReset, guardUpdate, resetPitch, pitchRatio, pitchShifterInit, pitchShifterReset, pitchShifterProcess, dynamicsConfigure, dynamicsReset, dynamicsProcess, eqConfigure, eqReset, eqProcess, deesserConfigure, deesserReset, deesserProcess, pitchDetectorInit, pitchDetectorReset, pitchDetectorPush, pitchDetectorEstimate, pitchDetectorConfidence, stepSamples, nextIndex, resolveNote
   })) assert.equal(typeof fn, 'function', name + ' export missing');
 });
 
@@ -111,6 +116,19 @@ test('WASM four-band EQ is sample-identical to native C vectors', () => {
   assert.ok(Math.abs(middle - nativeVectors.eq_mid) < 1e-5);
   assert.ok(Math.abs(tail - nativeVectors.eq_tail) < 1e-5);
   eqReset();
+});
+
+test('WASM YIN F0 detector matches native C reference vector', () => {
+  assert.equal(pitchDetectorInit(48000), 1);
+  for (let i = 0; i < 2048; i++) {
+    pitchDetectorPush(Math.fround(0.25 * Math.sin(2 * Math.PI * 220 * i / 48000)));
+  }
+  assert.ok(Math.abs(pitchDetectorEstimate() - nativeVectors.detector_hz) < 1e-4);
+  assert.ok(Math.abs(pitchDetectorConfidence() - nativeVectors.detector_confidence) < 1e-4);
+  assert.ok(Math.abs(pitchDetectorEstimate() - 220) < 4);
+  pitchDetectorReset();
+  assert.equal(pitchDetectorEstimate(), 0);
+  assert.equal(pitchDetectorInit(7999), 0);
 });
 
 test('WASM de-esser is sample-identical to native C vectors', () => {
