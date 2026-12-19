@@ -13,6 +13,7 @@ void fm1_autotune_ext_defaults(Fm1AutoTuneExtConfig *cfg) {
     cfg->detune_cents = 0.0f;
     cfg->octave_sync = 1u;
     cfg->bypass_mask = 0u;
+    for (unsigned i = 0u; i < 16u; ++i) cfg->note_bypass_mask[i] = 0u;
     cfg->midi_perform = 0u;
     cfg->transpose_st = 0;
 }
@@ -50,13 +51,34 @@ int fm1_autotune_ext_is_pc_bypassed(const Fm1AutoTuneExtConfig *cfg, int midi_no
     return (cfg->bypass_mask & (uint16_t)(1u << (midi_note % 12))) != 0u;
 }
 
+int fm1_autotune_ext_is_note_bypassed(const Fm1AutoTuneExtConfig *cfg, int midi_note) {
+    if (!cfg || midi_note < 0 || midi_note > 127) return 0;
+    if (cfg->octave_sync) return fm1_autotune_ext_is_pc_bypassed(cfg, midi_note);
+    return (cfg->note_bypass_mask[(unsigned)midi_note >> 3u] & (uint8_t)(1u << ((unsigned)midi_note & 7u))) != 0u;
+}
+
+int fm1_autotune_ext_set_note_bypassed(Fm1AutoTuneExtConfig *cfg, int midi_note, int bypassed) {
+    if (!cfg || midi_note < 0 || midi_note > 127) return 0;
+    const uint8_t bit = (uint8_t)(1u << ((unsigned)midi_note & 7u));
+    if (cfg->octave_sync) {
+        const uint16_t pc_bit = (uint16_t)(1u << ((unsigned)midi_note % 12u));
+        if (bypassed) cfg->bypass_mask |= pc_bit;
+        else cfg->bypass_mask &= (uint16_t)~pc_bit;
+    } else {
+        uint8_t *slot = &cfg->note_bypass_mask[(unsigned)midi_note >> 3u];
+        if (bypassed) *slot |= bit;
+        else *slot &= (uint8_t)~bit;
+    }
+    return 1;
+}
+
 int fm1_autotune_ext_resolve_target(const Fm1AutoTuneExtConfig *cfg,
                                     int detected_midi, int scale_target_midi,
                                     int midi_target, int *target_out) {
     if (!cfg || !target_out || detected_midi < 0 || detected_midi > 127 ||
         scale_target_midi < 0 || scale_target_midi > 127 ||
         midi_target < -1 || midi_target > 127) return 0;
-    if (fm1_autotune_ext_is_pc_bypassed(cfg, detected_midi)) {
+    if (fm1_autotune_ext_is_note_bypassed(cfg, detected_midi)) {
         *target_out = detected_midi;
         return 1;
     }
@@ -75,8 +97,7 @@ float fm1_autotune_ext_apply_ratio(const Fm1AutoTuneExtConfig *cfg,
                                    float base_ratio, float modulation_cents) {
     if (!cfg || !isfinite(base_ratio) || base_ratio <= 0.0f ||
         !isfinite(modulation_cents)) return 1.0f;
-    float cents = cfg->detune_cents;
-    if (cfg->mode == FM1_MODE_MODERN) cents += modulation_cents;
+    const float cents = cfg->detune_cents + modulation_cents;
     const float ratio = base_ratio * exp2f(cents / 1200.0f);
     return isfinite(ratio) && ratio > 0.0f ? ratio : 1.0f;
 }
