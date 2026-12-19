@@ -9,7 +9,7 @@
 - `make test` compiles and tests the adapter with strict C11 warnings.
 - The WebPlayer uses the shared WASM core for YIN F0 estimation, scale quantization, pitch-ratio retune, voiced-confidence hysteresis/octave-jump guarding, dual-head pitch shifting, input dynamics, four-band EQ, split-band de-essing, robot ring modulation, telephone filtering and sequence timing/advance. Both targets implement sequence tie/rest behavior; FX punch markers remain metadata. Output gain/peak ceiling, feedback and saturation remain web-only on this branch; an open PR proposes the shared output stage. See [feature parity matrix](../docs/FEATURE_PARITY.md).
 
-The pitch shifter uses a fixed 4096-float buffer (16 KiB) and currently supports 8–88 kHz and pitch ratios from 0.25 to 4.0. This is a declared portable-core memory/sample-rate budget, not evidence that the code fits or runs on the FM-1 MCU; the actual device RAM budget must be measured.
+The pitch shifter uses a fixed 4096-float buffer (16 KiB); the YIN detector adds a 2048-sample frame plus 1024-entry difference and CMND arrays (another 16 KiB). The pitch shifter currently supports 8–88 kHz and pitch ratios from 0.25 to 4.0. These are portable-core memory/sample-rate budgets, not evidence that the code fits or runs on the FM-1 MCU; the actual device RAM and worst-case CPU budgets must be measured.
 
 ## Objective
 Prepare a hardware-adapter layer for a future FM-1 build while keeping musical decisions and signal processing portable. The firmware must use the existing shared DSP core where it fits, and must not fork pitch/key/scale behavior into a second implementation.
