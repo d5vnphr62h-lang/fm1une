@@ -469,8 +469,8 @@ if(new URLSearchParams(window.location.search).has('diag')){
       },
       workletUrl:new URL('./worklet/fm1-media-processor.js',import.meta.url),
       presetUrls:[
-        new URL('../schemas/fm1une-presets-extended-X01-X08.json',import.meta.url),
-        new URL('../schemas/fm1une-presets-historical-H01-H06.json',import.meta.url)
+        new URL('./schemas/fm1une-presets-extended-X01-X08.json',import.meta.url),
+        new URL('./schemas/fm1une-presets-historical-H01-H06.json',import.meta.url)
       ]
     });
     diag.mount();
