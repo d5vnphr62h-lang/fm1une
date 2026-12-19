@@ -16,6 +16,7 @@ export const FM1_CONTROL_SURFACE = Object.freeze({
     'voice.tract_length_pct',
     'voice.tone_link'
   ]),
+  FX: Object.freeze(['engine.latency_mode']),
   VIBE: Object.freeze([
     'vibrato.depth_st',
     'vibrato.onset_delay_ms',
@@ -29,6 +30,7 @@ export const FM1_CONTROL_SURFACE = Object.freeze({
 export function decodeFm1Encoder(parameter, rawValue) {
   const value = Math.max(0, Math.min(127, Math.round(Number(rawValue) || 0)));
   switch (parameter) {
+    case 'engine.latency_mode': return ['live','low','quality'][Math.min(2,Math.round(value*2/127))];
     case 'pitch.source_range': return ['high_voice', 'mid_voice', 'low_voice', 'instrument'][Math.min(3, Math.round(value * 3 / 127))];
     case 'pitch.tracking': return Math.round(value * 100 / 127);
     case 'pitch.detune_cents': return Math.max(-100, Math.min(100, Math.round((value - 64) * 100 / 63)));
