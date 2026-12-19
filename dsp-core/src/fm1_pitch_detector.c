@@ -86,7 +86,8 @@ int fm1_pitch_detector_estimate(Fm1PitchDetectorState *state,
 
     uint32_t min_lag = state->sample_rate / 1000u;
     if (min_lag < 2u) min_lag = 2u;
-    uint32_t max_lag = state->sample_rate / 65u;
+    /* Ceiling division keeps the 65 Hz endpoint inside the candidate window. */
+    uint32_t max_lag = (state->sample_rate + 64u) / 65u;
     const uint32_t window_limit = (n / 2u) - 1u;
     if (max_lag > window_limit) max_lag = window_limit;
     if (max_lag >= FM1_PITCH_DETECTOR_LAGS) {
@@ -123,7 +124,8 @@ int fm1_pitch_detector_estimate(Fm1PitchDetectorState *state,
     }
 
     int candidate = -1;
-    for (uint32_t lag = min_lag + 1u; lag < max_lag; ++lag) {
+    /* Include min_lag: it is the 1000 Hz endpoint at common sample rates. */
+    for (uint32_t lag = min_lag; lag < max_lag; ++lag) {
         if (state->cmnd[lag] < FM1_PITCH_DETECTOR_YIN_THRESHOLD) {
             while (lag + 1u <= max_lag &&
                    state->cmnd[lag + 1u] < state->cmnd[lag]) {
