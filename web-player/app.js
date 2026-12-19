@@ -456,7 +456,14 @@ function bindUi(){
   }));
   $('save-button').addEventListener('click',saveUserPreset);
   window.addEventListener('blur',releaseAllNotes);
-  document.addEventListener('visibilitychange',()=>{if(document.hidden){releaseAllNotes();stopAudio();}});
+  /* Naar GarageBand/andere app wisselen stopt de verwerking niet meer; pagehide (pagina verdwijnt echt) wel.
+     Let op: de microfoon blijft dan open (iOS toont de opname-indicator). Bij terugkeer proberen we te hervatten. */
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden){releaseAllNotes();return;}
+    if(state.running&&audioContext&&audioContext.state!=='running'){
+      audioContext.resume().catch(()=>{}).finally(()=>{if(audioContext&&audioContext.state!=='running')setStatus('AUDIO '+audioContext.state.toUpperCase()+' · RESTART WITH PLAY/STOP');});
+    }
+  });
   window.addEventListener('pagehide',()=>{releaseAllNotes();stopAudio();});
 }
 buildKeybed();bindKnobs();bindUtilityKnobs();bindUi();syncControls();setPage('HOME');loadPreset(0);fit();drawTft();
