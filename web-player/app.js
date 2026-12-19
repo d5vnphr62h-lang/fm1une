@@ -15,14 +15,17 @@ const FACTORY_PRESETS = [
   {name:'Robot / Vocoder',root:0,scale:2,retune:0,flex:0,humanize:0,vibrato:0,inputGain:100,outputLevel:84,feedbackEnabled:false,algorithm:1},
   {name:'Telephone / Character',root:0,scale:2,retune:42,flex:100,humanize:80,vibrato:0,inputGain:90,outputLevel:88,feedbackEnabled:false,algorithm:2}
 ];
-const USER_PRESET_COUNT = 4;
+const USER_PRESET_COUNT = 3;
+const RESERVED_PRESET_13 = {name:'RESERVED PATCH 13',root:0,scale:0,retune:24,flex:48,humanize:12,vibrato:0,inputGain:96,outputLevel:100};
 const PAGE_KNOBS = {
   HOME:['inputGain','outputLevel','retune','flex'],
   PITCH:['retune','flex','humanize','vibrato'],
   INPUT:['inputGain','outputLevel','inputGain','outputLevel'],
   ENV:['gateThreshold','compThreshold','compRatio','compMakeup'],
   EQ:['eqHighpass','eqLowMid','eqPresence','eqAir'],
-  FX:['outputLevel','retune','vibrato','humanize'],
+  FX:['deesserThreshold','deesserFrequency','deesserAmount','deesserEnabled'],
+  ECHO:['outputLevel','retune','vibrato','humanize'],
+  
   ECHO:['outputLevel','vibrato','humanize','retune'],
   SCALE:['root','scale','retune','flex'],
   MIDI:['inputGain','outputLevel','retune','vibrato'],
@@ -34,29 +37,29 @@ let selectedSlot=0;
 let selectedParameter=0;
 let algorithmIndex=0;
 const ALGORITHM_LABELS=['CLEAN VOICE','ROBOT RING MOD','TELEPHONE'];
-function presetSnapshot(p){return {name:String(p.name||'User').slice(0,24),root:Number(p.root),scale:Number(p.scale),retune:Number(p.retune),flex:Number(p.flex),humanize:Number(p.humanize),vibrato:Number(p.vibrato),inputGain:Number(p.inputGain),outputLevel:Number(p.outputLevel),gateThreshold:Number(p.gateThreshold??24),compThreshold:Number(p.compThreshold??76),compRatio:Number(p.compRatio??24),compMakeup:Number(p.compMakeup??0),eqHighpass:Number(p.eqHighpass??24),eqLowMid:Number(p.eqLowMid??64),eqPresence:Number(p.eqPresence??64),eqAir:Number(p.eqAir??0),feedbackEnabled:Boolean(p.feedbackEnabled),algorithm:Number(p.algorithm??0)};}
+function presetSnapshot(p){return {name:String(p.name||'User').slice(0,24),root:Number(p.root),scale:Number(p.scale),retune:Number(p.retune),flex:Number(p.flex),humanize:Number(p.humanize),vibrato:Number(p.vibrato),inputGain:Number(p.inputGain),outputLevel:Number(p.outputLevel),gateThreshold:Number(p.gateThreshold??24),compThreshold:Number(p.compThreshold??76),compRatio:Number(p.compRatio??24),compMakeup:Number(p.compMakeup??0),eqHighpass:Number(p.eqHighpass??24),eqLowMid:Number(p.eqLowMid??64),eqPresence:Number(p.eqPresence??64),eqAir:Number(p.eqAir??0),deesserThreshold:Number(p.deesserThreshold??64),deesserFrequency:Number(p.deesserFrequency??64),deesserAmount:Number(p.deesserAmount??0),deesserEnabled:Number(p.deesserEnabled??0),feedbackEnabled:Boolean(p.feedbackEnabled),algorithm:Number(p.algorithm??0)};}
 function showPreset(){
-  const p=selectedPreset<12?FACTORY_PRESETS[selectedPreset]:loadUserPreset(selectedPreset-12);
+  const p=selectedPreset<12?FACTORY_PRESETS[selectedPreset]:selectedPreset===12?RESERVED_PRESET_13:loadUserPreset(selectedPreset-13);
   const presetOutput=document.querySelector('[data-knob="presets"]')?.closest('.knob-unit')?.querySelector('output');
-  if(presetOutput)presetOutput.textContent=selectedPreset<12?String(selectedPreset+1).padStart(2,'0')+' '+p.name:'U'+(selectedPreset-11)+' '+(p?.name||'EMPTY');
-  $('engine-status').textContent='PRESET '+String(selectedPreset+1).padStart(2,'0')+' / '+(p?.name||'EMPTY USER SLOT')+' · '+(selectedPreset<12?'FACTORY':'USER');
+  if(presetOutput)presetOutput.textContent=selectedPreset<12?String(selectedPreset+1).padStart(2,'0')+' '+p.name:selectedPreset===12?'13 '+RESERVED_PRESET_13.name:'U'+(selectedPreset-12)+' '+(p?.name||'EMPTY');
+  $('engine-status').textContent='PRESET '+String(selectedPreset+1).padStart(2,'0')+' / '+(p?.name||'EMPTY USER SLOT')+' · '+(selectedPreset<12?(selectedPreset<13?'FACTORY / RESERVED':'USER'));
 }
 function loadUserPreset(index){try{const all=JSON.parse(localStorage.getItem('fm1une.userPresets.v1')||'[]');return all[index]||null;}catch{return null;}}
-function loadPreset(index){selectedPreset=(index+16)%16;const p=selectedPreset<12?FACTORY_PRESETS[selectedPreset]:loadUserPreset(selectedPreset-12);if(!p){showPreset();return false;}
-  for(const id of ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup','eqHighpass','eqLowMid','eqPresence','eqAir']){if($(id))$(id).value=String(Number.isFinite(p[id])?p[id]:({gateThreshold:24,compThreshold:76,compRatio:24,compMakeup:0,eqHighpass:24,eqLowMid:64,eqPresence:64,eqAir:0}[id]??0));}
+function loadPreset(index){selectedPreset=(index+16)%16;const p=selectedPreset<12?FACTORY_PRESETS[selectedPreset]:selectedPreset===12?RESERVED_PRESET_13:loadUserPreset(selectedPreset-13);if(!p){showPreset();return false;}
+  for(const id of ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup','eqHighpass','eqLowMid','eqPresence','eqAir','deesserThreshold','deesserFrequency','deesserAmount','deesserEnabled']){if($(id))$(id).value=String(Number.isFinite(p[id])?p[id]:({gateThreshold:24,compThreshold:76,compRatio:24,compMakeup:0,eqHighpass:24,eqLowMid:64,eqPresence:64,eqAir:0,deesserThreshold:64,deesserFrequency:64,deesserAmount:0,deesserEnabled:0,deesserThreshold:64,deesserFrequency:64,deesserAmount:0,deesserEnabled:0}[id]??0));}
   algorithmIndex=Number.isInteger(p.algorithm)&&p.algorithm>=0&&p.algorithm<=2?p.algorithm:0;
   const algorithmOutput=document.querySelector('[data-knob="algorithm"]')?.closest('.knob-unit')?.querySelector('output');
   if(algorithmOutput)algorithmOutput.textContent=ALGORITHM_LABELS[algorithmIndex];
   syncControls();setFeedback(Boolean(p.feedbackEnabled));showPreset();drawTft();return true;
 }
-function saveUserPreset(){const index=selectedPreset>=12?selectedPreset-12:selectedSlot;let all;try{all=JSON.parse(localStorage.getItem('fm1une.userPresets.v1')||'[]');}catch{all=[];}
-  all=Array.isArray(all)?all:[];all[index]=presetSnapshot({...state,algorithm:algorithmIndex,name:'USER '+(index+1)});try{localStorage.setItem('fm1une.userPresets.v1',JSON.stringify(all));selectedPreset=12+index;$('engine-status').textContent='SAVED USER SLOT '+(index+1)+' · LOCAL DEVICE STORAGE';}catch{$('engine-status').textContent='SAVE FAILED · BROWSER STORAGE UNAVAILABLE';}
+function saveUserPreset(){const index=selectedPreset>=13?selectedPreset-13:selectedSlot;let all;try{all=JSON.parse(localStorage.getItem('fm1une.userPresets.v1')||'[]');}catch{all=[];}
+  all=Array.isArray(all)?all:[];all[index]=presetSnapshot({...state,algorithm:algorithmIndex,name:'USER '+(index+1)});try{localStorage.setItem('fm1une.userPresets.v1',JSON.stringify(all));selectedPreset=13+index;$('engine-status').textContent='SAVED USER SLOT '+(index+1)+' · LOCAL DEVICE STORAGE';}catch{$('engine-status').textContent='SAVE FAILED · BROWSER STORAGE UNAVAILABLE';}
 }
 function setPage(page){
   state.page=page;
   document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x.dataset.page===page));
   const ids=PAGE_KNOBS[page]||PAGE_KNOBS.HOME;
-  const labels={inputGain:'INPUT GAIN',outputLevel:'OUTPUT LEVEL',retune:'RETUNE',flex:'FLEX',humanize:'HUMANIZE',vibrato:'VIBRATO',root:'KEY ROOT',scale:'SCALE',gateThreshold:'GATE THRESH',compThreshold:'COMP THRESH',compRatio:'COMP RATIO',compMakeup:'MAKEUP GAIN',eqHighpass:'HIGH-PASS',eqLowMid:'LOW-MID',eqPresence:'PRESENCE',eqAir:'AIR',seqBpm:'SEQ BPM',seqSwing:'SEQ SWING',seqLength:'SEQ LENGTH',seqLoop:'SEQ LOOP'};
+  const labels={inputGain:'INPUT GAIN',outputLevel:'OUTPUT LEVEL',retune:'RETUNE',flex:'FLEX',humanize:'HUMANIZE',vibrato:'VIBRATO',root:'KEY ROOT',scale:'SCALE',gateThreshold:'GATE THRESH',compThreshold:'COMP THRESH',compRatio:'COMP RATIO',compMakeup:'MAKEUP GAIN',eqHighpass:'HIGH-PASS',eqLowMid:'LOW-MID',eqPresence:'PRESENCE',eqAir:'AIR',deesserThreshold:'DE-ESS THRESH',deesserFrequency:'DE-ESS FREQ',deesserAmount:'DE-ESS AMOUNT',deesserEnabled:'DE-ESS ON',seqBpm:'SEQ BPM',seqSwing:'SEQ SWING',seqLength:'SEQ LENGTH',seqLoop:'SEQ LOOP'};
   document.querySelectorAll('.right-knob-row [data-knob]').forEach((el,i)=>{
     const id=ids[i];
     el.dataset.control=id;
@@ -106,7 +109,7 @@ const DEFAULT_SEQUENCE_STEPS = [
   {note:72,tie:false,retune_ms:6,fx_punch:'delay_throw'},
   {note:-1,tie:false,retune_ms:40,fx_punch:'none'}
 ];
-const CC = {root:20,scale:21,retune:22,flex:23,humanize:24,vibrato:25,inputGain:27,outputLevel:28,bypass:29,eqHighpass:30,eqLowMid:31,eqPresence:32,eqAir:33,seqBpm:34,seqSwing:35,seqLength:36,seqLoop:37};
+const CC = {root:20,scale:21,retune:22,flex:23,humanize:24,vibrato:25,inputGain:27,outputLevel:28,bypass:29,eqHighpass:30,eqLowMid:31,eqPresence:32,eqAir:33,seqBpm:34,seqSwing:35,seqLength:36,seqLoop:37,deesserThreshold:38,deesserFrequency:39,deesserAmount:40,deesserEnabled:41};
 const SCALE_MASKS = {0:0xAB5,1:0x5AD,2:0xFFF};
 const $ = (id) => document.getElementById(id);
 const state = {
@@ -212,7 +215,7 @@ function syncWorkletParams(){
   workletNode.port.postMessage({type:'params',version:1,mode:state.targetNote===null?'scale':'target-key',
     activeTargetMidi:state.targetNote,fallbackMode:'scale',rootPc:state.root,scaleMask:SCALE_MASKS[state.scale],
     retune:state.retune,flex:state.flex,humanize:state.humanize,vibrato:state.vibrato,
-    inputGain:state.inputGain,outputLevel:state.outputLevel,gateThreshold:state.gateThreshold,compThreshold:state.compThreshold,compRatio:state.compRatio,compMakeup:state.compMakeup,eqHighpass:state.eqHighpass,eqLowMid:state.eqLowMid,eqPresence:state.eqPresence,eqAir:state.eqAir,monitorEnabled:state.monitorEnabled,feedbackEnabled:state.feedbackEnabled,bypass:state.bypass,algorithm:algorithmIndex});
+    inputGain:state.inputGain,outputLevel:state.outputLevel,gateThreshold:state.gateThreshold,compThreshold:state.compThreshold,compRatio:state.compRatio,compMakeup:state.compMakeup,eqHighpass:state.eqHighpass,eqLowMid:state.eqLowMid,eqPresence:state.eqPresence,eqAir:state.eqAir,deesserThreshold:state.deesserThreshold,deesserFrequency:state.deesserFrequency,deesserAmount:state.deesserAmount,deesserEnabled:state.deesserEnabled>=64,monitorEnabled:state.monitorEnabled,feedbackEnabled:state.feedbackEnabled,bypass:state.bypass,algorithm:algorithmIndex});
 }
 function syncSequence(){
   if(!workletNode)return;
@@ -240,7 +243,7 @@ function toggleSequence(){
   if(state.sequencePlaying)stopSequence();else startSequence();
 }
 function syncControls(){
-  ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup','eqHighpass','eqLowMid','eqPresence','eqAir','seqBpm','seqSwing','seqLength','seqLoop'].forEach(id=>{
+  ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup','eqHighpass','eqLowMid','eqPresence','eqAir','deesserThreshold','deesserFrequency','deesserAmount','deesserEnabled','seqBpm','seqSwing','seqLength','seqLoop'].forEach(id=>{
     const el=$(id);if(!el)return;
     state[id]=Number(el.value);
     if(el.tagName==='INPUT'&&$(id+'-value'))$(id+'-value').textContent=el.value;
@@ -414,7 +417,7 @@ function bindKnobs(){
     knob.addEventListener('pointermove',e=>{
       if(!knob.hasPointerCapture(e.pointerId))return;
       const id=knob.dataset.control||knob.dataset.knob;
-      if(!['retune','flex','humanize','vibrato','inputGain','outputLevel','root','scale','gateThreshold','compThreshold','compRatio','compMakeup','eqHighpass','eqLowMid','eqPresence','eqAir','seqBpm','seqSwing','seqLength','seqLoop'].includes(id))return;
+      if(!['retune','flex','humanize','vibrato','inputGain','outputLevel','root','scale','gateThreshold','compThreshold','compRatio','compMakeup','eqHighpass','eqLowMid','eqPresence','eqAir','deesserThreshold','deesserFrequency','deesserAmount','deesserEnabled','seqBpm','seqSwing','seqLength','seqLoop'].includes(id))return;
       const max=id==='root'?11:id==='scale'?2:127;
       const value=Math.max(0,Math.min(max,Math.round(startValue+(startY-e.clientY))));
       state[id]=value;$(id).value=String(value);if($(id+'-value'))$(id+'-value').textContent=value;
