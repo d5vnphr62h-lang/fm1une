@@ -8,7 +8,7 @@ const clamp = (value, min, max, fallback) => {
 };
 const bool = (value, fallback = false) => typeof value === 'boolean' ? value : fallback;
 
-export function sanitizeExtendedVoiceParams(raw = {}) {
+export function sanitizePitchProfileParams(raw = {}) {
   const source = raw && typeof raw === 'object' ? raw : {};
   const mode = MODES.has(source['pitch.profile']) ? source['pitch.profile'] : 'smooth';
   const voices = Array.isArray(source['harmony.voices']) ? source['harmony.voices'] : [];
