@@ -32,6 +32,9 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       deesserConfigure: getExport('fm1_wasm_deesser_configure'),
       deesserReset: getExport('fm1_wasm_deesser_reset'),
       deesserProcess: getExport('fm1_wasm_deesser_process'),
+      characterConfigure: getExport('fm1_wasm_character_configure'),
+      characterReset: getExport('fm1_wasm_character_reset'),
+      characterProcess: getExport('fm1_wasm_character_process'),
       sequenceResolveNote: getExport('fm1_wasm_sequence_resolve_note'),
       sequenceStepSamples: getExport('fm1_wasm_sequence_step_samples'),
       sequenceNextIndex: getExport('fm1_wasm_sequence_next_index')
@@ -68,10 +71,6 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     this.samplesSinceAnalysis = 0;
     this.feedbackBuffer = new Float32Array(Math.max(1, Math.floor(sampleRate * 0.28)));
     this.feedbackIndex = 0;
-    this.robotPhase = 0;
-    this.telephoneLow = 0;
-    this.telephoneHigh = 0;
-    this.telephoneInput = 0;
     this.pitchRatio = 1;
     this.pitchRatioTarget = 1;
     this.unvoicedFrames = 0;
@@ -110,6 +109,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
         this.sharedDsp.pitchShifterReset();
         this.sharedDsp.eqReset();
         this.sharedDsp.deesserReset();
+        this.sharedDsp.characterReset();
         this.sharedDsp.pitchDetectorReset();
         this.sharedDsp.pitchGuardReset();
         this.pitchRatio = 1;
@@ -330,6 +330,10 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     )) {
       output?.fill(0); recordOutput?.fill(0); return true;
     }
+    if (processingEnabled && !this.sharedDsp.characterConfigure(sampleRate, this.params.algorithm)) {
+      output?.fill(0); recordOutput?.fill(0); return true;
+    }
+    if (!processingEnabled) this.sharedDsp.characterReset();
     if (processingEnabled && !this.sharedDsp.eqConfigure(
       sampleRate, this.params.eqHighpass, this.params.eqLowMid,
       this.params.eqPresence, this.params.eqAir
@@ -355,18 +359,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       // The shared C pitch-slew state supplies the retune-smoothed ratio per analysis frame.
       let effected = processingEnabled ? this.sharedDsp.eqProcess(this.pitchShiftSample(sample)) : sample;
       if (processingEnabled) effected = this.sharedDsp.deesserProcess(effected);
-      if (!this.params.bypass && this.params.algorithm === 1) {
-        effected *= Math.sin(this.robotPhase);
-        this.robotPhase += 2 * Math.PI * 42 / sampleRate;
-        if (this.robotPhase >= 2 * Math.PI) this.robotPhase -= 2 * Math.PI;
-      } else if (!this.params.bypass && this.params.algorithm === 2) {
-        const hpCoefficient = Math.exp(-2 * Math.PI * 280 / sampleRate);
-        const lpCoefficient = 1 - Math.exp(-2 * Math.PI * 3400 / sampleRate);
-        this.telephoneHigh = hpCoefficient * (this.telephoneHigh + effected - this.telephoneInput);
-        this.telephoneInput = effected;
-        this.telephoneLow += lpCoefficient * (this.telephoneHigh - this.telephoneLow);
-        effected = this.telephoneLow;
-      }
+      if (processingEnabled) effected = this.sharedDsp.characterProcess(effected);
       let capture = effected * outputGain;
       if (!this.params.bypass && feedbackAllowed) {
         const delayed = this.feedbackBuffer[this.feedbackIndex];
