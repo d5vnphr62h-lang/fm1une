@@ -46,3 +46,34 @@ export class Fm1LiveVoiceController {
     return this.stopAudioCallback();
   }
 }
+
+/**
+ * Read non-identifying diagnostics from the active input track.
+ * Browsers do not expose which physical iPhone microphone capsule is selected.
+ */
+export function inspectAudioInputTrack(track) {
+  if (!track) return { available: false };
+  let settings = {};
+  let capabilities = {};
+  try { settings = track.getSettings?.() || {}; } catch {}
+  try { capabilities = track.getCapabilities?.() || {}; } catch {}
+  const finite = value => Number.isFinite(Number(value)) ? Number(value) : null;
+  const booleanOrNull = value => typeof value === 'boolean' ? value : null;
+  return {
+    available: true,
+    deviceIdAvailable: Boolean(settings.deviceId),
+    groupIdAvailable: Boolean(settings.groupId),
+    sampleRate: finite(settings.sampleRate),
+    channelCount: finite(settings.channelCount),
+    sampleSize: finite(settings.sampleSize),
+    echoCancellation: booleanOrNull(settings.echoCancellation),
+    noiseSuppression: booleanOrNull(settings.noiseSuppression),
+    autoGainControl: booleanOrNull(settings.autoGainControl),
+    capabilityEchoCancellation: Array.isArray(capabilities.echoCancellation)
+      ? capabilities.echoCancellation.slice() : null,
+    capabilityNoiseSuppression: Array.isArray(capabilities.noiseSuppression)
+      ? capabilities.noiseSuppression.slice() : null,
+    capabilityAutoGainControl: Array.isArray(capabilities.autoGainControl)
+      ? capabilities.autoGainControl.slice() : null
+  };
+}
