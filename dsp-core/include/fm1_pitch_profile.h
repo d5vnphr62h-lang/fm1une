@@ -1,5 +1,5 @@
-#ifndef FM1_AUTOTUNE_EXT_H
-#define FM1_AUTOTUNE_EXT_H
+#ifndef FM1_PITCH_PROFILE_H
+#define FM1_PITCH_PROFILE_H
 
 #include "fm1_pitch.h"
 #include <stdint.h>
@@ -25,7 +25,7 @@ typedef struct {
     uint16_t bypass_mask;   /* 12 pitch classes; bit 0 = C; used when octave_sync is true */
     uint8_t note_bypass_mask[16]; /* 128 individual MIDI notes when octave_sync is false */
     uint8_t midi_target;
-    int8_t transpose_st;    /* -12..+12; ignored in Classic */
+    int8_t transpose_st;    /* -12..+12; ignored in Edge profile */
 } Fm1PitchProfileConfig;
 
 void fm1_pitch_profile_defaults(Fm1PitchProfileConfig *cfg);
