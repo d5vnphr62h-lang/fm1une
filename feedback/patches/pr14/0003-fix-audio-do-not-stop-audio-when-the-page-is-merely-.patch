@@ -1,0 +1,37 @@
+From 6a2c29c48b1cc2e5a43b0120eaa7a2fa4f1cb9f8 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 19 Dec 2026 18:39:34 +0100
+Subject: [PATCH 3/4] fix(audio): do not stop audio when the page is merely
+ hidden
+
+Finding F4. Keeps pagehide teardown; resumes a suspended context on return. Not device-tested.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Wq7amFmA7Nr1EAmkXTWzz9
+---
+ web-player/app.js | 9 ++++++++-
+ 1 file changed, 8 insertions(+), 1 deletion(-)
+
+diff --git a/web-player/app.js b/web-player/app.js
+index b333be8..1f99c5c 100644
+--- a/web-player/app.js
++++ b/web-player/app.js
+@@ -456,7 +456,14 @@ function bindUi(){
+   }));
+   $('save-button').addEventListener('click',saveUserPreset);
+   window.addEventListener('blur',releaseAllNotes);
+-  document.addEventListener('visibilitychange',()=>{if(document.hidden){releaseAllNotes();stopAudio();}});
++  /* Naar GarageBand/andere app wisselen stopt de verwerking niet meer; pagehide (pagina verdwijnt echt) wel.
++     Let op: de microfoon blijft dan open (iOS toont de opname-indicator). Bij terugkeer proberen we te hervatten. */
++  document.addEventListener('visibilitychange',()=>{
++    if(document.hidden){releaseAllNotes();return;}
++    if(state.running&&audioContext&&audioContext.state!=='running'){
++      audioContext.resume().catch(()=>{}).finally(()=>{if(audioContext&&audioContext.state!=='running')setStatus('AUDIO '+audioContext.state.toUpperCase()+' · RESTART WITH PLAY/STOP');});
++    }
++  });
+   window.addEventListener('pagehide',()=>{releaseAllNotes();stopAudio();});
+ }
+ buildKeybed();bindKnobs();bindUtilityKnobs();bindUi();syncControls();setPage('HOME');loadPreset(0);fit();drawTft();
+-- 
+2.43.0
+

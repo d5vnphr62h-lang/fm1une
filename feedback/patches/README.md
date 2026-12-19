@@ -1,0 +1,17 @@
+# Patches uit de review van PR #10–#14 (Claude, 2026-12-19)
+
+Bewijs: 🟢 uitgevoerd · 🔵 gelezen · ⬜ niet gedaan. Geen enkele patch is op een iPhone of FM-1 getest.
+Bevindingen staan in `feedback/results/2026-12-19_claude_review_pr10-14.md`.
+
+| Patch | Bevinding | Bewijs |
+|---|---|---|
+| `pr11-fix-master-cc-test-channel.patch` (toepassen op PR #11 `git apply`) | F1 verouderde test master-CC kanaal | 🟢 test 9/10 → 10/10 |
+| `pr14/0001-…` start `resume()` + `getUserMedia` binnen de gebruikersactie | F2 iOS-microfoon | 🟢 syntax + parity-tests; ⬜ toestel |
+| `pr14/0002-…` meter-only terugval + `processorerror`-handler + test | F3/F6 WASM mag de mic niet blokkeren | 🟢 2 nieuwe tests (mock-worklet), CI-stap toegevoegd; ⬜ toestel |
+| `pr14/0003-…` audio niet stoppen bij `visibilitychange` | F4 GarageBand-wissel | 🟢 syntax + tests; ⬜ toestel, ⬜ privacy-afweging (mic blijft open) |
+| `pr14/0004-…` dBFS-meter | F5 zacht lavalier lijkt dood | 🟢 syntax + tests; ⬜ visueel nagekeken |
+
+Toepassen op PR #14 (bevat #13): `git checkout pr14-branch && git am feedback/patches/pr14/*.patch` — 🟢 geverifieerd op schone checkout:
+`git am` slaagt; `node --test` feature-parity + diag-console + meter-fallback groen. Niet draaibaar hier (geen `emcc`): `wasm-parity`, `f0-detector`.
+Let op: patch 0001 en 0002 raken dezelfde functie `startAudio`; pas ze in volgorde toe.
+Ook als branch: `claude/fixes-on-pr14-2026-12-19`.
