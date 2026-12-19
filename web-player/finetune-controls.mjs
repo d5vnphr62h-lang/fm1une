@@ -30,7 +30,7 @@ export function decodeFm1Encoder(parameter, rawValue) {
   switch (parameter) {
     case 'pitch.input_type': return ['soprano', 'alto_tenor', 'low_male', 'instrument'][Math.min(3, Math.round(value * 3 / 127))];
     case 'pitch.tracking': return Math.round(value * 100 / 127);
-    case 'pitch.detune_cents': return Math.round((value - 64) * 100 / 63);
+    case 'pitch.detune_cents': return Math.max(-100, Math.min(100, Math.round((value - 64) * 100 / 63)));
     case 'pitch.octave_sync': return value >= 64;
     case 'voice.transpose_st': return Math.round((value - 64) * 12 / 63);
     case 'voice.formant_st': return Math.round((value - 64) * 12 / 63);
