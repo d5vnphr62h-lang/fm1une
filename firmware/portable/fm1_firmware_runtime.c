@@ -149,6 +149,11 @@ float fm1_fw_runtime_output_gain(unsigned output_level)
     return fm1_output_gain(output_level);
 }
 
+float fm1_fw_runtime_output_peak_limit(float input)
+{
+    return fm1_output_peak_limit(input);
+}
+
 float fm1_fw_runtime_output_process(float input, unsigned output_level)
 {
     return fm1_output_process(input, output_level);
