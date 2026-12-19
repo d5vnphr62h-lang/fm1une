@@ -121,6 +121,13 @@ int main(void)
                                                 0u, 0u, 1u) == 1);
     assert(isfinite(fm1_fw_runtime_dynamics_process(&runtime, 0.25f)));
 
+    assert(fm1_fw_runtime_character_configure(&runtime, 48000u, 0u) == 1);
+    assert(fabsf(fm1_fw_runtime_character_process(&runtime, 0.25f) - 0.25f) < 1e-7f);
+    assert(fm1_fw_runtime_character_configure(&runtime, 48000u, 1u) == 1);
+    assert(isfinite(fm1_fw_runtime_character_process(&runtime, 0.25f)));
+    assert(fm1_fw_runtime_character_configure(&runtime, 48000u, 2u) == 1);
+    assert(isfinite(fm1_fw_runtime_character_process(&runtime, 0.25f)));
+
     assert(fm1_fw_runtime_deesser_configure(&runtime, 48000u,
                                                64u, 64u, 127u, 1u) == 1);
     assert(isfinite(fm1_fw_runtime_deesser_process(&runtime, 0.25f)));
