@@ -48,7 +48,5 @@ jobs:
         run: node --test web-player/tests/diag-console.test.mjs
       - name: Syntax-check diagnostic console
         run: node --check web-player/fm1-diag-console.js
-      - name: Syntax-check diagnostic console
-        run: node --check web-player/fm1-diag-console.js
       - name: Enforce feature parity contract
         run: node --test web-player/tests/feature-parity.test.mjs
