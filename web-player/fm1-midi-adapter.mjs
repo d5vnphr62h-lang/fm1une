@@ -91,7 +91,7 @@ export function decodeFm1Message(data, cfg = DEFAULTS, state = {}) {
       else { const key = 'e' + e; delta = state[key] == null ? 0 : b - state[key]; state[key] = b; }
       return { type: 'enc', e, name: cfg.encoders?.[e] || FM1_ENCODERS[e], delta, raw: b, mode, ch };
     }
-    if (cfg.profile === 'remotefm1' && (a === 7 || a === 39)) {
+    if (cfg.profile === 'remotefm1' && ch === 15 && (a === 7 || a === 39)) {
       state.master = state.master || [0, 0];
       if (a === 7) state.master[0] = b; else state.master[1] = b;
       return { type: 'master', value: (state.master[0] * 128 + state.master[1]) / 16383, ch };
