@@ -2,6 +2,30 @@ const INPUT_TYPES = new Set(['high_voice', 'mid_voice', 'low_voice', 'instrument
 const MODES = new Set(['smooth', 'edge']);
 const LATENCY = new Set(['live', 'low', 'quality']);
 
+export function setPitchNoteBypassed(raw = {}, midiNote, bypassed) {
+  if (!Number.isInteger(midiNote) || midiNote < 0 || midiNote > 127) return sanitizePitchProfileParams(raw);
+  const p = sanitizePitchProfileParams(raw);
+  if (p['pitch.octave_link']) {
+    const bit = 1 << (midiNote % 12);
+    p['pitch.bypass_mask'] = bypassed ? (p['pitch.bypass_mask'] | bit) : (p['pitch.bypass_mask'] & ~bit);
+  } else {
+    const mask = p['pitch.note_bypass_mask'].slice();
+    const index = midiNote >> 3;
+    const bit = 1 << (midiNote & 7);
+    mask[index] = bypassed ? (mask[index] | bit) : (mask[index] & ~bit);
+    p['pitch.note_bypass_mask'] = mask;
+  }
+  return p;
+}
+
+export function isPitchNoteBypassed(raw = {}, midiNote) {
+  if (!Number.isInteger(midiNote) || midiNote < 0 || midiNote > 127) return false;
+  const p = sanitizePitchProfileParams(raw);
+  return p['pitch.octave_link']
+    ? Boolean(p['pitch.bypass_mask'] & (1 << (midiNote % 12)))
+    : Boolean(p['pitch.note_bypass_mask'][midiNote >> 3] & (1 << (midiNote & 7)));
+}
+
 const clamp = (value, min, max, fallback) => {
   const n = Number(value);
   return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
@@ -19,6 +43,10 @@ export function sanitizePitchProfileParams(raw = {}) {
     'pitch.detune_cents': clamp(source['pitch.detune_cents'], -100, 100, 0),
     'pitch.octave_link': bool(source['pitch.octave_link'], true),
     'pitch.bypass_mask': Math.trunc(clamp(source['pitch.bypass_mask'], 0, 4095, 0)) & 0x0fff,
+    'pitch.note_bypass_mask': Array.from({length:16}, (_, i) => {
+      const value = Array.isArray(source['pitch.note_bypass_mask']) ? source['pitch.note_bypass_mask'][i] : 0;
+      return Math.trunc(clamp(value, 0, 255, 0));
+    }),
     'pitch.midi_target': bool(source['pitch.midi_target']),
     'voice.transpose_st': Math.round(clamp(source['voice.transpose_st'], -12, 12, 0)),
     'voice.formant_shift_st': Math.round(clamp(source['voice.formant_shift_st'], -12, 12, 0)),
