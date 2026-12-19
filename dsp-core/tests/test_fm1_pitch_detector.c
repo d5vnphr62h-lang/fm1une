@@ -7,13 +7,31 @@
 #define SAMPLE_RATE 48000u
 #define TWO_PI 6.28318530717958647692f
 
-static void feed_sine(Fm1PitchDetectorState *state, float hz, float amplitude)
+static void feed_tone(Fm1PitchDetectorState *state, float hz,
+                      float amplitude, uint32_t sample_rate, int harmonics)
 {
     for (uint32_t i = 0u; i < FM1_PITCH_DETECTOR_WINDOW; ++i) {
-        const float sample = amplitude *
-            sinf(TWO_PI * hz * (float)i / (float)SAMPLE_RATE);
+        const float phase = TWO_PI * hz * (float)i / (float)sample_rate;
+        float sample = amplitude * sinf(phase);
+        if (harmonics != 0) {
+            sample += 0.15f * sinf(2.0f * phase);
+            sample += 0.08f * sinf(3.0f * phase);
+            sample += 0.04f * sinf(4.0f * phase);
+        }
         fm1_pitch_detector_push(state, sample);
     }
+}
+
+static void assert_detects(Fm1PitchDetectorState *state, float expected_hz,
+                           float tolerance_hz, int harmonics)
+{
+    float hz = 0.0f;
+    float confidence = 0.0f;
+    fm1_pitch_detector_reset(state);
+    feed_tone(state, expected_hz, 0.25f, state->sample_rate, harmonics);
+    assert(fm1_pitch_detector_estimate(state, &hz, &confidence) == 1);
+    assert(fabsf(hz - expected_hz) < tolerance_hz);
+    assert(confidence > 0.70f && confidence <= 1.0f);
 }
 
 int main(void)
@@ -26,19 +44,18 @@ int main(void)
     assert(fm1_pitch_detector_estimate(&state, &hz, &confidence) == 0);
     assert(hz == 0.0f && confidence == 0.0f);
 
-    feed_sine(&state, 220.0f, 0.25f);
-    assert(fm1_pitch_detector_estimate(&state, &hz, &confidence) == 1);
-    assert(fabsf(hz - 220.0f) < 4.0f);
-    assert(confidence > 0.70f && confidence <= 1.0f);
+    assert_detects(&state, 220.0f, 4.0f, 0);
+    assert_detects(&state, 440.0f, 6.0f, 0);
+
+    /* Exercise both documented edges of the 65–1000 Hz estimator range. */
+    assert_detects(&state, 65.0f, 2.0f, 0);
+    assert_detects(&state, 1000.0f, 10.0f, 0);
+
+    /* A harmonic-rich voice-like tone must resolve to its fundamental. */
+    assert_detects(&state, 110.0f, 4.0f, 1);
 
     fm1_pitch_detector_reset(&state);
-    feed_sine(&state, 440.0f, 0.25f);
-    assert(fm1_pitch_detector_estimate(&state, &hz, &confidence) == 1);
-    assert(fabsf(hz - 440.0f) < 6.0f);
-    assert(confidence > 0.70f);
-
-    fm1_pitch_detector_reset(&state);
-    feed_sine(&state, 220.0f, 0.001f);
+    feed_tone(&state, 220.0f, 0.001f, SAMPLE_RATE, 0);
     assert(fm1_pitch_detector_estimate(&state, &hz, &confidence) == 0);
     assert(hz == 0.0f && confidence == 0.0f);
 
@@ -54,6 +71,6 @@ int main(void)
     fm1_pitch_detector_reset(NULL);
     fm1_pitch_detector_push(NULL, 0.5f);
 
-    puts("OK: portable YIN F0 detector voiced, unvoiced, silence and reset behavior");
+    puts("OK: portable YIN F0 detector range edges, harmonics, silence and reset");
     return 0;
 }
