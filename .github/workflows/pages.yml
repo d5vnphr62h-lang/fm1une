@@ -47,6 +47,8 @@ jobs:
         run: node --test web-player/tests/f0-detector.test.mjs
       - name: Test diagnostic console and preset banks
         run: node --test web-player/tests/diag-console.test.mjs
+      - name: Test collapsible diagnostic dock and viewport fit
+        run: node --test web-player/tests/diag-console-ui.test.mjs
       - name: Syntax-check diagnostic console
         run: node --check web-player/fm1-diag-console.js
       - name: Enforce feature parity contract

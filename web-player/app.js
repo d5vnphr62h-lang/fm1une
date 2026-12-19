@@ -123,9 +123,13 @@ const keyElements=new Map();
 const heldNotes=new Map();
 
 function fit(){
-  const w=innerWidth,h=innerHeight,portrait=h>w,aw=portrait?h:w,ah=portrait?w:h;
+  const w=innerWidth,h=innerHeight,portrait=h>w;
+  const diagOpen=document.documentElement.classList.contains('fm1-diag-open');
+  const rail=!diagOpen?0:(portrait?Math.min(260,Math.max(210,h*0.32)):Math.min(280,Math.max(190,w*0.26)));
+  const aw=portrait?h-rail:w-rail,ah=portrait?w:h;
   const scale=Math.min(aw/1200,ah/675);
-  $('stage').style.transform=(portrait?'rotate(90deg) ':'')+'scale('+scale+')';
+  const x=portrait?0:-rail/2,y=portrait?-rail/2:0;
+  $('stage').style.transform='translate('+x+'px,'+y+'px) '+(portrait?'rotate(90deg) ':'')+'scale('+scale+')';
   $('stage').style.marginTop='-337.5px';
 }
 function drawTft(){
