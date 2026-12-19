@@ -340,12 +340,12 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
         : this.quantizeMidi(midi);
     const targetMidi = untransposedTarget === null ? null
       : Math.max(0, Math.min(127, untransposedTarget + this.params.voiceTranspose));
-    const cents = (midi - targetMidi) * 100;
+    const cents = (midi - targetMidi) * 100 - this.params.pitchDetuneCents;
     const sourcePitchClass=((Math.round(midi)%12)+12)%12;
     const noteBypassed=this.params.pitchOctaveLink&&Boolean(this.params.pitchBypassMask&(1<<sourcePitchClass));
     if (confidence >= (0.90-(this.params.pitchTracking/100)*0.40) && targetMidi !== null && this.params.mode !== 'bypass' && !this.params.bypass && !noteBypassed) {
       const sourceMidi = Math.max(0, Math.min(127, Math.round(midi)));
-      const errorCents = (targetMidi - midi) * 100 + this.params.pitchDetuneCents;
+      const errorCents = (targetMidi - midi) * 100;
       const flexDeadband = this.params.pitchMode === 'edge' ? 0 : this.params.flex * (45 / 127);
       const modulationCents = this.sequenceRunning && this.sequenceRest
         ? -errorCents
@@ -353,10 +353,11 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
           ? -errorCents
           : -Math.sign(errorCents) * flexDeadband;
       const retune = this.params.pitchMode === 'edge' ? 0 : (this.sequenceRunning ? this.sequenceRetune : this.params.retune);
-      this.pitchRatioTarget = this.sharedDsp.pitchRatio(
+      const tunedRatio = this.sharedDsp.pitchRatio(
         sourceMidi, targetMidi, retune,
         n / sampleRate, modulationCents
       );
+      this.pitchRatioTarget = tunedRatio * Math.pow(2, this.params.pitchDetuneCents / 1200);
       this.unvoicedFrames = 0;
     } else {
       if(noteBypassed){this.pitchRatioTarget=1;this.sharedDsp.resetPitch();}
