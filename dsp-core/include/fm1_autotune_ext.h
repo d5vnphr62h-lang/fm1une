@@ -8,11 +8,11 @@
 extern "C" {
 #endif
 
-typedef enum { FM1_MODE_MODERN = 0, FM1_MODE_CLASSIC = 1 } Fm1AutoTuneMode;
+typedef enum { FM1_MODE_SMOOTH = 0, FM1_MODE_EDGE = 1 } Fm1AutoTuneMode;
 typedef enum {
-    FM1_RANGE_SOPRANO = 0,
-    FM1_RANGE_ALTO_TENOR = 1,
-    FM1_RANGE_LOW_MALE = 2,
+    FM1_RANGE_HIGH_VOICE = 0,
+    FM1_RANGE_MID_VOICE = 1,
+    FM1_RANGE_LOW_VOICE = 2,
     FM1_RANGE_INSTRUMENT = 3
 } Fm1AutoTuneInputRange;
 
