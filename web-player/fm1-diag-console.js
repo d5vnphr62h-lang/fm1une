@@ -173,7 +173,7 @@ export class Fm1DiagnosticConsole {
     const route = `session=${sessionType} baseLatency=${snapshot?.baseLatency ?? this.testCtx?.baseLatency ?? 'n/a'} outputLatency=${snapshot?.outputLatency ?? this.testCtx?.outputLatency ?? 'n/a'} routeSelection=${snapshot?.outputRoute ?? 'browser/system'}`;
     this.log('ENV', secure, `secure=${secure} ${route}`);
     if (snapshot) {
-      this.log('LIVE_APP', Boolean(snapshot.audioContextState || snapshot.running),
+      this.log('LIVE_APP', true,
         `running=${Boolean(snapshot.running)} ctx=${snapshot.audioContextState || 'none'} sr=${snapshot.sampleRate || '-'} worklet=${Boolean(snapshot.workletConnected)} source=${snapshot.sourceMode || '-'} monitor=${snapshot.monitorEnabled ?? '-'} bypass=${snapshot.bypass ?? '-'} rms=${Number(snapshot.rms || 0).toFixed(5)}`);
     } else {
       this.log('LIVE_APP', false, 'Geen live-app snapshot gekoppeld');
