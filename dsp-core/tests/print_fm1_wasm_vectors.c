@@ -2,6 +2,7 @@
 #include "fm1_pitch.h"
 #include "fm1_pitch_shifter.h"
 #include "fm1_dynamics.h"
+#include "fm1_eq.h"
 
 #include <stdio.h>
 
@@ -40,6 +41,18 @@ int main(void)
         if (i == 8191u) dynamics_tail = output;
     }
 
+    Fm1EqState native_eq;
+    fm1_eq_init(&native_eq);
+    (void)fm1_eq_configure(&native_eq, 48000u, 90u, 100u, 80u, 100u);
+    float eq_mid = 0.0f, eq_tail = 0.0f;
+    for (unsigned i = 0u; i < 8192u; ++i) {
+        const int sample_step = (int)((i * 19u) % 127u) - 63;
+        const float input = (float)sample_step / 90.0f;
+        const float output = fm1_eq_process(&native_eq, input);
+        if (i == 3000u) eq_mid = output;
+        if (i == 8191u) eq_tail = output;
+    }
+
     fm1_wasm_pitch_ratio_reset();
     const float ramp_first = fm1_wasm_pitch_ratio_update(69u, 72, 127u, 0.005f, 0.0f);
 
@@ -59,6 +72,7 @@ int main(void)
            "\"pitch_ramp_first\":%.9g,\"pitch_up\":%.9g,\"pitch_down\":%.9g,"
            "\"pitch_shift_mid\":%.9g,\"pitch_shift_tail\":%.9g,"
            "\"dynamics_mid\":%.9g,\"dynamics_tail\":%.9g,"
+           "\"eq_mid\":%.9g,\"eq_tail\":%.9g,"
            "\"guard_enter\":%.9g,\"guard_transient\":%.9g,\"guard_confirm\":%.9g,\"guard_follow\":%.9g,"
            "\"tie_hold\":%d,\"rest_clear\":%d,"
            "\"step_straight\":%u,\"step_swing_even\":%u,"
@@ -69,6 +83,7 @@ int main(void)
            (double)ramp_first, (double)up, (double)down,
            (double)pitch_shift_mid, (double)pitch_shift_tail,
            (double)dynamics_mid, (double)dynamics_tail,
+           (double)eq_mid, (double)eq_tail,
            (double)guard_enter, (double)guard_transient, (double)guard_confirm, (double)guard_follow,
            fm1_wasm_sequence_resolve_note(60, 67, 1u),
            fm1_wasm_sequence_resolve_note(60, -1, 0u),

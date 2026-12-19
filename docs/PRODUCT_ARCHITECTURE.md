@@ -133,7 +133,7 @@ Real-time contract:
 - Browser capture and file input, AudioWorklet pass-through, RMS/peak metering and explicit monitor-off default: implemented prototype.
 - YIN-style F0 estimate and pitch telemetry: provisional prototype; needs voice/noise fixture and device validation.
 - Portable C11 scale quantization, absolute-note pitch slew, voiced-confidence guard, input gain/high-pass/gate/compressor dynamics, dual-head pitch shifting, and sequence timing/tie/rest handling: implemented and tested natively.
-- Self-contained WebAssembly build of the shared C core: built in CI; WebPlayer uses it for quantization, pitch-ratio retune, voiced-confidence/octave-jump guarding, input dynamics, sequence timing and pitch shifting.
+- Self-contained WebAssembly build of the shared C core: built in CI; WebPlayer uses it for quantization, pitch-ratio retune, voiced-confidence/octave-jump guarding, input dynamics, four-band EQ, sequence timing and pitch shifting.
 - Host-buildable native firmware adapter: implemented and tested against the same C core; no verified vendor target or hardware HAL exists.
 - Audible first-pass dual-head time-domain pitch shifting: implemented in the shared C core and consumed by WebPlayer through WASM and the native firmware adapter; still requires recorded-vocal and hardware-budget validation.
 - Formant preservation: not implemented.

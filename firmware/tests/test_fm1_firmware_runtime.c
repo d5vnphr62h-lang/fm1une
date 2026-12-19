@@ -107,6 +107,11 @@ int main(void)
                                                 0u, 0u, 1u) == 1);
     assert(isfinite(fm1_fw_runtime_dynamics_process(&runtime, 0.25f)));
 
+    assert(fm1_fw_runtime_eq_configure(&runtime, 48000u,
+                                          90u, 100u, 80u, 100u) == 1);
+    assert(isfinite(fm1_fw_runtime_eq_process(&runtime, 0.25f)));
+    assert(isfinite(fm1_fw_runtime_eq_process(&runtime, NAN)));
+
     float ratio = 1.0f;
     for (unsigned i = 0u; i < 300u; ++i) {
         ratio = fm1_fw_runtime_pitch_ratio(&runtime, 69u, 72, 0u, 0.0f);

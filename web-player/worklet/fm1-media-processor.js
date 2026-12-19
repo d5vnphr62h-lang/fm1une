@@ -21,6 +21,9 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       dynamicsConfigure: getExport('fm1_wasm_dynamics_configure'),
       dynamicsReset: getExport('fm1_wasm_dynamics_reset'),
       dynamicsProcess: getExport('fm1_wasm_dynamics_process'),
+      eqConfigure: getExport('fm1_wasm_eq_configure'),
+      eqReset: getExport('fm1_wasm_eq_reset'),
+      eqProcess: getExport('fm1_wasm_eq_process'),
       sequenceResolveNote: getExport('fm1_wasm_sequence_resolve_note'),
       sequenceStepSamples: getExport('fm1_wasm_sequence_step_samples'),
       sequenceNextIndex: getExport('fm1_wasm_sequence_next_index')
@@ -99,6 +102,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       const willBeBypassed = next.bypass || next.mode === 'bypass';
       if (wasBypassed !== willBeBypassed) {
         this.sharedDsp.pitchShifterReset();
+        this.sharedDsp.eqReset();
         this.pitchRatio = 1;
         this.pitchRatioTarget = 1;
       }
@@ -345,55 +349,6 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     this.port.postMessage({ type: 'pitch', f0Hz, confidence, midi, targetMidi, cents, correctionRatio: this.pitchRatioTarget });
   }
 
-  setBiquad(index, b0, b1, b2, a0, a1, a2) {
-    const c = this.eqCoefficients[index];
-    c[0] = b0 / a0; c[1] = b1 / a0; c[2] = b2 / a0;
-    c[3] = a1 / a0; c[4] = a2 / a0;
-  }
-
-  updateEqCoefficients() {
-    const hpHz = 55 + this.params.eqHighpass * (125 / 127);
-    const lowMidDb = (this.params.eqLowMid - 64) * (6 / 63);
-    const presenceDb = (this.params.eqPresence - 64) * (6 / 63);
-    const airDb = this.params.eqAir * (8 / 127);
-    const omega = (hz) => 2 * Math.PI * Math.min(hz, sampleRate * 0.45) / sampleRate;
-    const setPeak = (index, hz, gainDb, q) => {
-      const w = omega(hz), cosine = Math.cos(w), alpha = Math.sin(w) / (2 * q);
-      const A = Math.pow(10, gainDb / 40);
-      this.setBiquad(index, 1 + alpha * A, -2 * cosine, 1 - alpha * A,
-        1 + alpha / A, -2 * cosine, 1 - alpha / A);
-    };
-    const hpW = omega(hpHz), hpCos = Math.cos(hpW), hpAlpha = Math.sin(hpW) / (2 * 0.70710678);
-    this.setBiquad(0, (1 + hpCos) / 2, -(1 + hpCos), (1 + hpCos) / 2,
-      1 + hpAlpha, -2 * hpCos, 1 - hpAlpha);
-    setPeak(1, 260, lowMidDb, 0.85);
-    setPeak(2, 3600, presenceDb, 0.9);
-
-    const w = omega(9000), cosine = Math.cos(w), A = Math.pow(10, airDb / 40);
-    const alpha = Math.sin(w) / 2 * Math.sqrt((A + 1 / A) * (1 / 0.70710678 - 1) + 2);
-    const beta = 2 * Math.sqrt(A) * alpha;
-    this.setBiquad(3,
-      A * ((A + 1) + (A - 1) * cosine + beta),
-      -2 * A * ((A - 1) + (A + 1) * cosine),
-      A * ((A + 1) + (A - 1) * cosine - beta),
-      (A + 1) - (A - 1) * cosine + beta,
-      2 * ((A - 1) - (A + 1) * cosine),
-      (A + 1) - (A - 1) * cosine - beta);
-  }
-
-  applyEq(sample) {
-    let output = sample;
-    for (let i = 0; i < 4; i++) {
-      const c = this.eqCoefficients[i], state = this.eqStates[i];
-      const y = c[0] * output + c[1] * state.x1 + c[2] * state.x2
-        - c[3] * state.y1 - c[4] * state.y2;
-      state.x2 = state.x1; state.x1 = output;
-      state.y2 = state.y1; state.y1 = y;
-      output = y;
-    }
-    return output;
-  }
-
   pitchShiftSample(sample) {
     return this.sharedDsp.pitchShifterProcess(sample, this.pitchRatio);
   }
@@ -425,7 +380,12 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     )) {
       output?.fill(0); recordOutput?.fill(0); return true;
     }
-    if (processingEnabled) this.updateEqCoefficients();
+    if (processingEnabled && !this.sharedDsp.eqConfigure(
+      sampleRate, this.params.eqHighpass, this.params.eqLowMid,
+      this.params.eqPresence, this.params.eqAir
+    )) {
+      output?.fill(0); recordOutput?.fill(0); return true;
+    }
     if (processingEnabled && this.params.mode !== 'bypass') {
       this.pitchRatio = this.pitchRatioTarget;
     } else {
@@ -445,7 +405,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       this.samplesSinceAnalysis++;
       // Build the capture/effects signal independently of the speaker monitor.
       // The shared C pitch-slew state supplies the retune-smoothed ratio per analysis frame.
-      let effected = processingEnabled ? this.applyEq(this.pitchShiftSample(sample)) : sample;
+      let effected = processingEnabled ? this.sharedDsp.eqProcess(this.pitchShiftSample(sample)) : sample;
       if (!this.params.bypass && this.params.algorithm === 1) {
         effected *= Math.sin(this.robotPhase);
         this.robotPhase += 2 * Math.PI * 42 / sampleRate;
