@@ -1,6 +1,6 @@
 # FM1UNE Voice Engine — implementation and firmware expansion plan
 
-**Status:** engineering plan based on the current `main` source tree, reviewed 2026-12-19. This document distinguishes implemented shared DSP from browser-only behavior, planned work, and hardware-blocked work. It does not claim that planned modules are already audible or firmware-ready.
+**Status:** engineering plan based on `main` plus the current PR #13 implementation branch, reviewed 2026-12-19. This document distinguishes implemented shared DSP from browser-only behavior, planned work, and hardware-blocked work. It does not claim that planned modules are already audible or firmware-ready.
 
 ## Current branch progress (2026-12-19)
 
@@ -24,7 +24,8 @@ The following modules are already present in the default-branch source and are c
 
 | Module | Current shared implementation | Important limitation |
 |---|---|---|
-| Scale quantization and target-note slew | `fm1_pitch.c` | F0 estimator remains JavaScript in the AudioWorklet |
+| Scale quantization and target-note slew | `fm1_pitch.c` | F0 estimator is a separate shared module |
+| YIN F0 estimator | `fm1_pitch_detector.c` | Shared first-pass port on this branch; hardware voice/noise listening validation pending |
 | Voiced-confidence / octave-jump guard | `fm1_pitch.c` | Guards the browser estimator output; does not itself estimate F0 |
 | Dual-head pitch shifter | `fm1_pitch_shifter.c` | Time-domain first pass; formant preservation and vocal quality are not established |
 | Input gain, 70 Hz HPF, gate and compressor | `fm1_dynamics.c` | Current parameter set is intentionally compact |
@@ -34,10 +35,10 @@ The following modules are already present in the default-branch source and are c
 
 The following remain gaps or platform-specific work:
 
-- YIN F0 estimator and candidate selection: WebPlayer only.
+- Formant-preserving pitch processing, harmony voices, doubling, delay and reverb: not yet shared and verified. YIN F0 estimation has been ported to the shared C core on this branch; see current branch progress.
 - Output gain and final peak ceiling: WebPlayer only on `main`; an open PR proposes a shared implementation and must be reviewed before reuse.
 - Robot / telephone / feedback character path: WebPlayer only.
-- Formant-preserving pitch processing, harmony voices, doubling, delay and reverb: not yet shared and verified. The split-band de-esser has been added on this branch; see current branch progress.
+- Formant-preserving pitch processing, harmony voices, doubling, delay and reverb: not yet shared and verified. The split-band de-esser and YIN estimator have been added on this branch; see current branch progress.
 - Browser capture, microphone permissions, monitor and recording: browser adapter; not a firmware capability.
 - FM-1 hardware audio input/output, codec path, SDK/ABI, MCU budget and recovery process: unverified.
 
@@ -83,7 +84,7 @@ The exact order of EQ, de-esser and compression may be user-selectable in a late
 
 1. Review the existing shared output-gain / peak-ceiling proposal. Reconcile it with the current `main` API before adding another implementation.
 2. Add parity tests for the final output stage, including finite-value handling, ceiling behavior, bypass and reset.
-3. Port the WebPlayer F0 estimator to portable C only after defining a stable estimator contract: sample rate, analysis window, hop size, supported frequency range, confidence, unvoiced result and deterministic reset.
+3. Validate the new portable C F0 estimator against recorded voice/noise fixtures and compare its output with the former WebPlayer estimator. Keep the 2048-sample window, supported frequency range, confidence, unvoiced result and deterministic reset contract explicit.
 4. Compare native C and WASM on identical synthetic and recorded-voice fixtures. Do not equate F0 parity with pitch-shift audio quality.
 
 ### P1 — professional vocal cleanup
