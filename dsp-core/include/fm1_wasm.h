@@ -1,12 +1,6 @@
 #ifndef FM1_WASM_H
 #define FM1_WASM_H
 
-int fm1_wasm_pitch_detector_init(unsigned sample_rate);
-void fm1_wasm_pitch_detector_reset(void);
-void fm1_wasm_pitch_detector_push(float sample);
-float fm1_wasm_pitch_detector_estimate(void);
-float fm1_wasm_pitch_detector_confidence(void);
-
 #include <stdint.h>
 
 int fm1_wasm_deesser_configure(unsigned sample_rate, unsigned threshold, unsigned frequency, unsigned amount, unsigned enabled);
@@ -16,6 +10,13 @@ float fm1_wasm_deesser_process(float input);
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+int fm1_wasm_pitch_detector_init(unsigned sample_rate);
+void fm1_wasm_pitch_detector_reset(void);
+void fm1_wasm_pitch_detector_push(float sample);
+float fm1_wasm_pitch_detector_estimate(void);
+float fm1_wasm_pitch_detector_confidence(void);
+
 
 /* Stable scalar-only ABI shared by browser WebAssembly and native adapters. */
 int fm1_wasm_dynamics_configure(unsigned sample_rate,
