@@ -25,20 +25,21 @@ const makePreset = (slot_id) => ({
 
 test('accepts a complete read-only X01-X08 bank', () => {
   const slots = ['X01','X02','X03','X04','X05','X06','X07','X08'];
-  const result = validatePresetBank({ schema_version: '1.0.0', contract_version: 1, presets: slots.map(makePreset) }, slots);
+  const result = validatePresetBank({ schema_version: '1.0.0', contract_version: 1, bank_id: 'X01-X08', presets: slots.map(makePreset) }, slots, 'X01-X08');
   assert.equal(result.valid, true);
   assert.equal(result.count, 8);
 });
 
 test('rejects duplicate, missing, mutable or malformed preset entries', () => {
   const slots = ['H01','H02'];
-  const valid = { schema_version: '1.0.0', contract_version: 1, presets: slots.map(makePreset) };
-  assert.equal(validatePresetBank(valid, slots).valid, true);
-  assert.equal(validatePresetBank({ ...valid, presets: [makePreset('H01'), makePreset('H01')] }, slots).valid, false);
+  const valid = { schema_version: '1.0.0', contract_version: 1, bank_id: 'H01-H06', presets: slots.map(makePreset) };
+  assert.equal(validatePresetBank(valid, slots, 'H01-H06').valid, true);
+  assert.equal(validatePresetBank(valid, slots, 'X01-X08').valid, false);
+  assert.equal(validatePresetBank({ ...valid, presets: [makePreset('H01'), makePreset('H01')] }, slots, 'H01-H06').valid, false);
   const mutable = makePreset('H01'); mutable.read_only = false;
-  assert.equal(validatePresetBank({ ...valid, presets: [mutable, makePreset('H02')] }, slots).valid, false);
+  assert.equal(validatePresetBank({ ...valid, presets: [mutable, makePreset('H02')] }, slots, 'H01-H06').valid, false);
   const broken = makePreset('H01'); delete broken.params['input.gain'];
-  assert.equal(validatePresetBank({ ...valid, presets: [broken, makePreset('H02')] }, slots).valid, false);
+  assert.equal(validatePresetBank({ ...valid, presets: [broken, makePreset('H02')] }, slots, 'H01-H06').valid, false);
 });
 
 test('accepts JavaScript worklet response and rejects HTML or wrong MIME', () => {
