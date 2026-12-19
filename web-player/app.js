@@ -502,7 +502,6 @@ fm1Midi=new Fm1MidiAdapter({
   onEvent:onFm1Event,
   onChange:renderMidiRouting,
   onInputDisconnect:portId=>{for(const id of [...heldNotes.keys()])if(id.startsWith('fm1:'+portId+':'))releaseNote(id);},
-  onOutputDisconnect:()=>{for(const entry of heldNotes.values())entry.outputToken=null;}
 });
 buildKeybed();bindKnobs();bindUtilityKnobs();bindUi();syncControls();setPage('HOME');loadPreset(0);fit();drawTft();
 addEventListener('resize',fit);addEventListener('orientationchange',fit);
