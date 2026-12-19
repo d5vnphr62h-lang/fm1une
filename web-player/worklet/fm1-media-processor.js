@@ -48,6 +48,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     this.params = {
       version: 1, mode: 'scale', activeTargetMidi: null, fallbackMode: 'scale',
       rootPc: 0, scaleMask: 0xAB5, retune: 24, flex: 48, humanize: 12, vibrato: 0,
+      pitchMode: 'smooth', pitchInputType: 1, pitchTracking: 50, pitchDetuneCents: 0, pitchBypassMask: 0, pitchOctaveLink: true, voiceTranspose: 0,
       inputGain: 96, outputLevel: 100, gateThreshold: 24, compThreshold: 76, compRatio: 24, compMakeup: 0, eqHighpass: 24, eqLowMid: 64, eqPresence: 64, eqAir: 0, monitorEnabled: false, feedbackEnabled: false, bypass: false, algorithm: 0
     };
     this.sampleCount = 0;
@@ -91,6 +92,13 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       if (['scale','bypass'].includes(data.fallbackMode)) next.fallbackMode = data.fallbackMode;
       if (integer(data.rootPc,0,11)) next.rootPc = data.rootPc;
       if (integer(data.scaleMask,0,4095)) next.scaleMask = data.scaleMask;
+      if (['smooth','edge'].includes(data.pitchMode)) next.pitchMode = data.pitchMode;
+      if (integer(data.pitchInputType,0,3)) next.pitchInputType = data.pitchInputType;
+      if (integer(data.pitchTracking,0,100)) next.pitchTracking = data.pitchTracking;
+      if (integer(data.pitchDetuneCents,-100,100)) next.pitchDetuneCents = data.pitchDetuneCents;
+      if (integer(data.pitchBypassMask,0,4095)) next.pitchBypassMask = data.pitchBypassMask;
+      if (typeof data.pitchOctaveLink === 'boolean') next.pitchOctaveLink = data.pitchOctaveLink;
+      if (integer(data.voiceTranspose,-12,12)) next.voiceTranspose = data.voiceTranspose;
       for (const key of ['retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup','eqHighpass','eqLowMid','eqPresence','eqAir']) {
         if (integer(data[key],0,127)) next[key] = data[key];
       }
@@ -252,8 +260,10 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
 
     // YIN difference function. Decimated comparisons keep the analysis bounded
     // enough for a real-time worklet while retaining a 65–1000 Hz voice range.
-    const minLag = Math.max(2, Math.floor(sampleRate / 1000));
-    const maxLag = Math.min(Math.floor(sampleRate / 65), Math.floor(n / 2) - 1);
+    const ranges=[[180,1200],[100,700],[55,350],[40,1500]];
+    const [minHz,maxHz]=ranges[this.params.pitchInputType]||ranges[1];
+    const minLag = Math.max(2, Math.floor(sampleRate / maxHz));
+    const maxLag = Math.min(Math.floor(sampleRate / minHz), Math.floor(n / 2) - 1);
     const difference = this.difference;
     difference.fill(0, 0, maxLag + 1);
     const stride = 4;
@@ -287,7 +297,8 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       for (let lag = minLag; lag <= maxLag; lag++) {
         if (cmnd[lag] < best) { best = cmnd[lag]; candidate = lag; }
       }
-      if (candidate < 0 || best > 0.35) {
+      const trackingTolerance = 0.18 + (this.params.pitchTracking / 100) * 0.15;
+      if (candidate < 0 || best > trackingTolerance) {
         this.sharedDsp.pitchGuardUpdate(0, 0);
         this.unvoicedFrames++;
         if (this.unvoicedFrames > 3) {
@@ -307,7 +318,11 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     const period = candidate + Math.max(-1, Math.min(1, correction));
     const detectedF0Hz = sampleRate / period;
     const confidence = Math.max(0, Math.min(1, 1 - center));
-    const f0Hz = this.sharedDsp.pitchGuardUpdate(detectedF0Hz, confidence);
+    const confidenceFloor = 0.90 - (this.params.pitchTracking / 100) * 0.40;
+    const inSelectedRange = detectedF0Hz >= minHz && detectedF0Hz <= maxHz;
+    const f0Hz = inSelectedRange && confidence >= confidenceFloor
+      ? this.sharedDsp.pitchGuardUpdate(detectedF0Hz, confidence)
+      : this.sharedDsp.pitchGuardUpdate(0, 0);
     if (!(f0Hz > 0)) {
       this.unvoicedFrames++;
       if (this.unvoicedFrames > 3) {
@@ -318,22 +333,24 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       return;
     }
     const midi = 69 + 12 * Math.log2(f0Hz / 440);
-    const targetMidi = this.params.activeTargetMidi !== null
+    const untransposedTarget = this.params.activeTargetMidi !== null
       ? this.params.activeTargetMidi
       : this.sequenceRunning
         ? (this.sequenceRest ? Math.round(midi) : this.sequenceTargetMidi)
         : this.quantizeMidi(midi);
+    const targetMidi = untransposedTarget === null ? null
+      : Math.max(0, Math.min(127, untransposedTarget + this.params.voiceTranspose));
     const cents = (midi - targetMidi) * 100;
     if (confidence >= 0.72 && targetMidi !== null && this.params.mode !== 'bypass' && !this.params.bypass) {
       const sourceMidi = Math.max(0, Math.min(127, Math.round(midi)));
-      const errorCents = (targetMidi - midi) * 100;
-      const flexDeadband = this.params.flex * (45 / 127);
+      const errorCents = (targetMidi - midi) * 100 + this.params.pitchDetuneCents;
+      const flexDeadband = this.params.pitchMode === 'edge' ? 0 : this.params.flex * (45 / 127);
       const modulationCents = this.sequenceRunning && this.sequenceRest
         ? -errorCents
         : Math.abs(errorCents) <= flexDeadband
           ? -errorCents
           : -Math.sign(errorCents) * flexDeadband;
-      const retune = this.sequenceRunning ? this.sequenceRetune : this.params.retune;
+      const retune = this.params.pitchMode === 'edge' ? 0 : (this.sequenceRunning ? this.sequenceRetune : this.params.retune);
       this.pitchRatioTarget = this.sharedDsp.pitchRatio(
         sourceMidi, targetMidi, retune,
         n / sampleRate, modulationCents
@@ -355,9 +372,11 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
 
   quantizeMidi(midi) {
     if (!Number.isFinite(midi)) return null;
-    return this.sharedDsp.quantizeMidi(
-      Math.round(midi), this.params.rootPc, this.params.scaleMask
-    );
+    const source=Math.round(midi);
+    const pc=((source%12)+12)%12;
+    if(this.params.pitchBypassMask&(1<<pc))return source;
+    const quantized=this.sharedDsp.quantizeMidi(source,this.params.rootPc,this.params.scaleMask);
+    return Math.max(0,Math.min(127,quantized));
   }
 
   process(inputs, outputs) {
