@@ -11,6 +11,7 @@ test('FM1 surface uses project-owned names and compact pages',()=>{
  assert.ok(FM1_CONTROL_SURFACE.VIBE.includes('vibrato.keep_natural'));
  assert.deepEqual(FM1_CONTROL_SURFACE.FX,['engine.latency_mode']);
  assert.equal(decodeFm1Encoder('engine.latency_mode',127),'quality');
+ assert.equal(decodeFm1Encoder('pitch.bypass_mask',127),4095);
 });
 test('encoder conversion is bounded and returns semantic values',()=>{
  assert.equal(decodeFm1Encoder('pitch.source_range',127),'instrument');
