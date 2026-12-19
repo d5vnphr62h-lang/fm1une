@@ -105,7 +105,7 @@ export function decodeFm1Message(data, cfg = DEFAULTS, state = {}) {
 export class Fm1MidiAdapter {
   constructor(options = {}) {
     this.navigator = options.navigator || globalThis.navigator;
-    this.storage = options.storage || globalThis.localStorage;
+    try { this.storage = options.storage || globalThis.localStorage; } catch { this.storage = null; }
     this.storageKey = options.storageKey || 'fm1une.fm1link.v1';
     this.onEvent = options.onEvent || (() => {});
     this.onChange = options.onChange || (() => {});
@@ -121,6 +121,7 @@ export class Fm1MidiAdapter {
     this.learnTarget = null;
     this.outputNotes = new Map();
     this.sequence = 0;
+    this.outputConnected = false;
     this.cfg = this._load();
   }
   _load() {
@@ -164,8 +165,7 @@ export class Fm1MidiAdapter {
   }
   refresh() {
     if (!this.access) return;
-    const previousOut = this.outputs.find(p => p.id === this.cfg.outputId && p.state !== 'disconnected');
-    const wasOutConnected = Boolean(previousOut);
+    const wasOutConnected = this.outputConnected;
     this.inputs = [...this.access.inputs.values()];
     this.outputs = [...this.access.outputs.values()];
     if (!this.cfg.inputId && !this.cfg.inputChosen) {
@@ -180,8 +180,12 @@ export class Fm1MidiAdapter {
       selected.onmidimessage = this.inputHandler;
     }
     const selectedOut = this.outputs.find(p => String(p.id) === this.cfg.outputId && p.state !== 'disconnected');
-    if (wasOutConnected && !selectedOut) this.onOutputDisconnect(this.cfg.outputId);
-    if (!wasOutConnected && selectedOut) this.onOutputReconnect(this.cfg.outputId);
+    this.outputConnected = Boolean(selectedOut);
+    if (wasOutConnected && !this.outputConnected) {
+      this.onOutputDisconnect(this.cfg.outputId);
+      for (const [token, route] of this.outputNotes) if (route.portId === this.cfg.outputId) this.outputNotes.delete(token);
+    }
+    if (!wasOutConnected && this.outputConnected) this.onOutputReconnect(this.cfg.outputId);
     this.onChange();
   }
   selectInput(id) {
