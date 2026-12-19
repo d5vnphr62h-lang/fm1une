@@ -43,7 +43,7 @@ export function decodeFm1Encoder(parameter, rawValue) {
     case 'vibrato.onset_delay_ms': return Math.round(value * 2000 / 127);
     case 'vibrato.onset_rate_ms': return Math.round(value * 2000 / 127);
     case 'vibrato.keep_natural': return value >= 64;
-    case 'pitch.bypass_mask': return value;
+    case 'pitch.bypass_mask': return Math.round(value * 4095 / 127);
     case 'pitch.midi_target': return value >= 64;
     default: return value;
   }
