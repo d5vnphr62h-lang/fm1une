@@ -30,7 +30,7 @@ test('every feature labelled shared has a canonical portable C implementation', 
     'Four-band EQ',
     'Split-band de-esser',
     'YIN F0 estimation / candidate selection',
-    'Robot / telephone character effects'
+    'Robot ring modulation / telephone filter'
   ]) {
     const row = parity.split('\n').find((line) => line.startsWith('| ' + label + ' |'));
     assert.ok(row, 'missing parity row: ' + label);
