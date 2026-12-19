@@ -15,7 +15,7 @@ Rule: a feature is not called shared/complete until the same portable implementa
 | Dual-head time-domain pitch shifter | AudioWorklet calls WASM export | Native firmware runtime adapter | `dsp-core/src/fm1_pitch_shifter.c` | Shared and tested; fixed 4096-float buffer (16 KiB), 8–88 kHz sample-rate and 0.25–4.0 pitch-ratio support |
 | Input gain, 70 Hz high-pass, gate/expander and compressor | AudioWorklet calls WASM dynamics API | Native firmware runtime adapter | `dsp-core/src/fm1_dynamics.c` | Shared and tested; raw 0–127 parameter mapping is canonical |
 | Output gain and hard peak ceiling | JavaScript AudioWorklet | Not implemented | Web-only legacy implementation | Not at parity; current ceiling is a hard clamp |
-| Four-band EQ (high-pass, low-mid, presence, air shelf) | AudioWorklet calls WASM EQ API | Native firmware runtime adapter | `dsp-core/src/fm1_eq.c` | Shared and tested; four biquad sections with canonical 0–127 mapping |
+| Four-band EQ | AudioWorklet calls WASM EQ API | Native firmware runtime adapter | `dsp-core/src/fm1_eq.c` | Shared and tested: high-pass, low-mid, presence and air shelf; four biquad sections with canonical 0–127 mapping |
 | Robot / telephone / feedback effects | JavaScript AudioWorklet | Not implemented | Web-only legacy implementation | Not at parity |
 | Microphone/file capture, monitor and recording | Browser adapter | Hardware audio path unverified | Platform adapters | Platform-specific; firmware blocked on hardware facts |
 | 27-key visual control surface | Browser UI | Physical 27-key map not verified | UI/HAL adapters | Visual constraint retained; physical map unverified |
