@@ -29,9 +29,9 @@ $(DYNAMICS_TEST): dsp-core/src/fm1_dynamics.c dsp-core/tests/test_fm1_dynamics.c
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -Idsp-core/include dsp-core/src/fm1_dynamics.c dsp-core/tests/test_fm1_dynamics.c -lm -o $@
 
-$(EQ_TEST): dsp-core/src/fm1_eq.c dsp-core/src/fm1_deesser.c dsp-core/tests/test_fm1_eq.c dsp-core/include/fm1_eq.h dsp-core/include/fm1_deesser.h
+$(EQ_TEST): dsp-core/src/fm1_eq.c dsp-core/tests/test_fm1_eq.c dsp-core/include/fm1_eq.h
 	@mkdir -p $(BUILD_DIR)
-	$(CC) $(CFLAGS) -Idsp-core/include dsp-core/src/fm1_eq.c dsp-core/src/fm1_deesser.c dsp-core/tests/test_fm1_eq.c -lm -o $@
+	$(CC) $(CFLAGS) -Idsp-core/include dsp-core/src/fm1_eq.c dsp-core/tests/test_fm1_eq.c -lm -o $@
 
 $(DEESSER_TEST): dsp-core/src/fm1_deesser.c dsp-core/tests/test_fm1_deesser.c dsp-core/include/fm1_deesser.h
 	@mkdir -p $(BUILD_DIR)
