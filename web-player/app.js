@@ -2,6 +2,7 @@ import { Fm1ChainScheduler } from './fm1-chain-planner.mjs';
 import { Fm1LiveVoiceController, inspectAudioInputTrack } from './live-voice-controller.mjs';
 import { sanitizePitchProfileParams } from './pitch-profile-controls.mjs';
 import { buildVoiceHostPlan } from './voice-host-plan.mjs';
+import { decodeFm1Encoder } from './fm1-control-map.mjs';
 const WHITE = [48,50,52,53,55,57,59,60,62,64,65,67,69,71,72,74];
 const BLACK = [[49,6.25,'OP1'],[51,12.5,'OP2'],[54,18.75,'OP3'],[56,31.25,'OP4'],[58,37.5,'OP5'],[61,50,'OP6'],[63,56.25,'PIT'],[66,62.5,'GLD'],[68,75,'MONO'],[70,81.25,'POLY'],[73,93.75,'']];
 
@@ -46,6 +47,7 @@ const ALGORITHM_LABELS=['CLEAN VOICE','ROBOT RING MOD','TELEPHONE'];
 const PITCH_MODE_LABELS=['SMOOTH','EDGE'];
 const EXT_CONTROL_IDS=['pitchInputType','pitchTracking','pitchDetuneCents','pitchOctaveLink','voiceTranspose','voiceFormantShift','voiceThroat','voiceToneLink','vibratoDepth','vibratoDelay','vibratoRate','vibratoKeepNatural','pitchBypassMask','pitchMidiTarget','harmonyActiveVoices','harmonyInterval1','harmonyLevel1','harmonyPan1'];
 const EXT_CONTROL_CC={pitchInputType:40,pitchTracking:41,pitchDetuneCents:42,pitchOctaveLink:43,voiceTranspose:44,voiceFormantShift:45,voiceThroat:46,voiceToneLink:47,vibratoDepth:48,vibratoDelay:49,vibratoRate:50,vibratoKeepNatural:51,pitchBypassMask:52,pitchMidiTarget:53,harmonyActiveVoices:54,harmonyInterval1:55,harmonyLevel1:56,harmonyPan1:57};
+const EXT_PARAM_BY_ID={pitchInputType:'pitch.source_range',pitchTracking:'pitch.tracking',pitchDetuneCents:'pitch.detune_cents',pitchOctaveLink:'pitch.octave_link',voiceTranspose:'voice.transpose_st',voiceFormantShift:'voice.formant_shift_st',voiceThroat:'voice.tract_length_pct',voiceToneLink:'voice.tone_link',vibratoDepth:'vibrato.depth_st',vibratoDelay:'vibrato.onset_delay_ms',vibratoRate:'vibrato.onset_rate_ms',vibratoKeepNatural:'vibrato.keep_natural',pitchBypassMask:'pitch.bypass_mask',pitchMidiTarget:'pitch.midi_target'};
 function presetSnapshot(p){return {name:String(p.name||'User').slice(0,24),root:Number(p.root),scale:Number(p.scale),retune:Number(p.retune),flex:Number(p.flex),humanize:Number(p.humanize),vibrato:Number(p.vibrato),inputGain:Number(p.inputGain),outputLevel:Number(p.outputLevel),gateThreshold:Number(p.gateThreshold??24),compThreshold:Number(p.compThreshold??76),compRatio:Number(p.compRatio??24),compMakeup:Number(p.compMakeup??0),eqHighpass:Number(p.eqHighpass??24),eqLowMid:Number(p.eqLowMid??64),eqPresence:Number(p.eqPresence??64),eqAir:Number(p.eqAir??0),feedbackEnabled:Boolean(p.feedbackEnabled),algorithm:Number(p.algorithm??0),pitchMode:state.pitchMode,...Object.fromEntries(EXT_CONTROL_IDS.map(id=>[id,Number(state[id])]))};}
 function showPreset(){
   const p=selectedPreset<12?FACTORY_PRESETS[selectedPreset]:loadUserPreset(selectedPreset-12);
@@ -579,7 +581,13 @@ function onMidiMessage(event){
     const [id]=pair;if(id==='bypass'){setBypass(data2>0,false);return;}
     const el=$(id);if(!el)return;
     const min=Number(el.min||0),max=Number(el.max||127);
-    const value=id==='root'?data2%12:id==='scale'?Math.min(2,data2):Math.round(min+(data2/127)*(max-min));
+    let value=id==='root'?data2%12:id==='scale'?Math.min(2,data2):Math.round(min+(data2/127)*(max-min));
+    if(EXT_PARAM_BY_ID[id]){
+      const decoded=decodeFm1Encoder(EXT_PARAM_BY_ID[id],data2);
+      if(id==='pitchInputType')value=['high_voice','mid_voice','low_voice','instrument'].indexOf(decoded);
+      else if(typeof decoded==='boolean')value=decoded?1:0;
+      else value=decoded;
+    }else if(id==='pitchBypassMask')value=Math.round(data2*4095/127);
     el.value=String(value);syncControls();
   }
 }
