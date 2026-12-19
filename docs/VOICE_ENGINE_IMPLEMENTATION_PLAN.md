@@ -6,6 +6,7 @@
 
 - **Split-band de-esser:** portable C module added in `dsp-core/src/fm1_deesser.c`; connected to the WASM ABI, AudioWorklet, and native firmware runtime adapter. The WebPlayer exposes threshold, split frequency, amount and enable controls on the FX page, and includes these values in preset snapshots. The effect defaults OFF. Native response tests and native/WASM parity vectors are added; the first native/WASM CI suite passed, but no listening test on iPhone or FM-1 hardware has been performed.
 - **YIN F0 estimator:** the former JavaScript difference/CMND loop has been ported to `dsp-core/src/fm1_pitch_detector.c`. The AudioWorklet now feeds the shared WASM detector sample-by-sample; the firmware adapter calls the same C implementation. Native tests and a native/WASM reference vector pass CI; recorded voice/noise fixture validation and target CPU profiling remain pending.
+- **Character modes:** the first-pass 42 Hz robot ring modulator and telephone band-pass filter are now in `dsp-core/src/fm1_character.c`, called by WASM/AudioWorklet and the native firmware adapter. Native behavior and native/WASM parity tests passed CI run #140; feedback and saturation remain browser-only.
 - **Preset allocation:** WebPlayer now treats slots 1–12 as the current factory set, slot 13 as a protected reserved placeholder (patch content still needs confirmation), and slots 14–16 as the three user slots. The placeholder is deliberately non-writable; no existing factory patch is overwritten.
 - **Validation:** CI run #325 passed native C and WASM builds, ASan/UBSan, native/WASM parity, the 110/220/440/880 Hz F0 tests, target-key and monitor/record-bus safety tests, diagnostic-console tests, feature-parity checks, browser/AudioWorklet syntax and preset-bank schema validation. CodeQL for the latest documentation-updated head is pending. No iPhone or FM-1 listening test has been performed.
 
@@ -37,7 +38,7 @@ The following modules are present in `main` or are added by this PR #13 branch, 
 The following remain gaps or platform-specific work:
 
 - Output gain and final peak ceiling: WebPlayer only on `main`; an open PR proposes a shared implementation and must be reviewed before reuse.
-- Robot / telephone / feedback character path: WebPlayer only.
+- Feedback and saturation remain browser-only. The first-pass robot ring modulation and telephone filter are now shared on this branch; see current branch progress.
 - Formant-preserving pitch processing, harmony voices, doubling, delay and reverb: not yet shared and verified.
 - Browser capture, microphone permissions, monitor and recording: browser adapter; not a firmware capability.
 - FM-1 hardware audio input/output, codec path, SDK/ABI, MCU budget and recovery process: unverified.
@@ -110,8 +111,8 @@ The current first-pass chain applies input dynamics before pitch analysis, then 
 - Formant-preserving pitch shift: evaluate a phase-vocoder or another independently designed method against the current dual-head shifter. Do not replace the current path until latency, transient, vowel and CPU comparisons pass.
 - Humanize / vibrato preservation: define deterministic pitch-modulation semantics in cents and seconds, then share them across C/WASM/native adapters.
 - Saturation / exciter: bounded transfer curves, DC and peak tests, controllable mix, no uncontrolled gain.
-- Telephone / radio: make it a defined filter/saturation preset chain rather than a separate hidden signal path.
-- Robot / vocoder: separate carrier and modulator interfaces. A true vocoder requires a carrier source; do not label ring modulation as a vocoder.
+- Feedback: remains browser-only; port only after buffer memory, delay and feedback bounds are measured for the target.
+- Vocoder: separate carrier and modulator interfaces. A true vocoder requires a carrier source; do not label ring modulation as a vocoder.
 
 ### P3 — multi-voice and spatial effects
 
