@@ -279,7 +279,8 @@ export class Fm1DiagnosticConsole {
       stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 }
       });
-    } catch {
+    } catch (error) {
+      if (!['OverconstrainedError', 'ConstraintNotSatisfiedError', 'TypeError'].includes(error?.name)) throw error;
       mode = 'fallback';
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     }
@@ -323,12 +324,16 @@ export class Fm1DiagnosticConsole {
 
   async runAll() {
     // Unlock/resume synchronously from the Run All click before any network await.
-    await this._ensureTestCtx();
+    try {
+      await this._ensureTestCtx();
+    } catch (error) {
+      this.log('AUDIO_CONTEXT', false, `${error?.name || 'Error'}: ${error?.message || String(error)}`);
+    }
     this.checkEnv();
-    await this.checkWorklet();
-    await this.checkPresets();
-    await this.testTone();
-    await this.testMic();
+    await this._runSafe('Worklet/MIME', () => this.checkWorklet());
+    await this._runSafe('Presets', () => this.checkPresets());
+    await this._runSafe('Tone', () => this.testTone());
+    await this._runSafe('Mic RMS', () => this.testMic());
   }
 
   async unmount() {
