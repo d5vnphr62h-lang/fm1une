@@ -2,7 +2,7 @@ name: Deploy FM1UNE WebPlayer preview to GitHub Pages
 
 on:
   push:
-    branches: [main]
+    branches: [main, feat/autotune-ext-controls-2026-12-19]
   workflow_dispatch:
 
 permissions:
@@ -46,6 +46,8 @@ jobs:
         run: make clean test wasm
       - name: Test pitch profile and control map
         run: node --test web-player/tests/pitch-profile-controls.test.mjs web-player/tests/fm1-control-map.test.mjs
+      - name: Test FM input chain and MIDI-adjacent controllers
+        run: node --test web-player/tests/fm1-chain-planner.test.mjs web-player/tests/live-voice-controller.test.mjs web-player/tests/meter-fallback.test.mjs
       - name: Test WebAssembly parity
         run: node --test web-player/tests/wasm-parity.test.mjs
       - name: Test F0 and monitor safety
