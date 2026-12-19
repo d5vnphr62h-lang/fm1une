@@ -1,5 +1,7 @@
 #include "fm1_firmware_runtime.h"
+#include "fm1_dynamics.h"
 
+#include <math.h>
 #include <stddef.h>
 #include <string.h>
 
@@ -138,6 +140,32 @@ int fm1_fw_runtime_tick(Fm1FirmwareRuntime *runtime,
 
     write_step_outputs(runtime, note_out, fx_out, retune_ms_out);
     return changed;
+}
+
+int fm1_fw_runtime_dynamics_configure(Fm1FirmwareRuntime *runtime,
+                                       uint32_t sample_rate,
+                                       unsigned input_gain,
+                                       unsigned gate_threshold,
+                                       unsigned compressor_threshold,
+                                       unsigned compressor_ratio,
+                                       unsigned compressor_makeup,
+                                       unsigned enabled)
+{
+    if (runtime == NULL) return 0;
+    if (runtime->dynamics.initialized == 0u) {
+        fm1_dynamics_init(&runtime->dynamics);
+    }
+    return fm1_dynamics_configure(&runtime->dynamics, sample_rate,
+                                  input_gain, gate_threshold,
+                                  compressor_threshold, compressor_ratio,
+                                  compressor_makeup, enabled);
+}
+
+float fm1_fw_runtime_dynamics_process(Fm1FirmwareRuntime *runtime,
+                                      float input)
+{
+    if (runtime == NULL) return isfinite(input) ? input : 0.0f;
+    return fm1_dynamics_process(&runtime->dynamics, input);
 }
 
 int fm1_fw_runtime_filter_pitch(Fm1FirmwareRuntime *runtime,
