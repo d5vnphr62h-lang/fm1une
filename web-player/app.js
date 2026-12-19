@@ -1,7 +1,7 @@
 import { Fm1ChainScheduler } from './fm1-chain-planner.mjs';
 import { Fm1LiveVoiceController, inspectAudioInputTrack } from './live-voice-controller.mjs';
-import { sanitizeExtendedVoiceParams } from './autotune-ext-controls.mjs';
-import { buildHostVoiceGraphPlan } from './harmony-formant-host.mjs';
+import { sanitizePitchProfileParams } from './pitch-profile-controls.mjs';
+import { buildVoiceHostPlan } from './voice-host-plan.mjs';
 const WHITE = [48,50,52,53,55,57,59,60,62,64,65,67,69,71,72,74];
 const BLACK = [[49,6.25,'OP1'],[51,12.5,'OP2'],[54,18.75,'OP3'],[56,31.25,'OP4'],[58,37.5,'OP5'],[61,50,'OP6'],[63,56.25,'PIT'],[66,62.5,'GLD'],[68,75,'MONO'],[70,81.25,'POLY'],[73,93.75,'']];
 
@@ -279,14 +279,14 @@ function sendCc(id,value){
 }
 function extendedVoiceParams(){
   const ranges=['high_voice','mid_voice','low_voice','instrument'];
-  return sanitizeExtendedVoiceParams({
-    'pitch.mode':state.pitchMode,'pitch.input_type':ranges[state.pitchInputType]||'mid_voice',
+  return sanitizePitchProfileParams({
+    'pitch.profile':state.pitchMode,'pitch.source_range':ranges[state.pitchInputType]||'mid_voice',
     'pitch.tracking':state.pitchTracking,'pitch.detune_cents':state.pitchDetuneCents,
     'pitch.octave_link':Boolean(state.pitchOctaveLink),'pitch.bypass_mask':state.pitchBypassMask,
     'pitch.midi_target':Boolean(state.pitchMidiTarget),'voice.transpose_st':state.voiceTranspose,
-    'voice.formant_st':state.voiceFormantShift,'voice.throat_pct':state.voiceThroat,
+    'voice.formant_shift_st':state.voiceFormantShift,'voice.tract_length_pct':state.voiceThroat,
     'voice.tone_link':Boolean(state.voiceToneLink),'vibrato.keep_natural':Boolean(state.vibratoKeepNatural),
-    'vibrato.natural_amt':state.vibratoDepth,'vibrato.onset_delay_ms':state.vibratoDelay,
+    'vibrato.depth_st':state.vibratoDepth,'vibrato.onset_delay_ms':state.vibratoDelay,
     'vibrato.onset_rate_ms':state.vibratoRate,'engine.latency_mode':state.latencyMode,
     'harmony.active_voices':state.harmonyActiveVoices,
     'harmony.voices':[{enabled:state.harmonyActiveVoices>0,interval_st:state.harmonyInterval1,level:state.harmonyLevel1/127,pan:state.harmonyPan1/64,formant_st:0}]
@@ -294,7 +294,7 @@ function extendedVoiceParams(){
 }
 function updateVoiceExtensionPlan(){
   const params=extendedVoiceParams();
-  state.voiceExtensionPlan=buildHostVoiceGraphPlan(params,audioContext?.sampleRate||48000);
+  state.voiceExtensionPlan=buildVoiceHostPlan(params,audioContext?.sampleRate||48000);
   return state.voiceExtensionPlan;
 }
 function syncWorkletParams(){
