@@ -1,5 +1,6 @@
 #include "fm1_firmware_runtime.h"
 #include "fm1_dynamics.h"
+#include "fm1_eq.h"
 
 #include <math.h>
 #include <stddef.h>
@@ -140,6 +141,26 @@ int fm1_fw_runtime_tick(Fm1FirmwareRuntime *runtime,
 
     write_step_outputs(runtime, note_out, fx_out, retune_ms_out);
     return changed;
+}
+
+int fm1_fw_runtime_eq_configure(Fm1FirmwareRuntime *runtime,
+                                  uint32_t sample_rate,
+                                  unsigned highpass,
+                                  unsigned low_mid,
+                                  unsigned presence,
+                                  unsigned air)
+{
+    if (runtime == NULL) return 0;
+    if (runtime->eq.initialized == 0u) fm1_eq_init(&runtime->eq);
+    return fm1_eq_configure(&runtime->eq, sample_rate,
+                            highpass, low_mid, presence, air);
+}
+
+float fm1_fw_runtime_eq_process(Fm1FirmwareRuntime *runtime,
+                                float input)
+{
+    if (runtime == NULL) return isfinite(input) ? input : 0.0f;
+    return fm1_eq_process(&runtime->eq, input);
 }
 
 int fm1_fw_runtime_dynamics_configure(Fm1FirmwareRuntime *runtime,
