@@ -6,7 +6,7 @@
 #include "fm1_pitch_shifter.h"
 #include "fm1_dynamics.h"
 #include "fm1_eq.h"
-#include "fm1_autotune_ext.h"
+#include "fm1_pitch_profile.h"
 
 #include <stdint.h>
 
@@ -22,7 +22,7 @@ typedef struct {
     Fm1PitchShifter pitch_shifter;
     Fm1DynamicsState dynamics;
     Fm1EqState eq;
-    Fm1AutoTuneExtConfig autotune_ext;
+    Fm1PitchProfileConfig autotune_ext;
     uint64_t step_elapsed_samples;
     uint8_t step_index;
     uint8_t running;
@@ -37,7 +37,7 @@ int fm1_fw_runtime_set_sequence(Fm1FirmwareRuntime *runtime,
                                 const Fm1Sequence *sequence);
 int fm1_fw_runtime_start(Fm1FirmwareRuntime *runtime);
 void fm1_fw_runtime_stop(Fm1FirmwareRuntime *runtime);
-int fm1_fw_runtime_set_autotune_ext(Fm1FirmwareRuntime *runtime, const Fm1AutoTuneExtConfig *config);
+int fm1_fw_runtime_set_autotune_ext(Fm1FirmwareRuntime *runtime, const Fm1PitchProfileConfig *config);
 int fm1_fw_runtime_resolve_pitch_target(const Fm1FirmwareRuntime *runtime, int detected_midi, int scale_target_midi, int midi_target, int *target_out);
 
 /* Returns 1 when a step boundary or stop transition occurred. */
