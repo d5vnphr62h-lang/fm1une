@@ -66,6 +66,11 @@ int main(void)
     assert(fm1_pitch_detector_estimate(&state, &hz, &confidence) == 0);
     assert(isfinite(hz) && isfinite(confidence));
 
+    /* The 2048-sample frame supports the full 65 Hz floor through 66.495 kHz. */
+    assert(fm1_pitch_detector_init(&state, 66495u) == 1);
+    assert_detects(&state, 65.0f, 1.0f, 0);
+    assert(fm1_pitch_detector_init(&state, 66496u) == 0);
+    assert(fm1_pitch_detector_init(&state, 96000u) == 0);
     assert(fm1_pitch_detector_init(&state, 7999u) == 0);
     assert(fm1_pitch_detector_init(NULL, SAMPLE_RATE) == 0);
     fm1_pitch_detector_reset(NULL);
