@@ -48,7 +48,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     this.params = {
       version: 1, mode: 'scale', activeTargetMidi: null, fallbackMode: 'scale',
       rootPc: 0, scaleMask: 0xAB5, retune: 24, flex: 48, humanize: 12, vibrato: 0,
-      pitchMode: 'smooth', pitchInputType: 1, pitchTracking: 50, pitchDetuneCents: 0, pitchBypassMask: 0, pitchOctaveLink: true, voiceTranspose: 0,
+      pitchMode: 'smooth', pitchInputType: 1, pitchTracking: 50, pitchDetuneCents: 0, pitchBypassMask: 0, pitchNoteBypassMask: new Array(16).fill(0), pitchOctaveLink: true, voiceTranspose: 0,
       inputGain: 96, outputLevel: 100, gateThreshold: 24, compThreshold: 76, compRatio: 24, compMakeup: 0, eqHighpass: 24, eqLowMid: 64, eqPresence: 64, eqAir: 0, monitorEnabled: false, feedbackEnabled: false, bypass: false, algorithm: 0
     };
     this.sampleCount = 0;
@@ -97,6 +97,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       if (integer(data.pitchTracking,0,100)) next.pitchTracking = data.pitchTracking;
       if (integer(data.pitchDetuneCents,-100,100)) next.pitchDetuneCents = data.pitchDetuneCents;
       if (integer(data.pitchBypassMask,0,4095)) next.pitchBypassMask = data.pitchBypassMask;
+      if (Array.isArray(data.pitchNoteBypassMask) && data.pitchNoteBypassMask.length === 16 && data.pitchNoteBypassMask.every((value) => integer(value,0,255))) next.pitchNoteBypassMask = data.pitchNoteBypassMask.slice();
       if (typeof data.pitchOctaveLink === 'boolean') next.pitchOctaveLink = data.pitchOctaveLink;
       if (integer(data.voiceTranspose,-12,12)) next.voiceTranspose = data.voiceTranspose;
       for (const key of ['retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup','eqHighpass','eqLowMid','eqPresence','eqAir']) {
@@ -320,9 +321,11 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     const confidence = Math.max(0, Math.min(1, 1 - center));
     const confidenceFloor = 0.90 - (this.params.pitchTracking / 100) * 0.40;
     const inSelectedRange = detectedF0Hz >= minHz && detectedF0Hz <= maxHz;
-    const f0Hz = inSelectedRange && confidence >= confidenceFloor
+    /* Ignore out-of-range candidates without clearing voiced/jump history.
+       In-range confidence is delegated to the shared hysteresis guard. */
+    const f0Hz = inSelectedRange
       ? this.sharedDsp.pitchGuardUpdate(detectedF0Hz, confidence)
-      : this.sharedDsp.pitchGuardUpdate(0, 0);
+      : 0;
     if (!(f0Hz > 0)) {
       this.unvoicedFrames++;
       if (this.unvoicedFrames > 3) {
@@ -339,10 +342,13 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
         ? (this.sequenceRest ? Math.round(midi) : this.sequenceTargetMidi)
         : this.quantizeMidi(midi);
     const targetMidi = untransposedTarget === null ? null
-      : Math.max(0, Math.min(127, untransposedTarget + this.params.voiceTranspose));
+      : Math.max(0, Math.min(127, untransposedTarget + (this.params.pitchMode === 'smooth' ? this.params.voiceTranspose : 0)));
     const cents = (midi - targetMidi) * 100 - this.params.pitchDetuneCents;
     const sourcePitchClass=((Math.round(midi)%12)+12)%12;
-    const noteBypassed=this.params.pitchOctaveLink&&Boolean(this.params.pitchBypassMask&(1<<sourcePitchClass));
+    const sourceMidiNote = Math.max(0, Math.min(127, Math.round(midi)));
+    const noteBypassed = this.params.pitchOctaveLink
+      ? Boolean(this.params.pitchBypassMask & (1 << sourcePitchClass))
+      : Boolean(this.params.pitchNoteBypassMask[sourceMidiNote >> 3] & (1 << (sourceMidiNote & 7)));
     if (confidence >= (0.90-(this.params.pitchTracking/100)*0.40) && targetMidi !== null && this.params.mode !== 'bypass' && !this.params.bypass && !noteBypassed) {
       const sourceMidi = Math.max(0, Math.min(127, Math.round(midi)));
       const errorCents = (targetMidi - midi) * 100;
@@ -378,7 +384,8 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     if (!Number.isFinite(midi)) return null;
     const source=Math.round(midi);
     const pc=((source%12)+12)%12;
-    if(this.params.pitchOctaveLink&&(this.params.pitchBypassMask&(1<<pc)))return source;
+    if (this.params.pitchOctaveLink && (this.params.pitchBypassMask & (1 << pc))) return source;
+    if (!this.params.pitchOctaveLink && (this.params.pitchNoteBypassMask[source >> 3] & (1 << (source & 7)))) return source;
     const quantized=this.sharedDsp.quantizeMidi(source,this.params.rootPc,this.params.scaleMask);
     return Math.max(0,Math.min(127,quantized));
   }
