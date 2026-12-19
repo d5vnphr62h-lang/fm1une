@@ -16,13 +16,14 @@ export const FM1_CONTROL_SURFACE = Object.freeze({
     'voice.tract_length_pct',
     'voice.tone_link'
   ]),
-  LFO: Object.freeze([
+  VIBE: Object.freeze([
     'vibrato.depth_st',
     'vibrato.onset_delay_ms',
     'vibrato.onset_rate_ms',
     'vibrato.keep_natural'
   ]),
-  EDIT: Object.freeze(['pitch.bypass_mask', 'pitch.midi_target'])
+  NOTES: Object.freeze(['pitch.bypass_mask', 'pitch.midi_target']),
+  HARM: Object.freeze(['harmony.active_voices', 'harmony.voices[0].interval_st', 'harmony.voices[0].level', 'harmony.voices[0].pan'])
 });
 
 export function decodeFm1Encoder(parameter, rawValue) {
