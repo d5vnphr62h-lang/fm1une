@@ -158,7 +158,10 @@ int fm1_pitch_detector_estimate(Fm1PitchDetectorState *state,
     const float center = state->cmnd[selected];
     const float right = state->cmnd[right_index];
     const float denominator = left - 2.0f * center + right;
-    const float correction = fabsf(denominator) > 1e-12f
+    /* Parabolic interpolation needs both neighbours. At a search boundary,
+       keep the integer lag instead of biasing the estimate outside the range. */
+    const float correction = selected > min_lag && selected < max_lag &&
+                             fabsf(denominator) > 1e-12f
         ? 0.5f * (left - right) / denominator : 0.0f;
     const float bounded_correction =
         fmaxf(-1.0f, fminf(1.0f, correction));
