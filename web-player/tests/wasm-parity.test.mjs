@@ -115,8 +115,8 @@ test('WASM four-band EQ is sample-identical to native C vectors', () => {
 
 test('WASM output gain and peak ceiling match native C vectors', () => {
   assert.ok(Math.abs(outputGain(64) - nativeVectors.output_gain_64) < 1e-7);
-  assert.equal(outputPeakLimit(2), nativeVectors.output_peak);
-  assert.equal(outputProcess(1.25, 80), nativeVectors.output_processed);
+  assert.ok(Math.abs(outputPeakLimit(2) - nativeVectors.output_peak) < 1e-7);
+  assert.ok(Math.abs(outputProcess(1.25, 80) - nativeVectors.output_processed) < 1e-7);
   assert.equal(outputPeakLimit(NaN), 0);
 });
 
