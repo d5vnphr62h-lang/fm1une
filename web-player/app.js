@@ -1,5 +1,7 @@
 import { Fm1ChainScheduler } from './fm1-chain-planner.mjs';
 import { Fm1LiveVoiceController, inspectAudioInputTrack } from './live-voice-controller.mjs';
+import { sanitizeExtendedVoiceParams } from './autotune-ext-controls.mjs';
+import { buildHostVoiceGraphPlan } from './harmony-formant-host.mjs';
 const WHITE = [48,50,52,53,55,57,59,60,62,64,65,67,69,71,72,74];
 const BLACK = [[49,6.25,'OP1'],[51,12.5,'OP2'],[54,18.75,'OP3'],[56,31.25,'OP4'],[58,37.5,'OP5'],[61,50,'OP6'],[63,56.25,'PIT'],[66,62.5,'GLD'],[68,75,'MONO'],[70,81.25,'POLY'],[73,93.75,'']];
 
@@ -21,6 +23,11 @@ const USER_PRESET_COUNT = 4;
 const PAGE_KNOBS = {
   HOME:['inputGain','outputLevel','retune','flex'],
   PITCH:['retune','flex','humanize','vibrato'],
+  NOTES:['pitchBypassMask','pitchMidiTarget','pitchOctaveLink','pitchTracking'],
+  GLO:['pitchInputType','pitchTracking','pitchDetuneCents','pitchOctaveLink'],
+  FORM:['voiceTranspose','voiceFormantShift','voiceThroat','voiceToneLink'],
+  VIBE:['vibratoDepth','vibratoDelay','vibratoRate','vibratoKeepNatural'],
+  HARM:['harmonyActiveVoices','harmonyInterval1','harmonyLevel1','harmonyPan1'],
   INPUT:['inputGain','outputLevel','inputGain','outputLevel'],
   ENV:['gateThreshold','compThreshold','compRatio','compMakeup'],
   EQ:['eqHighpass','eqLowMid','eqPresence','eqAir'],
@@ -36,7 +43,10 @@ let selectedSlot=0;
 let selectedParameter=0;
 let algorithmIndex=0;
 const ALGORITHM_LABELS=['CLEAN VOICE','ROBOT RING MOD','TELEPHONE'];
-function presetSnapshot(p){return {name:String(p.name||'User').slice(0,24),root:Number(p.root),scale:Number(p.scale),retune:Number(p.retune),flex:Number(p.flex),humanize:Number(p.humanize),vibrato:Number(p.vibrato),inputGain:Number(p.inputGain),outputLevel:Number(p.outputLevel),gateThreshold:Number(p.gateThreshold??24),compThreshold:Number(p.compThreshold??76),compRatio:Number(p.compRatio??24),compMakeup:Number(p.compMakeup??0),eqHighpass:Number(p.eqHighpass??24),eqLowMid:Number(p.eqLowMid??64),eqPresence:Number(p.eqPresence??64),eqAir:Number(p.eqAir??0),feedbackEnabled:Boolean(p.feedbackEnabled),algorithm:Number(p.algorithm??0)};}
+const PITCH_MODE_LABELS=['SMOOTH','EDGE'];
+const EXT_CONTROL_IDS=['pitchInputType','pitchTracking','pitchDetuneCents','pitchOctaveLink','voiceTranspose','voiceFormantShift','voiceThroat','voiceToneLink','vibratoDepth','vibratoDelay','vibratoRate','vibratoKeepNatural','pitchBypassMask','pitchMidiTarget','harmonyActiveVoices','harmonyInterval1','harmonyLevel1','harmonyPan1'];
+const EXT_CONTROL_CC={pitchInputType:40,pitchTracking:41,pitchDetuneCents:42,pitchOctaveLink:43,voiceTranspose:44,voiceFormantShift:45,voiceThroat:46,voiceToneLink:47,vibratoDepth:48,vibratoDelay:49,vibratoRate:50,vibratoKeepNatural:51,pitchBypassMask:52,pitchMidiTarget:53,harmonyActiveVoices:54,harmonyInterval1:55,harmonyLevel1:56,harmonyPan1:57};
+function presetSnapshot(p){return {name:String(p.name||'User').slice(0,24),root:Number(p.root),scale:Number(p.scale),retune:Number(p.retune),flex:Number(p.flex),humanize:Number(p.humanize),vibrato:Number(p.vibrato),inputGain:Number(p.inputGain),outputLevel:Number(p.outputLevel),gateThreshold:Number(p.gateThreshold??24),compThreshold:Number(p.compThreshold??76),compRatio:Number(p.compRatio??24),compMakeup:Number(p.compMakeup??0),eqHighpass:Number(p.eqHighpass??24),eqLowMid:Number(p.eqLowMid??64),eqPresence:Number(p.eqPresence??64),eqAir:Number(p.eqAir??0),feedbackEnabled:Boolean(p.feedbackEnabled),algorithm:Number(p.algorithm??0),pitchMode:state.pitchMode,...Object.fromEntries(EXT_CONTROL_IDS.map(id=>[id,Number(state[id])]))};}
 function showPreset(){
   const p=selectedPreset<12?FACTORY_PRESETS[selectedPreset]:loadUserPreset(selectedPreset-12);
   const presetOutput=document.querySelector('[data-knob="presets"]')?.closest('.knob-unit')?.querySelector('output');
@@ -45,8 +55,9 @@ function showPreset(){
 }
 function loadUserPreset(index){try{const all=JSON.parse(localStorage.getItem('fm1une.userPresets.v1')||'[]');return all[index]||null;}catch{return null;}}
 function loadPreset(index){selectedPreset=(index+16)%16;const p=selectedPreset<12?FACTORY_PRESETS[selectedPreset]:loadUserPreset(selectedPreset-12);if(!p){showPreset();return false;}
-  for(const id of ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup','eqHighpass','eqLowMid','eqPresence','eqAir']){if($(id))$(id).value=String(Number.isFinite(p[id])?p[id]:({gateThreshold:24,compThreshold:76,compRatio:24,compMakeup:0,eqHighpass:24,eqLowMid:64,eqPresence:64,eqAir:0}[id]??0));}
+  for(const id of ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup','eqHighpass','eqLowMid','eqPresence','eqAir',...EXT_CONTROL_IDS]){if($(id))$(id).value=String(Number.isFinite(p[id])?p[id]:({gateThreshold:24,compThreshold:76,compRatio:24,compMakeup:0,eqHighpass:24,eqLowMid:64,eqPresence:64,eqAir:0}[id]??0));}
   algorithmIndex=Number.isInteger(p.algorithm)&&p.algorithm>=0&&p.algorithm<=2?p.algorithm:0;
+  state.pitchMode=p.pitchMode==='edge'?'edge':'smooth';
   const algorithmOutput=document.querySelector('[data-knob="algorithm"]')?.closest('.knob-unit')?.querySelector('output');
   if(algorithmOutput)algorithmOutput.textContent=ALGORITHM_LABELS[algorithmIndex];
   syncControls();setFeedback(Boolean(p.feedbackEnabled));showPreset();drawTft();return true;
@@ -58,7 +69,7 @@ function setPage(page){
   state.page=page;
   document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x.dataset.page===page));
   const ids=PAGE_KNOBS[page]||PAGE_KNOBS.HOME;
-  const labels={inputGain:'INPUT GAIN',outputLevel:'OUTPUT LEVEL',retune:'RETUNE',flex:'FLEX',humanize:'HUMANIZE',vibrato:'VIBRATO',root:'KEY ROOT',scale:'SCALE',gateThreshold:'GATE THRESH',compThreshold:'COMP THRESH',compRatio:'COMP RATIO',compMakeup:'MAKEUP GAIN',eqHighpass:'HIGH-PASS',eqLowMid:'LOW-MID',eqPresence:'PRESENCE',eqAir:'AIR',seqBpm:'SEQ BPM',seqSwing:'SEQ SWING',seqLength:'SEQ LENGTH',seqLoop:'SEQ LOOP'};
+  const labels={inputGain:'INPUT GAIN',outputLevel:'OUTPUT LEVEL',retune:'RETUNE',flex:'PITCH WINDOW',humanize:'SUSTAIN',vibrato:'VIBRATO',root:'KEY ROOT',scale:'SCALE',gateThreshold:'GATE THRESH',compThreshold:'COMP THRESH',compRatio:'COMP RATIO',compMakeup:'MAKEUP GAIN',eqHighpass:'HIGH-PASS',eqLowMid:'LOW-MID',eqPresence:'PRESENCE',eqAir:'AIR',seqBpm:'SEQ BPM',seqSwing:'SEQ SWING',seqLength:'SEQ LENGTH',seqLoop:'SEQ LOOP',pitchInputType:'SOURCE RANGE',pitchTracking:'PITCH TRACKING',pitchDetuneCents:'DETUNE CENTS',pitchOctaveLink:'OCTAVE LINK',voiceTranspose:'TRANSPOSE',voiceFormantShift:'FORMANT SHIFT',voiceThroat:'VOCAL TRACT',voiceToneLink:'TONE LINK',vibratoDepth:'VIBRATO DEPTH',vibratoDelay:'VIBRATO DELAY',vibratoRate:'VIBRATO ATTACK',vibratoKeepNatural:'KEEP NATURAL',pitchBypassMask:'BYPASS MASK',pitchMidiTarget:'MIDI TARGET',harmonyActiveVoices:'HARMONY VOICES',harmonyInterval1:'VOICE 1 INTERVAL',harmonyLevel1:'VOICE 1 LEVEL',harmonyPan1:'VOICE 1 PAN'};
   document.querySelectorAll('.right-knob-row [data-knob]').forEach((el,i)=>{
     const id=ids[i];
     el.dataset.control=id;
@@ -69,7 +80,10 @@ function setPage(page){
     if(label)label.textContent='KNOB'+(i+1)+' · '+(labels[id]||id).toUpperCase();
     if(output)output.textContent=$(id)?.value??String(state[id]??'—');
   });
-  if(page==='SEQ'){
+  if(page==='FORM'||page==='VIBE'||page==='HARM'||page==='GLO'||page==='NOTES'){
+    updateVoiceExtensionPlan();
+    $('engine-status').textContent=page+' · FM1UNE CONTROL MAP · '+(page==='FORM'||page==='HARM'?'HOST DSP PLAN · AUDIO PROCESSING NOT YET ACTIVE':'PITCH CONTROL PARAMETERS');
+  }else if(page==='SEQ'){
     $('engine-status').textContent='SEQ · '+Math.round(40+state.seqBpm*(200/127))+' BPM · '+Math.round(state.seqSwing*(75/127))+'% SWING · '+(1+Math.round(state.seqLength*15/127))+' STEPS';
     if(state.running){syncSequence();startSequence();}
   }else{
@@ -79,13 +93,13 @@ function setPage(page){
 }
 function adjustControl(id,delta){if(id==='feedbackEnabled'){setFeedback(delta>0?!state.feedbackEnabled:!state.feedbackEnabled);return;}
   if(id==='root'||id==='scale'){const el=$(id);const max=id==='root'?11:2;el.value=String((Number(el.value)+Math.sign(delta)+max+1)%(max+1));syncControls();sendCc(id,el.value);return;}
-  const el=$(id);if(!el)return;const value=Math.max(0,Math.min(127,Number(el.value)+delta));el.value=String(value);syncControls();sendCc(id,value);
+  const el=$(id);if(!el)return;const min=Number(el.min||0),max=Number(el.max||127);const value=Math.max(min,Math.min(max,Number(el.value)+delta));el.value=String(value);syncControls();sendCc(id,value);
 }
 function bindUtilityKnobs(){document.querySelectorAll('[data-knob]').forEach(knob=>{
   const id=knob.dataset.knob;if(['retune','flex','humanize','vibrato','inputGain','outputLevel'].includes(id))return;
   let y=0,step=0;knob.addEventListener('pointerdown',e=>{y=e.clientY;step=0;knob.setPointerCapture(e.pointerId);});
-  knob.addEventListener('pointermove',e=>{if(!knob.hasPointerCapture(e.pointerId))return;const next=Math.trunc((y-e.clientY)/3);if(next!==step){const d=next-step;step=next;if(id==='presets')loadPreset(selectedPreset+d);else if(id==='select'){selectedParameter=(selectedParameter+d+4)%4;const out=knob.closest('.knob-unit')?.querySelector('output');if(out)out.textContent='KNOB '+(selectedParameter+1);$('engine-status').textContent='SELECTED KNOB '+(selectedParameter+1);}else if(id==='algorithm'){algorithmIndex=(algorithmIndex+d+ALGORITHM_LABELS.length)%ALGORITHM_LABELS.length;const out=knob.closest('.knob-unit')?.querySelector('output');if(out)out.textContent=ALGORITHM_LABELS[algorithmIndex].replace('VOICE ','');$('engine-status').textContent='MODE '+ALGORITHM_LABELS[algorithmIndex]+' · LIVE AUDIO EFFECT';syncWorkletParams();drawTft();}else if(id==='master')adjustControl('outputLevel',d);}});
-  knob.addEventListener('click',()=>{if(id==='presets')loadPreset(selectedPreset);else if(id==='select'){const ids=PAGE_KNOBS[state.page]||PAGE_KNOBS.HOME;adjustControl(ids[selectedParameter],1);}else if(id==='algorithm'){$('engine-status').textContent=ALGORITHM_LABELS[algorithmIndex]+' · LIVE AUDIO EFFECT ACTIVE';syncWorkletParams();drawTft();}});
+  knob.addEventListener('pointermove',e=>{if(!knob.hasPointerCapture(e.pointerId))return;const next=Math.trunc((y-e.clientY)/3);if(next!==step){const d=next-step;step=next;if(id==='presets')loadPreset(selectedPreset+d);else if(id==='select'){selectedParameter=(selectedParameter+d+4)%4;const out=knob.closest('.knob-unit')?.querySelector('output');if(out)out.textContent='KNOB '+(selectedParameter+1);$('engine-status').textContent='SELECTED KNOB '+(selectedParameter+1);}else if(id==='algorithm'){state.pitchMode=state.pitchMode==='smooth'?'edge':'smooth';const out=knob.closest('.knob-unit')?.querySelector('output');if(out)out.textContent=PITCH_MODE_LABELS[state.pitchMode==='smooth'?0:1];$('engine-status').textContent='CORRECTION MODE · '+state.pitchMode.toUpperCase()+' · CONTROL PROFILE';syncWorkletParams();drawTft();}else if(id==='master')adjustControl('outputLevel',d);}});
+  knob.addEventListener('click',()=>{if(id==='presets')loadPreset(selectedPreset);else if(id==='select'){const ids=PAGE_KNOBS[state.page]||PAGE_KNOBS.HOME;adjustControl(ids[selectedParameter],1);}else if(id==='algorithm'){state.pitchMode=state.pitchMode==='smooth'?'edge':'smooth';const out=knob.closest('.knob-unit')?.querySelector('output');if(out)out.textContent=PITCH_MODE_LABELS[state.pitchMode==='smooth'?0:1];syncWorkletParams();drawTft();}});
 });}
 
 const NOTE_NAMES = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
@@ -108,11 +122,12 @@ const DEFAULT_SEQUENCE_STEPS = [
   {note:72,tie:false,retune_ms:6,fx_punch:'delay_throw'},
   {note:-1,tie:false,retune_ms:40,fx_punch:'none'}
 ];
-const CC = {root:20,scale:21,retune:22,flex:23,humanize:24,vibrato:25,inputGain:27,outputLevel:28,bypass:29,eqHighpass:30,eqLowMid:31,eqPresence:32,eqAir:33,seqBpm:34,seqSwing:35,seqLength:36,seqLoop:37};
+const CC = {root:20,scale:21,retune:22,flex:23,humanize:24,vibrato:25,inputGain:27,outputLevel:28,bypass:29,eqHighpass:30,eqLowMid:31,eqPresence:32,eqAir:33,seqBpm:34,seqSwing:35,seqLength:36,seqLoop:37,...EXT_CONTROL_CC};
 const SCALE_MASKS = {0:0xAB5,1:0x5AD,2:0xFFF};
 const $ = (id) => document.getElementById(id);
 const state = {
   sourceMode:'mic',deviceId:'',running:false,starting:false,fmControlSource:'virtual',wiredHeadphonesConfirmed:false,inputTrackDiagnostics:null,octaveShift:0,targetNote:null,
+  pitchMode:'smooth',pitchInputType:1,pitchTracking:50,pitchDetuneCents:0,pitchOctaveLink:1,voiceTranspose:0,voiceFormantShift:0,voiceThroat:100,voiceToneLink:0,vibratoDepth:0,vibratoDelay:0,vibratoRate:250,vibratoKeepNatural:0,pitchBypassMask:0,pitchMidiTarget:0,harmonyActiveVoices:0,harmonyInterval1:7,harmonyLevel1:80,harmonyPan1:0,latencyMode:'low',voiceExtensionPlan:null,
   retune:24,flex:48,humanize:12,vibrato:0,inputGain:96,outputLevel:100,
   gateThreshold:24,compThreshold:76,compRatio:24,compMakeup:0,eqHighpass:24,eqLowMid:64,eqPresence:64,eqAir:0,
   root:0,scale:0,bypass:false,monitorEnabled:false,feedbackEnabled:false,recording:false,rms:0,peak:0,clipped:false,f0Hz:0,detectedMidi:null,pitchConfidence:0,pitchTargetMidi:null,pitchCents:0,correctionRatio:1,
@@ -120,7 +135,9 @@ const state = {
   status:'STOPPED',page:'HOME',master:100
 };
 let audioContext=null,workletNode=null,sourceNode=null,mediaStream=null,fileAudio=null,fileObjectUrl=null,recordDestination=null,mediaRecorder=null,recordChunks=[];
-let midiAccess=null,midiOutput=null,midiInputs=[],meterFrame=0,startGeneration=0,audioStartPromise=null;
+let midiAccess=null,midiOutput=null,midiInput=null,midiInputs=[],meterFrame=0,startGeneration=0,audioStartPromise=null;
+const recentMidiTx=new Map();
+let selectedMidiInputId='',selectedMidiOutputId='';
 const keyElements=new Map();
 const heldNotes=new Map();
 
@@ -196,7 +213,7 @@ function drawTft(){
   x.fillText('CONF '+Math.round(state.pitchConfidence*100)+'%',14,190);
   x.fillText('KEY '+NOTE_NAMES[state.root]+'  '+['MAJOR','MINOR','CHROM'][state.scale],105,190);
   x.fillText('MON '+(state.monitorEnabled?'ON':'OFF')+'  BYP '+(state.bypass?'ON':'OFF'),14,207);
-  x.fillStyle='#c47a42';x.font='bold 7px ui-monospace,monospace';x.fillText('MODE '+ALGORITHM_LABELS[algorithmIndex]+' · PITCH SHIFT',14,229);
+  x.fillStyle='#c47a42';x.font='bold 7px ui-monospace,monospace';x.fillText('CORRECTION '+state.pitchMode.toUpperCase(),14,229);
 }
 function setStatus(text){state.status=text;drawTft();}
 function currentTarget(){
@@ -212,17 +229,20 @@ function updateTarget(){
 }
 function holdNote(id,note,source){
   heldNotes.delete(id);heldNotes.set(id,{note,source});
-  if(source==='ui'&&midiOutput)midiOutput.send([0x90|MIDI_CHANNEL,note,100]);
+  if(source==='ui')sendMidi([0x90|MIDI_CHANNEL,note,100]);
   updateTarget();
 }
 function releaseNote(id){
   const entry=heldNotes.get(id);if(!entry)return;
   heldNotes.delete(id);
-  if(entry.source==='ui'&&midiOutput)midiOutput.send([0x80|MIDI_CHANNEL,entry.note,0]);
+  if(entry.source==='ui')sendMidi([0x80|MIDI_CHANNEL,entry.note,0]);
   updateTarget();
 }
 function releaseAllNotes(){
   for(const id of [...heldNotes.keys()])releaseNote(id);
+}
+function releaseMidiNotes(){
+  for(const [id,entry] of [...heldNotes.entries()])if(entry.source==='midi')releaseNote(id);
 }
 function buildKeybed(){
   const white=$('white-keys'),black=$('black-keys');
@@ -246,16 +266,41 @@ function bindKey(button,baseNote){
   const end=e=>{if(!activePointers.has(e.pointerId))return;activePointers.delete(e.pointerId);releaseNote('ui:'+e.pointerId);};
   button.addEventListener('pointerup',end);button.addEventListener('pointercancel',end);button.addEventListener('lostpointercapture',end);
 }
+function sendMidi(bytes){
+  if(!midiOutput)return false;
+  try{midiOutput.send(bytes);recentMidiTx.set(bytes.join(','),Date.now());if(recentMidiTx.size>64){const cutoff=Date.now()-500;for(const [key,time] of recentMidiTx)if(time<cutoff)recentMidiTx.delete(key);}return true;}catch{return false;}
+}
 function sendCc(id,value){
-  if(!midiOutput||CC[id]===undefined)return;
-  const v=id==='scale'?Number(value):Math.max(0,Math.min(127,Math.round(Number(value))));
-  midiOutput.send([0xB0|MIDI_CHANNEL,CC[id],v]);
+  if(CC[id]===undefined)return;
+  const v=Math.max(0,Math.min(127,Math.round(Number(value))));
+  sendMidi([0xB0|MIDI_CHANNEL,CC[id],v]);
+}
+function extendedVoiceParams(){
+  const ranges=['high_voice','mid_voice','low_voice','instrument'];
+  return sanitizeExtendedVoiceParams({
+    'pitch.mode':state.pitchMode,'pitch.input_type':ranges[state.pitchInputType]||'mid_voice',
+    'pitch.tracking':state.pitchTracking,'pitch.detune_cents':state.pitchDetuneCents,
+    'pitch.octave_link':Boolean(state.pitchOctaveLink),'pitch.bypass_mask':state.pitchBypassMask,
+    'pitch.midi_target':Boolean(state.pitchMidiTarget),'voice.transpose_st':state.voiceTranspose,
+    'voice.formant_st':state.voiceFormantShift,'voice.throat_pct':state.voiceThroat,
+    'voice.tone_link':Boolean(state.voiceToneLink),'vibrato.keep_natural':Boolean(state.vibratoKeepNatural),
+    'vibrato.natural_amt':state.vibratoDepth,'vibrato.onset_delay_ms':state.vibratoDelay,
+    'vibrato.onset_rate_ms':state.vibratoRate,'engine.latency_mode':state.latencyMode,
+    'harmony.active_voices':state.harmonyActiveVoices,
+    'harmony.voices':[{enabled:state.harmonyActiveVoices>0,interval_st:state.harmonyInterval1,level:state.harmonyLevel1/127,pan:state.harmonyPan1/64,formant_st:0}]
+  });
+}
+function updateVoiceExtensionPlan(){
+  const params=extendedVoiceParams();
+  state.voiceExtensionPlan=buildHostVoiceGraphPlan(params,audioContext?.sampleRate||48000);
+  return state.voiceExtensionPlan;
 }
 function syncWorkletParams(){
+  updateVoiceExtensionPlan();
   if(!workletNode)return;
   workletNode.port.postMessage({type:'params',version:1,mode:state.targetNote===null?'scale':'target-key',
     activeTargetMidi:state.targetNote,fallbackMode:'scale',rootPc:state.root,scaleMask:SCALE_MASKS[state.scale],
-    retune:state.retune,flex:state.flex,humanize:state.humanize,vibrato:state.vibrato,
+    retune:state.retune,flex:state.flex,humanize:state.humanize,vibrato:state.vibrato,pitchMode:state.pitchMode,
     inputGain:state.inputGain,outputLevel:state.outputLevel,gateThreshold:state.gateThreshold,compThreshold:state.compThreshold,compRatio:state.compRatio,compMakeup:state.compMakeup,eqHighpass:state.eqHighpass,eqLowMid:state.eqLowMid,eqPresence:state.eqPresence,eqAir:state.eqAir,monitorEnabled:state.monitorEnabled,feedbackEnabled:state.feedbackEnabled,bypass:state.bypass,algorithm:algorithmIndex});
 }
 function syncSequence(){
@@ -284,7 +329,7 @@ function toggleSequence(){
   if(state.sequencePlaying)stopSequence();else startSequence();
 }
 function syncControls(){
-  ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup','eqHighpass','eqLowMid','eqPresence','eqAir','seqBpm','seqSwing','seqLength','seqLoop'].forEach(id=>{
+  ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup','eqHighpass','eqLowMid','eqPresence','eqAir','seqBpm','seqSwing','seqLength','seqLoop',...EXT_CONTROL_IDS].forEach(id=>{
     const el=$(id);if(!el)return;
     state[id]=Number(el.value);
     if(el.tagName==='INPUT'&&$(id+'-value'))$(id+'-value').textContent=el.value;
@@ -501,15 +546,18 @@ function refreshMidi(){
   $('midi-connect').textContent=outputs.length?'MIDI CONNECTED':'NO MIDI OUTPUT';
 }
 function onMidiMessage(event){
+  if(!midiInput||event.currentTarget!==midiInput)return;
   const [status,data1,data2]=event.data,kind=status&0xF0,channel=status&0x0F;
   if(channel!==MIDI_CHANNEL)return;
-  if(kind===0x90&&data2>0){holdNote('midi:'+channel+':'+data1,data1,'midi');return;}
+  if(midiInput.id===midiOutput?.id){const sent=recentMidiTx.get([status,data1,data2].join(','));if(sent&&Date.now()-sent<100)return;}
+  if(kind===0x90&&data2>0){if(state.pitchMidiTarget)holdNote('midi:'+channel+':'+data1,data1,'midi');return;}
   if(kind===0x80||(kind===0x90&&data2===0)){releaseNote('midi:'+channel+':'+data1);return;}
   if(kind===0xB0){
     const pair=Object.entries(CC).find(([,cc])=>cc===data1);if(!pair)return;
     const [id]=pair;if(id==='bypass'){setBypass(data2>0,false);return;}
     const el=$(id);if(!el)return;
-    const value=id==='root'?data2%12:id==='scale'?Math.min(2,data2):data2;
+    const min=Number(el.min||0),max=Number(el.max||127);
+    const value=id==='root'?data2%12:id==='scale'?Math.min(2,data2):Math.round(min+(data2/127)*(max-min));
     el.value=String(value);syncControls();
   }
 }
@@ -520,9 +568,9 @@ function bindKnobs(){
     knob.addEventListener('pointermove',e=>{
       if(!knob.hasPointerCapture(e.pointerId))return;
       const id=knob.dataset.control||knob.dataset.knob;
-      if(!['retune','flex','humanize','vibrato','inputGain','outputLevel','root','scale','gateThreshold','compThreshold','compRatio','compMakeup','eqHighpass','eqLowMid','eqPresence','eqAir','seqBpm','seqSwing','seqLength','seqLoop'].includes(id))return;
-      const max=id==='root'?11:id==='scale'?2:127;
-      const value=Math.max(0,Math.min(max,Math.round(startValue+(startY-e.clientY))));
+      if(!['retune','flex','humanize','vibrato','inputGain','outputLevel','root','scale','gateThreshold','compThreshold','compRatio','compMakeup','eqHighpass','eqLowMid','eqPresence','eqAir','seqBpm','seqSwing','seqLength','seqLoop',...EXT_CONTROL_IDS].includes(id))return;
+      const control=$(id);const min=Number(control?.min||0),max=Number(control?.max||(id==='root'?11:id==='scale'?2:127));
+      const value=Math.max(min,Math.min(max,Math.round(startValue+(startY-e.clientY))));
       state[id]=value;$(id).value=String(value);if($(id+'-value'))$(id+'-value').textContent=value;
       const indicator=knob.querySelector('i');if(indicator)indicator.style.transform='rotate('+(-135+value/max*270)+'deg)';
       const visibleOutput=knob.closest('.knob-unit')?.querySelector('output');if(visibleOutput)visibleOutput.textContent=String(value);
@@ -558,9 +606,12 @@ function bindUi(){
   $('output-route').addEventListener('change',e=>{const route=e.target.value;state.wiredHeadphonesConfirmed=false;if(state.monitorEnabled&&state.sourceMode==='mic')setMonitor(false);$('engine-status').textContent=route==='system'?'OUTPUT ROUTED BY IOS / BROWSER · CONFIRM HEADPHONES AGAIN FOR MONITOR':route==='speaker'?'SPEAKER ROUTE SELECTED · LIVE MIC MONITOR DISABLED':'BLUETOOTH ROUTE SELECTED · CONFIRM A SAFE HEADPHONE ROUTE BEFORE MONITOR';});
   $('bypass-button').addEventListener('click',()=>setBypass(!state.bypass));
   $('midi-connect').addEventListener('click',connectMidi);
-  ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup','seqBpm','seqSwing','seqLength','seqLoop'].forEach(id=>$(id).addEventListener('input',()=>{syncControls();sendCc(id,$(id).value);}));
-  $('oct-down').addEventListener('click',()=>{state.octaveShift=Math.max(-2,state.octaveShift-1);updateTarget();});
-  $('oct-up').addEventListener('click',()=>{state.octaveShift=Math.min(2,state.octaveShift+1);updateTarget();});
+  $('midi-port-toggle').addEventListener('click',()=>{const panel=$('midi-port-panel');panel.hidden=!panel.hidden;$('midi-port-toggle').setAttribute('aria-expanded',String(!panel.hidden));});
+  $('midi-input-port').addEventListener('change',e=>{selectedMidiInputId=e.target.value;refreshMidi();});
+  $('midi-output-port').addEventListener('change',e=>{selectedMidiOutputId=e.target.value;refreshMidi();});
+  ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup','seqBpm','seqSwing','seqLength','seqLoop',...EXT_CONTROL_IDS].forEach(id=>$(id).addEventListener('input',()=>{syncControls();sendCc(id,$(id).value);}));
+  $('oct-down').addEventListener('click',()=>{state.octaveShift=Math.max(-2,state.octaveShift-1);state.voiceTranspose=Math.max(-12,Math.min(12,state.voiceTranspose-1));$('voiceTranspose').value=String(state.voiceTranspose);syncControls();updateTarget();});
+  $('oct-up').addEventListener('click',()=>{state.octaveShift=Math.min(2,state.octaveShift+1);state.voiceTranspose=Math.max(-12,Math.min(12,state.voiceTranspose+1));$('voiceTranspose').value=String(state.voiceTranspose);syncControls();updateTarget();});
   document.querySelectorAll('[data-page]').forEach(b=>b.addEventListener('click',()=>{
     setPage(b.dataset.page);
   }));
