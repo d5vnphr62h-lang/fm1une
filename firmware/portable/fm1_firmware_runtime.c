@@ -1,6 +1,7 @@
 #include "fm1_firmware_runtime.h"
 #include "fm1_dynamics.h"
 #include "fm1_eq.h"
+#include "fm1_deesser.h"
 
 #include <math.h>
 #include <stddef.h>
@@ -141,6 +142,27 @@ int fm1_fw_runtime_tick(Fm1FirmwareRuntime *runtime,
 
     write_step_outputs(runtime, note_out, fx_out, retune_ms_out);
     return changed;
+}
+
+int fm1_fw_runtime_deesser_configure(Fm1FirmwareRuntime *runtime,
+                                               uint32_t sample_rate,
+                                               unsigned threshold,
+                                               unsigned frequency,
+                                               unsigned amount,
+                                               unsigned enabled)
+{
+    if (runtime == NULL) return 0;
+    if (runtime->deesser.initialized == 0u) {
+        fm1_deesser_init(&runtime->deesser);
+    }
+    return fm1_deesser_configure(&runtime->deesser, sample_rate,
+                                 threshold, frequency, amount, enabled);
+}
+
+float fm1_fw_runtime_deesser_process(Fm1FirmwareRuntime *runtime, float input)
+{
+    if (runtime == NULL) return isfinite(input) ? input : 0.0f;
+    return fm1_deesser_process(&runtime->deesser, input);
 }
 
 int fm1_fw_runtime_eq_configure(Fm1FirmwareRuntime *runtime,
