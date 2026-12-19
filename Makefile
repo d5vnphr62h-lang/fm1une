@@ -41,7 +41,10 @@ $(WASM_ABI_TEST): dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -Idsp-core/include dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/src/fm1_pitch_shifter.c dsp-core/src/fm1_dynamics.c dsp-core/src/fm1_eq.c dsp-core/src/fm1_wasm.c dsp-core/tests/test_fm1_wasm.c -lm -o $@
 
-$(AUTOTUNE_EXT_TEST): dsp-core/src/fm1_autotune_ext.c dsp-core/tests/test_fm1_autotune_ext.c dsp-core/include/fm1_autotune_ext.h dsp-core/include/fm1_pitch.h\n\t@mkdir -p $(BUILD_DIR)\n\t$(CC) $(CFLAGS) -Idsp-core/include dsp-core/src/fm1_autotune_ext.c dsp-core/tests/test_fm1_autotune_ext.c -lm -o $@\n\n$(FIRMWARE_TEST): dsp-core/src/fm1_autotune_ext.c dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/src/fm1_pitch_shifter.c dsp-core/src/fm1_dynamics.c dsp-core/src/fm1_eq.c dsp-core/src/fm1_autotune_ext.c firmware/portable/fm1_firmware_runtime.c firmware/tests/test_fm1_firmware_runtime.c dsp-core/include/fm1_pitch.h dsp-core/include/fm1_sequence.h dsp-core/include/fm1_eq.h dsp-core/include/fm1_autotune_ext.h firmware/portable/fm1_firmware_runtime.h
+$(AUTOTUNE_EXT_TEST): dsp-core/src/fm1_autotune_ext.c dsp-core/tests/test_fm1_autotune_ext.c dsp-core/include/fm1_autotune_ext.h dsp-core/include/fm1_pitch.h
+	@mkdir -p $(BUILD_DIR)\n\t$(CC) $(CFLAGS) -Idsp-core/include dsp-core/src/fm1_autotune_ext.c dsp-core/tests/test_fm1_autotune_ext.c -lm -o $@
+
+$(FIRMWARE_TEST): dsp-core/src/fm1_autotune_ext.c dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/src/fm1_pitch_shifter.c dsp-core/src/fm1_dynamics.c dsp-core/src/fm1_eq.c dsp-core/src/fm1_autotune_ext.c firmware/portable/fm1_firmware_runtime.c firmware/tests/test_fm1_firmware_runtime.c dsp-core/include/fm1_pitch.h dsp-core/include/fm1_sequence.h dsp-core/include/fm1_eq.h dsp-core/include/fm1_autotune_ext.h firmware/portable/fm1_firmware_runtime.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -Idsp-core/include -Ifirmware/portable dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/src/fm1_pitch_shifter.c dsp-core/src/fm1_dynamics.c dsp-core/src/fm1_eq.c firmware/portable/fm1_firmware_runtime.c firmware/tests/test_fm1_firmware_runtime.c -lm -o $@
 
@@ -57,6 +60,7 @@ test: $(PITCH_TEST) $(PITCH_SHIFTER_TEST) $(DYNAMICS_TEST) $(EQ_TEST) $(SEQUENCE
 	./$(SEQUENCE_TEST)
 	./$(WASM_ABI_TEST)
 	./$(FIRMWARE_TEST)
+	./$(AUTOTUNE_EXT_TEST)
 
 wasm: dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/src/fm1_pitch_shifter.c dsp-core/src/fm1_dynamics.c dsp-core/src/fm1_eq.c dsp-core/src/fm1_wasm.c dsp-core/include/fm1_pitch.h dsp-core/include/fm1_sequence.h dsp-core/include/fm1_pitch_shifter.h dsp-core/include/fm1_dynamics.h dsp-core/include/fm1_eq.h dsp-core/include/fm1_wasm.h
 	command -v $(EMCC)
