@@ -8,7 +8,7 @@ The console is opt-in and does not change the normal FM1-physical-layout UI when
 
 ## Run order
 
-Use **Run All** from a direct tap. The diagnostic AudioContext is created/resumed before network requests so iOS Safari receives the audio-unlock gesture.
+Use **Run All** from a direct tap. It now includes a read-only hardware API report and the current MIDI port snapshot; it does not request MIDI permission or send MIDI data. The diagnostic AudioContext is created/resumed before network requests so iOS Safari receives the audio-unlock gesture.
 
 1. **ENV / LIVE_APP** — secure context, audio-session type where exposed, latency, selected app route, live app AudioContext/worklet state, source, monitor, bypass and current RMS.
 2. **MIME / ADD_MODULE** — fetches the actual `fm1-media-processor.js`, rejects HTML fallback responses and checks JavaScript MIME plus `registerProcessor`; then calls `audioWorklet.addModule()` in an isolated diagnostic context.
@@ -31,3 +31,13 @@ Each test is isolated: a failed worklet or missing preset file does not prevent 
 ## Preset-bank boundary
 
 The X/H banks are validated as versioned read-only metadata. They are not yet selectable runtime presets. See [PRESET_BANK_AUDIT.md](./PRESET_BANK_AUDIT.md) before treating their values as executable controls.
+
+
+## Physical FM-1 MIDI diagnostics
+
+- **Hardware / API** reports Web MIDI, WebUSB and Web Bluetooth API availability separately. API availability is not proof that a device is paired, connected, or compatible.
+- **Connect MIDI** calls the same Web MIDI connection function used by the player's MIDI Connect control. The permission prompt is only requested after this explicit tap. The diagnostic reuses the app's existing MIDI session and lists the actual input/output ports.
+- **Listen 10s** observes incoming messages on the app's already-attached MIDI input listeners. During the ten-second window, press physical FM-1 keys and move encoders. The log classifies Note On, Note Off, CC, pitch bend and other messages, with a bounded sample. **Stop MIDI** ends the window early.
+- The diagnostic sends no MIDI messages. Output port presence confirms only that the browser enumerated an output; it does not verify that the FM-1 accepts a particular command.
+- If Web MIDI is unavailable (notably iOS Safari), the browser cannot inspect physical FM-1 MIDI traffic. WebUSB/Web Bluetooth API presence does not substitute for Web MIDI or prove MIDI-over-USB/BLE support.
+- This is not a USB-audio test. It does not route audio to the FM-1 DAC or mute/disable the FM-1's internal sound engine.
