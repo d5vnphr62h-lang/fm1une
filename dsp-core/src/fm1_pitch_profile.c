@@ -1,4 +1,4 @@
-#include "fm1_autotune_ext.h"
+#include "fm1_pitch_profile.h"
 #include <math.h>
 
 static int clamp_int(int value, int lo, int hi) {
@@ -35,9 +35,9 @@ int fm1_pitch_profile_validate(Fm1PitchProfileConfig *cfg) {
 
 int fm1_pitch_profile_range_bounds(uint8_t source_range, float *min_hz, float *max_hz) {
     static const float bounds[4][2] = {
-        { 180.0f, 1200.0f }, /* soprano */
-        { 100.0f, 700.0f },  /* alto/tenor */
-        { 55.0f, 350.0f },   /* low male */
+        { 180.0f, 1200.0f }, /* high voice */
+        { 100.0f, 700.0f },  /* mid voice */
+        { 55.0f, 350.0f },   /* low voice */
         { 40.0f, 1500.0f }   /* instrument */
     };
     if (!min_hz || !max_hz || source_range > FM1_SOURCE_INSTRUMENT) return 0;
