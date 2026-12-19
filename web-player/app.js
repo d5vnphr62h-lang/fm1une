@@ -517,7 +517,7 @@ function startAudio({forceRestart=false,deviceId=state.deviceId}={}){
       workletNode.port.onmessage=e=>{
         if(e.data?.type==='meter'){if(!meterEventLogged){meterEventLogged=true;diagEvent('WORKLET_METER',true,'first meter event received');}state.rms=e.data.rms;state.peak=e.data.peak;state.clipped=e.data.clipped;drawTft();}
         if(e.data?.type==='pitch'){
-          if(!pitchEventLogged){pitchEventLogged=true;diagEvent('PITCH_DETECT',true,'first pitch event f0='+Number(e.data.f0Hz||0).toFixed(1)+'Hz confidence='+Number(e.data.confidence||0).toFixed(2));}
+          if(!pitchEventLogged){pitchEventLogged=true;diagEvent('PITCH_DETECT',true,'first pitch event f0='+Number(e.data.f0Hz||0).toFixed(1)+'Hz target='+String(e.data.targetMidi??'none')+' ratio='+Number(e.data.correctionRatio||1).toFixed(4)+' confidence='+Number(e.data.confidence||0).toFixed(2));}
           state.f0Hz=Number.isFinite(e.data.f0Hz)?e.data.f0Hz:0;
           state.detectedMidi=Number.isFinite(e.data.midi)?e.data.midi:null;
           state.pitchTargetMidi=Number.isFinite(e.data.targetMidi)?e.data.targetMidi:null;
@@ -765,6 +765,7 @@ addEventListener('resize',fit);addEventListener('orientationchange',fit);
         getSnapshot:()=>({
           platform:platformCapabilities.browserFamily,
           hasWebMidi:platformCapabilities.hasWebMidi,
+          hasAudioContext:platformCapabilities.hasAudioContext,hasAudioWorklet:platformCapabilities.hasAudioWorklet,hasGetUserMedia:platformCapabilities.hasGetUserMedia,secureContext:platformCapabilities.isSecureContext,
           midiInputConnected:Boolean(midiInput),midiOutputConnected:Boolean(midiOutput),midiInputCount:midiInputs.length,midiOutputCount:midiAccess?.outputs?.size??0,
           dspMode:state.dspMode,
           outputConnected:Boolean(audioContext?.destination&&workletNode),f0Hz:state.f0Hz,pitchTargetMidi:state.pitchTargetMidi,pitchConfidence:state.pitchConfidence,correctionRatio:state.correctionRatio,peak:state.peak,
@@ -791,6 +792,7 @@ addEventListener('resize',fit);addEventListener('orientationchange',fit);
     });
     diag.mount();
     window.fm1DiagConsole=diag;
+    diag.event('PLATFORM',true,'family='+platformCapabilities.browserFamily+' secure='+platformCapabilities.isSecureContext+' audioContext='+platformCapabilities.hasAudioContext+' worklet='+platformCapabilities.hasAudioWorklet+' getUserMedia='+platformCapabilities.hasGetUserMedia+' webMIDI='+platformCapabilities.hasWebMidi);
     for(const entry of (window.fm1DiagPending||[]))diag.event(entry.tag,entry.ok,entry.detail);
     window.fm1DiagPending=[];
   }).catch(error=>console.error('FM1UNE diagnostics failed to load',error));
