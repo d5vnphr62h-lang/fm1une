@@ -109,3 +109,16 @@ test('iOS Web MIDI host bridge is accepted when requestMIDIAccess is injected', 
   assert.equal(a.sendNoteOff(token), true);
   assert.deepEqual(output.sent, [[0x90, 60, 100], [0x80, 60, 0]]);
 });
+
+
+test('RemoteFM1 MASTER CC pair is channel-15 scoped', () => {
+  const cfg = { profile: 'remotefm1', mode: 'rel64' };
+  const state = {};
+  const wrongChannel = decodeFm1Message([0xb0, 7, 64], cfg, state);
+  assert.deepEqual(wrongChannel, { type: 'other', status: 0xb0 });
+  decodeFm1Message([0xbe, 7, 64], cfg, state);
+  const master = decodeFm1Message([0xbe, 39, 0], cfg, state);
+  assert.equal(master.type, 'master');
+  assert.equal(master.ch, 15);
+  assert.equal(master.value, 8192 / 16383);
+});
