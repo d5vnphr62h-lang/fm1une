@@ -29,6 +29,7 @@ The following modules are already present in the default-branch source and are c
 | Dual-head pitch shifter | `fm1_pitch_shifter.c` | Time-domain first pass; formant preservation and vocal quality are not established |
 | Input gain, 70 Hz HPF, gate and compressor | `fm1_dynamics.c` | Current parameter set is intentionally compact |
 | Four-band EQ | `fm1_eq.c` | Four fixed musical bands, not a fully parametric EQ |
+| Split-band de-esser | `fm1_deesser.c` | Shared C/WASM/native adapter implementation on this branch; CI and hardware listening validation pending |
 | Sequence timing, advance, tie/rest | `fm1_sequence.c` | FX punch markers remain metadata, not audible effect triggers |
 
 The following remain gaps or platform-specific work:
@@ -36,7 +37,7 @@ The following remain gaps or platform-specific work:
 - YIN F0 estimator and candidate selection: WebPlayer only.
 - Output gain and final peak ceiling: WebPlayer only on `main`; an open PR proposes a shared implementation and must be reviewed before reuse.
 - Robot / telephone / feedback character path: WebPlayer only.
-- De-esser, formant-preserving pitch processing, harmony voices, doubling, delay and reverb: not yet shared and verified.
+- Formant-preserving pitch processing, harmony voices, doubling, delay and reverb: not yet shared and verified. The split-band de-esser has been added on this branch; see current branch progress.
 - Browser capture, microphone permissions, monitor and recording: browser adapter; not a firmware capability.
 - FM-1 hardware audio input/output, codec path, SDK/ABI, MCU budget and recovery process: unverified.
 
@@ -87,7 +88,7 @@ The exact order of EQ, de-esser and compression may be user-selectable in a late
 
 ### P1 — professional vocal cleanup
 
-**De-esser (first new effect module):**
+**De-esser (first new effect module; implemented on this branch, validation pending):**
 
 - Parameter IDs: `deesser.enabled`, `deesser.threshold_db`, `deesser.frequency_hz`, `deesser.amount`, `deesser.attack_ms`, `deesser.release_ms`.
 - Initial design: split-band high-frequency detector and controlled high-band attenuation, not a broadband volume dip.
