@@ -46,8 +46,10 @@ This is a **project-level proposed mapping**, not a claim about stock M-VAVE FM-
 | 58 | Pitch Profile | 0 = Smooth, 127 = Edge | Browser pitch path |
 | 59 | Latency Profile | 0 = Live, 64 = Low, 127 = Quality | Host planning only |
 | 60 | Voice Effect | 0–2 | Existing effect selector |
+| 61 | Bypass Note Select | 0–127 MIDI note | Proposed extension; paired with CC 62 |
+| 62 | Bypass Note State | 0 = off, 127 = on | Proposed extension; applies CC 61 to the selected note or pitch class according to Octave Link |
 
-For CC 55–57, SELECT chooses which of the four harmony slots receives the control update. The 7-bit CC ranges are converted to the semantic ranges shown above.
+For CC 55–57, SELECT chooses which of the four harmony slots receives the control update. The 7-bit CC ranges are converted to the semantic ranges shown above. On the NOTES page, SELECT toggles bypass for the currently held target note. The browser emits CC 61 (note number) followed by CC 62 (bypass state); when Octave Link is enabled this changes the entire pitch class, otherwise it changes only that MIDI note.
 
 ## Note and port behavior
 
@@ -59,7 +61,7 @@ For CC 55–57, SELECT chooses which of the four harmony slots receives the cont
 
 ## DSP and compatibility boundary
 
-Source Range, Pitch Tracking, Detune, Transpose, Smooth/Edge response, and octave-linked pitch-class bypass are connected to the browser AudioWorklet. The portable C11 runtime has corresponding pitch-profile configuration and processing hooks.
+Source Range, Pitch Tracking, Detune, Transpose, Smooth/Edge response, octave-linked pitch-class bypass, and individual MIDI-note bypass are connected to the browser AudioWorklet. The portable C11 runtime has corresponding pitch-profile configuration and processing hooks.
 
 Formant Shift, Vocal Tract, Tone Link, vibrato shaping, and Harmony Stack currently produce host-side parameter plans only; they are not yet audible processing.
 
