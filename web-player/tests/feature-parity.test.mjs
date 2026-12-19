@@ -44,6 +44,14 @@ test('every feature labelled shared has a canonical portable C implementation', 
   assert.match(sequence, /int16_t fm1_sequence_resolve_note\(/);
 });
 
+test('FM-1 preset bank protects slots 1–13 and exposes exactly three user slots', () => {
+  assert.match(app, /const USER_PRESET_COUNT = 3/);
+  assert.match(app, /selectedPreset===12/);
+  assert.match(app, /loadUserPreset\(selectedPreset-13\)/);
+  assert.match(app, /selectedPreset=13\+index/);
+  assert.match(app, /selectedPreset>=13/);
+});
+
 test('WebAssembly and firmware adapters call the canonical C functions', () => {
   for (const symbol of [
     'fm1_quantize_midi_note',
