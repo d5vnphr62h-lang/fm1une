@@ -34,13 +34,13 @@ export function buildVoiceHostPlan(rawParams = {}, sampleRate = 48000) {
   return {
     sampleRate:sr, mode:p['pitch.profile'], inputRange:p['pitch.source_range'],
     tracking:p['pitch.tracking'], detuneCents:p['pitch.detune_cents'],
-    octaveSync:p['pitch.octave_link'], bypassMask:p['pitch.bypass_mask'],
-    midiPerform:p['pitch.midi_target'],
+    octaveLink:p['pitch.octave_link'], bypassMask:p['pitch.bypass_mask'],
+    midiTarget:p['pitch.midi_target'],
     transposeSemitones:edgeProfile ? 0 : p['voice.transpose_st'],
     formantLink:edgeProfile ? false : p['voice.tone_link'],
     spectralTiltDb,
     vibratoEnvelope:{
-      preserve:p['vibrato.keep_natural'], naturalAmountSt:p['vibrato.depth_st'],
+      preserve:p['vibrato.keep_natural'], depthSt:p['vibrato.depth_st'],
       onsetDelaySec:p['vibrato.onset_delay_ms']/1000,
       onsetRateSec:p['vibrato.onset_rate_ms']/1000
     },
