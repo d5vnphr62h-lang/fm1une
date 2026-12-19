@@ -539,7 +539,9 @@ function bindUi(){
       const warning=plan.warnings[0];
       $('engine-status').textContent=warning==='physical_midi_bridge_unavailable'
         ?'PHYSICAL FM-1 SELECTED · MIDI BRIDGE UNAVAILABLE IN THIS BROWSER'
-        :plan.source.toUpperCase()+' CONTROL SOURCE · AUDIO CHAIN '+(state.running?'REUSED':'READY');
+        :plan.source==='physical'&&plan.midiPlan.mode==='bridge_available'
+          ?'PHYSICAL FM-1 SELECTED · MIDI API AVAILABLE · PRESS MIDI TO CONNECT'
+          :plan.source.toUpperCase()+' CONTROL SOURCE · AUDIO CHAIN '+(state.running?'REUSED':'READY');
     }).catch(error=>{$('engine-status').textContent='CHAIN PLAN ERROR · '+error.message;});
   });
   $('start-button').addEventListener('click',()=>{if(state.page==='SEQ'){toggleSequence();return;}state.running?stopAudio():scheduleInputChain({startMic:true});});
