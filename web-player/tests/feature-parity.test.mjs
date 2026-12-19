@@ -8,6 +8,7 @@ const pitch = read('dsp-core/src/fm1_pitch.c');
 const pitchShifter = read('dsp-core/src/fm1_pitch_shifter.c');
 const dynamics = read('dsp-core/src/fm1_dynamics.c');
 const eq = read('dsp-core/src/fm1_eq.c');
+const deesser = read('dsp-core/src/fm1_deesser.c');
 const sequence = read('dsp-core/src/fm1_sequence.c');
 const wasm = read('dsp-core/src/fm1_wasm.c');
 const firmware = read('firmware/portable/fm1_firmware_runtime.c');
@@ -24,7 +25,8 @@ test('every feature labelled shared has a canonical portable C implementation', 
     'Voiced-confidence hysteresis and octave-jump guard',
     'Dual-head time-domain pitch shifter',
     'Input gain, 70 Hz high-pass, gate/expander and compressor',
-    'Four-band EQ'
+    'Four-band EQ',
+    'Split-band de-esser'
   ]) {
     const row = parity.split('\n').find((line) => line.startsWith('| ' + label + ' |'));
     assert.ok(row, 'missing parity row: ' + label);
@@ -49,6 +51,7 @@ test('WebAssembly and firmware adapters call the canonical C functions', () => {
     'fm1_pitch_shifter_process',
     'fm1_dynamics_process',
     'fm1_eq_process',
+    'fm1_deesser_process',
     'fm1_sequence_step_samples',
     'fm1_sequence_next_index',
     'fm1_sequence_resolve_note'
@@ -68,6 +71,8 @@ test('WebPlayer uses WASM for every feature currently marked shared', () => {
     'this.sharedDsp.dynamicsConfigure',
     'this.sharedDsp.eqProcess',
     'this.sharedDsp.eqConfigure',
+    'this.sharedDsp.deesserProcess',
+    'this.sharedDsp.deesserConfigure',
     'this.sharedDsp.sequenceStepSamples',
     'this.sharedDsp.sequenceNextIndex',
     'this.sharedDsp.sequenceResolveNote'
