@@ -107,3 +107,30 @@ test('worklet parameters are bounded to the current WebPlayer 0..127 control con
   assert.equal(plan.dspPlan.scale, 2);
   assert.equal(plan.dspPlan.bypass, true);
 });
+
+test('concurrent start requests share one microphone startup and publish only the latest plan', async () => {
+  let starts = 0;
+  let finishStart;
+  const published = [];
+  const voice = {
+    state: { active: false },
+    applyPlan() {},
+    start() {
+      starts += 1;
+      return new Promise((resolve) => { finishStart = () => { this.state.active = true; resolve(); }; });
+    },
+    sync(_params, plan) { published.push('sync:' + plan.source); }
+  };
+  const scheduler = new Fm1ChainScheduler({
+    voiceController: voice,
+    onPlanChange: (plan) => published.push('plan:' + plan.source)
+  });
+
+  const first = scheduler.schedule({ fmSource: 'virtual' });
+  const second = scheduler.schedule({ fmSource: 'visual' });
+  assert.equal(starts, 1);
+  finishStart();
+  await Promise.all([first, second]);
+  assert.ok(published.includes('plan:visual'));
+  assert.ok(!published.includes('plan:virtual'));
+});
