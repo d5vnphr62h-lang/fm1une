@@ -373,7 +373,13 @@ export class Fm1DiagnosticConsole {
   async runAll() {
     // Unlock/resume synchronously from the Run All click before any network await.
     try {
-      await this._ensureTestCtx();
+      const activeContext = this.controller?.getAudioContext?.();
+      if (activeContext) {
+        if (activeContext.state === 'suspended') await activeContext.resume();
+        if (activeContext.state !== 'running') throw new Error(`Actieve WebPlayer AudioContext niet actief: ${activeContext.state}`);
+      } else {
+        await this._ensureTestCtx();
+      }
     } catch (error) {
       this.log('AUDIO_CONTEXT', false, `${error?.name || 'Error'}: ${error?.message || String(error)}`);
     }
