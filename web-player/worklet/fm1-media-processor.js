@@ -18,6 +18,9 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       pitchShifterInit: getExport('fm1_wasm_pitch_shifter_init'),
       pitchShifterReset: getExport('fm1_wasm_pitch_shifter_reset'),
       pitchShifterProcess: getExport('fm1_wasm_pitch_shifter_process'),
+      dynamicsConfigure: getExport('fm1_wasm_dynamics_configure'),
+      dynamicsReset: getExport('fm1_wasm_dynamics_reset'),
+      dynamicsProcess: getExport('fm1_wasm_dynamics_process'),
       sequenceResolveNote: getExport('fm1_wasm_sequence_resolve_note'),
       sequenceStepSamples: getExport('fm1_wasm_sequence_step_samples'),
       sequenceNextIndex: getExport('fm1_wasm_sequence_next_index')
@@ -61,9 +64,6 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     this.telephoneLow = 0;
     this.telephoneHigh = 0;
     this.telephoneInput = 0;
-    this.hpInput = 0; this.hpOutput = 0;
-    this.gateEnvelope = 0; this.gateGain = 1;
-    this.compEnvelope = 0; this.compGain = 1;
     this.pitchRatio = 1;
     this.pitchRatioTarget = 1;
     this.unvoicedFrames = 0;
@@ -413,27 +413,18 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     if (!input) { output?.fill(0); recordOutput?.fill(0); return true; }
     this.advanceSequence(input.length);
 
-    const inputGain = this.params.inputGain / 127;
     const outputGain = this.params.outputLevel / 127;
     // Pitch estimation and the selected audible character effect share this live path.
     const audible = this.params.monitorEnabled;
     const feedbackAllowed = this.params.feedbackEnabled;
     const processingEnabled = !this.params.bypass;
-    const hpCoefficient = Math.exp(-2 * Math.PI * 70 / sampleRate);
-    const gateThresholdDb = -60 + this.params.gateThreshold * (42 / 127);
-    const gateThreshold = Math.pow(10, gateThresholdDb / 20);
-    const gateAttackCoeff = Math.exp(-1 / (sampleRate * 0.003));
-    const gateReleaseCoeff = Math.exp(-1 / (sampleRate * 0.08));
-    const gateOpenCoeff = Math.exp(-1 / (sampleRate * 0.004));
-    const gateCloseCoeff = Math.exp(-1 / (sampleRate * 0.075));
-    const thresholdDb = -36 + this.params.compThreshold * (30 / 127);
-    const compThreshold = Math.pow(10, thresholdDb / 20);
-    const compRatio = 1 + this.params.compRatio * (7 / 127);
-    const compAttackCoeff = Math.exp(-1 / (sampleRate * 0.008));
-    const compReleaseCoeff = Math.exp(-1 / (sampleRate * 0.12));
-    const compDetectorAttackCoeff = Math.exp(-1 / (sampleRate * 0.008));
-    const compDetectorReleaseCoeff = Math.exp(-1 / (sampleRate * 0.12));
-    const makeupGain = Math.pow(10, (this.params.compMakeup * (12 / 127)) / 20);
+    if (!this.sharedDsp.dynamicsConfigure(
+      sampleRate, this.params.inputGain, this.params.gateThreshold,
+      this.params.compThreshold, this.params.compRatio, this.params.compMakeup,
+      processingEnabled ? 1 : 0
+    )) {
+      output?.fill(0); recordOutput?.fill(0); return true;
+    }
     if (processingEnabled) this.updateEqCoefficients();
     if (processingEnabled && this.params.mode !== 'bypass') {
       this.pitchRatio = this.pitchRatioTarget;
@@ -443,37 +434,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       this.pitchRatio = 1;
     }
     for (let i = 0; i < output.length; i++) {
-      let sample = input[i] * inputGain;
-      if (processingEnabled) {
-        // Input conditioning: 70 Hz one-pole DC/handling-noise high-pass.
-        const hpOut = hpCoefficient * (this.hpOutput + sample - this.hpInput);
-        this.hpInput = sample; this.hpOutput = hpOut; sample = hpOut;
-
-        // Soft-knee-free downward expander with smoothed detector and gain.
-        const gateDetector = Math.abs(sample);
-        const gateDetectorCoeff = gateDetector > this.gateEnvelope ? gateAttackCoeff : gateReleaseCoeff;
-        this.gateEnvelope = gateDetectorCoeff * this.gateEnvelope + (1 - gateDetectorCoeff) * gateDetector;
-        const gateOpen = this.gateEnvelope >= gateThreshold || (this.gateGain > 0.5 && this.gateEnvelope >= gateThreshold * 0.72);
-        const gateTarget = gateOpen ? 1 : 0.025;
-        const gateCoeff = gateOpen ? gateOpenCoeff : gateCloseCoeff;
-        this.gateGain = gateCoeff * this.gateGain + (1 - gateCoeff) * gateTarget;
-        sample *= this.gateGain;
-
-        // Feed-forward compressor with bounded ratio and smoothed gain reduction.
-        const detector = Math.abs(sample);
-        const detectorCoeff = detector > this.compEnvelope ? compDetectorAttackCoeff : compDetectorReleaseCoeff;
-        this.compEnvelope = detectorCoeff * this.compEnvelope + (1 - detectorCoeff) * detector;
-        const overDb = this.compEnvelope > compThreshold ? 20 * Math.log10(this.compEnvelope / compThreshold) : 0;
-        const reductionDb = overDb * (1 - 1 / compRatio);
-        const targetCompGain = Math.pow(10, -reductionDb / 20);
-        const compCoeff = targetCompGain < this.compGain ? compAttackCoeff : compReleaseCoeff;
-        this.compGain = compCoeff * this.compGain + (1 - compCoeff) * targetCompGain;
-        sample *= this.compGain * makeupGain;
-      } else {
-        this.hpInput = sample; this.hpOutput = 0;
-        this.gateEnvelope = 0; this.gateGain = 1;
-        this.compEnvelope = 0; this.compGain = 1;
-      }
+      let sample = this.sharedDsp.dynamicsProcess(input[i]);
       const abs = Math.abs(sample);
       if (abs > this.peak) this.peak = abs;
       this.sumSquares += sample * sample;

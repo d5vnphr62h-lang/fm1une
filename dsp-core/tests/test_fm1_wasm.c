@@ -36,6 +36,16 @@ int main(void)
     assert(fm1_wasm_pitch_shifter_process(NAN, 1.0f) == 0.0f);
     assert(fm1_wasm_pitch_shifter_init(96000u) == 0);
 
+    assert(fm1_wasm_dynamics_configure(48000u, 127u, 24u,
+                                          127u, 0u, 0u, 0u) == 1);
+    assert(nearf(fm1_wasm_dynamics_process(0.5f), 0.5f, 0.001f));
+    fm1_wasm_dynamics_reset();
+    assert(fm1_wasm_dynamics_configure(48000u, 127u, 0u,
+                                       127u, 0u, 0u, 1u) == 1);
+    assert(isfinite(fm1_wasm_dynamics_process(0.25f)));
+    assert(fm1_wasm_dynamics_configure(7999u, 127u, 0u,
+                                       127u, 0u, 0u, 1u) == 0);
+
     fm1_wasm_pitch_ratio_reset();
     float ratio = 1.0f;
     for (unsigned i = 0u; i < 300u; ++i) {

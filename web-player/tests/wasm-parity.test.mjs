@@ -25,13 +25,16 @@ const pitchRatio = exported('fm1_wasm_pitch_ratio_update');
 const pitchShifterInit = exported('fm1_wasm_pitch_shifter_init');
 const pitchShifterReset = exported('fm1_wasm_pitch_shifter_reset');
 const pitchShifterProcess = exported('fm1_wasm_pitch_shifter_process');
+const dynamicsConfigure = exported('fm1_wasm_dynamics_configure');
+const dynamicsReset = exported('fm1_wasm_dynamics_reset');
+const dynamicsProcess = exported('fm1_wasm_dynamics_process');
 const stepSamples = exported('fm1_wasm_sequence_step_samples');
 const resolveNote = exported('fm1_wasm_sequence_resolve_note');
 const nextIndex = exported('fm1_wasm_sequence_next_index');
 
 test('WASM exports the complete shared DSP ABI', () => {
   for (const [name, fn] of Object.entries({
-    quantize, guardReset, guardUpdate, resetPitch, pitchRatio, pitchShifterInit, pitchShifterReset, pitchShifterProcess, stepSamples, nextIndex, resolveNote
+    quantize, guardReset, guardUpdate, resetPitch, pitchRatio, pitchShifterInit, pitchShifterReset, pitchShifterProcess, dynamicsConfigure, dynamicsReset, dynamicsProcess, stepSamples, nextIndex, resolveNote
   })) assert.equal(typeof fn, 'function', name + ' export missing');
 });
 
@@ -72,6 +75,21 @@ test('WASM pitch shifter is sample-identical to native C vectors', () => {
   pitchShifterReset();
   assert.equal(pitchShifterProcess(0.25, 1), 0.25);
   assert.equal(pitchShifterInit(96000), 0);
+});
+
+test('WASM input dynamics are sample-identical to native C vectors', () => {
+  assert.equal(dynamicsConfigure(48000, 110, 30, 80, 100, 12, 1), 1);
+  let middle = 0;
+  let tail = 0;
+  for (let i = 0; i < 8192; i++) {
+    const input = Math.fround((((i * 13) % 127) - 63) / 80);
+    const output = dynamicsProcess(input);
+    if (i === 3000) middle = output;
+    if (i === 8191) tail = output;
+  }
+  assert.ok(Math.abs(middle - nativeVectors.dynamics_mid) < 1e-5);
+  assert.ok(Math.abs(tail - nativeVectors.dynamics_tail) < 1e-5);
+  dynamicsReset();
 });
 
 test('WASM absolute-note pitch slew matches native C vectors', () => {
