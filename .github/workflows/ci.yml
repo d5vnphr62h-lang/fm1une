@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main, feat/live-input-gate-compressor, feat/portable-sequencer-core]
   push:
-    branches: [main, feat/portable-sequencer-core, feat/shared-dsp-web-firmware]
+    branches: [main, feat/portable-sequencer-core, feat/shared-dsp-web-firmware, feat/fm1-chain-orchestrator-2026-12-19]
 
 permissions:
   contents: read
