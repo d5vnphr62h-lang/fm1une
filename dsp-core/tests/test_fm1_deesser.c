@@ -25,8 +25,6 @@ int main(void)
     fm1_deesser_init(&state);
     assert(fm1_deesser_configure(&state, SAMPLE_RATE, 64u, 64u, 127u, 1u) == 1);
 
-    const float sibilant_before = measure(&(Fm1DeEsserState){0}, 6000.0f, SAMPLE_RATE);
-    (void)sibilant_before;
     fm1_deesser_reset(&state);
     const float sibilant_after = measure(&state, 6000.0f, SAMPLE_RATE);
     assert(sibilant_after < 0.82f);
