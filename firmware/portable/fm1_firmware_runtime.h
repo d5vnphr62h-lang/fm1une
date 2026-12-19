@@ -4,6 +4,7 @@
 #include "fm1_pitch.h"
 #include "fm1_sequence.h"
 #include "fm1_pitch_shifter.h"
+#include "fm1_dynamics.h"
 
 #include <stdint.h>
 
@@ -17,6 +18,7 @@ typedef struct {
     Fm1PitchSlew pitch_slew;
     Fm1PitchGuard pitch_guard;
     Fm1PitchShifter pitch_shifter;
+    Fm1DynamicsState dynamics;
     uint64_t step_elapsed_samples;
     uint8_t step_index;
     uint8_t running;
@@ -39,6 +41,17 @@ int fm1_fw_runtime_tick(Fm1FirmwareRuntime *runtime,
                         int16_t *note_out,
                         uint8_t *fx_out,
                         uint16_t *retune_ms_out);
+
+int fm1_fw_runtime_dynamics_configure(Fm1FirmwareRuntime *runtime,
+                                       uint32_t sample_rate,
+                                       unsigned input_gain,
+                                       unsigned gate_threshold,
+                                       unsigned compressor_threshold,
+                                       unsigned compressor_ratio,
+                                       unsigned compressor_makeup,
+                                       unsigned enabled);
+float fm1_fw_runtime_dynamics_process(Fm1FirmwareRuntime *runtime,
+                                      float input);
 
 int fm1_fw_runtime_filter_pitch(Fm1FirmwareRuntime *runtime,
                                float hz,
