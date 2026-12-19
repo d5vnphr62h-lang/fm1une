@@ -59,7 +59,7 @@ function loadPreset(index){selectedPreset=(index+16)%16;const p=selectedPreset<1
   algorithmIndex=Number.isInteger(p.algorithm)&&p.algorithm>=0&&p.algorithm<=2?p.algorithm:0;
   state.pitchMode=p.pitchMode==='edge'?'edge':'smooth';
   const algorithmOutput=document.querySelector('[data-knob="algorithm"]')?.closest('.knob-unit')?.querySelector('output');
-  if(algorithmOutput)algorithmOutput.textContent=ALGORITHM_LABELS[algorithmIndex];
+  if(algorithmOutput)algorithmOutput.textContent=PITCH_MODE_LABELS[state.pitchMode==='smooth'?0:1];
   syncControls();setFeedback(Boolean(p.feedbackEnabled));showPreset();drawTft();return true;
 }
 function saveUserPreset(){const index=selectedPreset>=12?selectedPreset-12:selectedSlot;let all;try{all=JSON.parse(localStorage.getItem('fm1une.userPresets.v1')||'[]');}catch{all=[];}
@@ -303,7 +303,7 @@ function syncWorkletParams(){
   workletNode.port.postMessage({type:'params',version:1,mode:state.targetNote===null?'scale':'target-key',
     activeTargetMidi:state.targetNote,fallbackMode:'scale',rootPc:state.root,scaleMask:SCALE_MASKS[state.scale],
     retune:state.retune,flex:state.flex,humanize:state.humanize,vibrato:state.vibrato,pitchMode:state.pitchMode,
-    inputGain:state.inputGain,outputLevel:state.outputLevel,gateThreshold:state.gateThreshold,compThreshold:state.compThreshold,compRatio:state.compRatio,compMakeup:state.compMakeup,eqHighpass:state.eqHighpass,eqLowMid:state.eqLowMid,eqPresence:state.eqPresence,eqAir:state.eqAir,monitorEnabled:state.monitorEnabled,feedbackEnabled:state.feedbackEnabled,bypass:state.bypass,algorithm:algorithmIndex});
+    inputGain:state.inputGain,outputLevel:state.outputLevel,gateThreshold:state.gateThreshold,compThreshold:state.compThreshold,compRatio:state.compRatio,compMakeup:state.compMakeup,eqHighpass:state.eqHighpass,eqLowMid:state.eqLowMid,eqPresence:state.eqPresence,eqAir:state.eqAir,monitorEnabled:state.monitorEnabled,feedbackEnabled:state.feedbackEnabled,bypass:state.bypass,algorithm:algorithmIndex,pitchMode:state.pitchMode,pitchInputType:state.pitchInputType,pitchTracking:state.pitchTracking,pitchDetuneCents:state.pitchDetuneCents,pitchBypassMask:state.pitchBypassMask,pitchOctaveLink:Boolean(state.pitchOctaveLink),voiceTranspose:state.voiceTranspose});
 }
 function syncSequence(){
   if(!workletNode)return;
@@ -632,8 +632,8 @@ function bindUi(){
   $('midi-input-port').addEventListener('change',e=>{selectedMidiInputId=e.target.value;refreshMidi();});
   $('midi-output-port').addEventListener('change',e=>{selectedMidiOutputId=e.target.value;refreshMidi();});
   ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup','seqBpm','seqSwing','seqLength','seqLoop',...EXT_CONTROL_IDS].forEach(id=>$(id).addEventListener('input',()=>{syncControls();sendCc(id,$(id).value);}));
-  $('oct-down').addEventListener('click',()=>{state.octaveShift=Math.max(-2,state.octaveShift-1);state.voiceTranspose=Math.max(-12,Math.min(12,state.voiceTranspose-1));$('voiceTranspose').value=String(state.voiceTranspose);syncControls();updateTarget();});
-  $('oct-up').addEventListener('click',()=>{state.octaveShift=Math.min(2,state.octaveShift+1);state.voiceTranspose=Math.max(-12,Math.min(12,state.voiceTranspose+1));$('voiceTranspose').value=String(state.voiceTranspose);syncControls();updateTarget();});
+  $('oct-down').addEventListener('click',()=>{state.octaveShift=Math.max(-2,state.octaveShift-1);updateTarget();});
+  $('oct-up').addEventListener('click',()=>{state.octaveShift=Math.min(2,state.octaveShift+1);updateTarget();});
   document.querySelectorAll('[data-page]').forEach(b=>b.addEventListener('click',()=>{
     setPage(b.dataset.page);
   }));
