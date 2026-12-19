@@ -98,6 +98,15 @@ int main(void)
     assert(isfinite(shifted_sample));
     assert(fm1_fw_runtime_pitch_shift_sample(&runtime, 0.25f, 2.0f, 96000u) == 0.25f);
 
+    assert(fm1_fw_runtime_dynamics_configure(&runtime, 48000u,
+                                                127u, 24u, 127u,
+                                                0u, 0u, 0u) == 1);
+    assert(fabsf(fm1_fw_runtime_dynamics_process(&runtime, 0.5f) - 0.5f) < 1e-6f);
+    assert(fm1_fw_runtime_dynamics_configure(&runtime, 48000u,
+                                                127u, 0u, 127u,
+                                                0u, 0u, 1u) == 1);
+    assert(isfinite(fm1_fw_runtime_dynamics_process(&runtime, 0.25f)));
+
     float ratio = 1.0f;
     for (unsigned i = 0u; i < 300u; ++i) {
         ratio = fm1_fw_runtime_pitch_ratio(&runtime, 69u, 72, 0u, 0.0f);
