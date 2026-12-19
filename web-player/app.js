@@ -118,7 +118,7 @@ const state = {
   status:'STOPPED',page:'HOME',master:100
 };
 let audioContext=null,workletNode=null,sourceNode=null,mediaStream=null,fileAudio=null,fileObjectUrl=null,recordDestination=null,mediaRecorder=null,recordChunks=[];
-let midiAccess=null,midiOutput=null,midiInputs=[],meterFrame=0,startGeneration=0;
+let midiAccess=null,midiOutput=null,midiInputs=[],midiConnectionError=null,meterFrame=0,startGeneration=0;
 const keyElements=new Map();
 const heldNotes=new Map();
 
@@ -383,11 +383,36 @@ function setBypass(on,transmit=true){
   $('bypass-button').textContent=on?'BYPASS ON':'BYPASS';if(transmit)sendCc('bypass',on?1:0);syncWorkletParams();drawTft();
 }
 async function connectMidi(){
-  if(!navigator.requestMIDIAccess){$('midi-status').textContent='WEB MIDI UNAVAILABLE';return;}
+  if(!navigator.requestMIDIAccess){
+    midiConnectionError='NotSupportedError';
+    $('midi-status').textContent='WEB MIDI UNAVAILABLE';
+    return getMidiSnapshot();
+  }
   try{
-    midiAccess=await navigator.requestMIDIAccess({sysex:false});refreshMidi();
+    midiAccess=await navigator.requestMIDIAccess({sysex:false});
+    midiConnectionError=null;
+    refreshMidi();
     midiAccess.onstatechange=refreshMidi;
-  }catch(e){$('midi-status').textContent=e.name==='NotAllowedError'?'MIDI PERMISSION DENIED':'MIDI ERROR';}
+  }catch(e){
+    midiConnectionError=e?.name||'MIDIError';
+    $('midi-status').textContent=e.name==='NotAllowedError'?'MIDI PERMISSION DENIED':'MIDI ERROR';
+  }
+  return getMidiSnapshot();
+}
+function getMidiSnapshot(){
+  const describe=(ports)=>[...ports.values()].map(port=>({
+    name:port.name||port.manufacturer||'Unnamed MIDI port',
+    manufacturer:port.manufacturer||'',
+    state:port.state||'unknown',
+    connection:port.connection||'unknown'
+  }));
+  return {
+    supported:typeof navigator.requestMIDIAccess==='function',
+    state:midiAccess?'connected':midiConnectionError?'error':'disconnected',
+    error:midiConnectionError,
+    inputs:midiAccess?describe(midiAccess.inputs):[],
+    outputs:midiAccess?describe(midiAccess.outputs):[]
+  };
 }
 function refreshMidi(){
   if(!midiAccess)return;
@@ -399,6 +424,7 @@ function refreshMidi(){
   $('midi-connect').textContent=outputs.length?'MIDI CONNECTED':'NO MIDI OUTPUT';
 }
 function onMidiMessage(event){
+  window.fm1DiagConsole?.observeMidiMessage(event);
   const [status,data1,data2]=event.data,kind=status&0xF0,channel=status&0x0F;
   if(channel!==MIDI_CHANNEL)return;
   if(kind===0x90&&data2>0){holdNote('midi:'+channel+':'+data1,data1,'midi');return;}
@@ -457,6 +483,8 @@ if(new URLSearchParams(window.location.search).has('diag')){
   import('./fm1-diag-console.js').then(({Fm1DiagnosticConsole})=>{
     const diag=new Fm1DiagnosticConsole({
       controller:{
+        connectMidi:()=>connectMidi(),
+        getMidiSnapshot:()=>getMidiSnapshot(),
         getSnapshot:()=>({
           running:state.running,
           audioContextState:audioContext?.state||'none',
