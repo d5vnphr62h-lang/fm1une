@@ -107,6 +107,12 @@ int main(void)
                                                 0u, 0u, 1u) == 1);
     assert(isfinite(fm1_fw_runtime_dynamics_process(&runtime, 0.25f)));
 
+    assert(fm1_fw_runtime_deesser_configure(&runtime, 48000u,
+                                               64u, 64u, 127u, 1u) == 1);
+    assert(isfinite(fm1_fw_runtime_deesser_process(&runtime, 0.25f)));
+    assert(fm1_fw_runtime_deesser_configure(&runtime, 7999u,
+                                               64u, 64u, 127u, 1u) == 0);
+
     assert(fm1_fw_runtime_eq_configure(&runtime, 48000u,
                                           90u, 100u, 80u, 100u) == 1);
     assert(isfinite(fm1_fw_runtime_eq_process(&runtime, 0.25f)));
