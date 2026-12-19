@@ -39,14 +39,14 @@
           </div>
           <div class="charcoal-matrix-plate button-matrix">
             <button class="hardware-button" data-page="FX">FX</button>
-            <button class="hardware-button" data-page="PITCH">SEL</button>
+            <button class="hardware-button" data-page="NOTES">SEL</button>
             <button class="hardware-button" data-page="ENV">ENV</button>
-            <button class="hardware-button" data-page="ECHO">LFO</button>
-            <button class="hardware-button" data-page="EQ">EDIT</button>
-            <button class="hardware-button" data-page="MIDI">GLO</button>
+            <button class="hardware-button" data-page="VIBE">LFO</button>
+            <button class="hardware-button" data-page="FORM">EDIT</button>
+            <button class="hardware-button" data-page="GLO">GLO</button>
             <button class="hardware-button active" data-page="HOME">HOME</button>
             <button class="hardware-button" id="save-button">SAVE</button>
-            <button class="hardware-button" data-page="ARP">ARP</button>
+            <button class="hardware-button" data-page="HARM">ARP</button>
             <button class="hardware-button" data-page="SEQ">SEQ</button>
             <button class="hardware-button" id="start-button" aria-pressed="false">PLAY/STOP</button>
             <button class="hardware-button" id="record-button" aria-pressed="false">REC</button>
@@ -62,7 +62,7 @@
         <label class="media-field file-field"><span>FILE</span><input id="audio-file" type="file" accept="audio/*"></label>
         <label class="media-field compact"><span>KEY</span><select id="root"><option value="0">C</option><option value="1">C♯</option><option value="2">D</option><option value="3">D♯</option><option value="4">E</option><option value="5">F</option><option value="6">F♯</option><option value="7">G</option><option value="8">G♯</option><option value="9">A</option><option value="10">A♯</option><option value="11">B</option></select></label>
         <label class="media-field compact"><span>SCALE</span><select id="scale"><option value="0">MAJOR</option><option value="1">MINOR</option><option value="2">CHROMATIC</option></select></label>
-        <button id="midi-connect" class="hardware-button">MIDI</button>
+        <button id="midi-connect" class="hardware-button">MIDI</button><button id="midi-port-toggle" class="hardware-button" aria-expanded="false">PORTS</button><div class="midi-port-panel" id="midi-port-panel" hidden><label>MIDI INPUT<select id="midi-input-port"><option value="">SELECT INPUT</option></select></label><label>MIDI OUTPUT<select id="midi-output-port"><option value="">SELECT OUTPUT</option></select></label><p id="midi-port-hint">Choose the FM-1 input and output explicitly.</p></div>
         <button id="bypass-button" class="hardware-button" aria-pressed="false">BYPASS</button>
         <button id="monitor-button" class="hardware-button" aria-pressed="false">MON OFF</button>
         <button id="feedback-button" class="hardware-button" aria-pressed="false">FB OFF</button>
@@ -97,6 +97,24 @@
         <input id="seqLength" type="range" min="0" max="127" value="127">
         <input id="seqLoop" type="range" min="0" max="127" value="127">
         <output id="outputLevel-value">100</output>
+        <input id="pitchInputType" type="range" min="0" max="3" value="1">
+        <input id="pitchTracking" type="range" min="0" max="100" value="50">
+        <input id="pitchDetuneCents" type="range" min="-100" max="100" value="0">
+        <input id="pitchOctaveLink" type="range" min="0" max="1" value="1">
+        <input id="voiceTranspose" type="range" min="-12" max="12" value="0">
+        <input id="voiceFormantShift" type="range" min="-12" max="12" value="0">
+        <input id="voiceThroat" type="range" min="50" max="190" value="100">
+        <input id="voiceToneLink" type="range" min="0" max="1" value="0">
+        <input id="vibratoDepth" type="range" min="-12" max="12" value="0">
+        <input id="vibratoDelay" type="range" min="0" max="2000" value="0">
+        <input id="vibratoRate" type="range" min="0" max="2000" value="250">
+        <input id="vibratoKeepNatural" type="range" min="0" max="1" value="0">
+        <input id="pitchBypassMask" type="range" min="0" max="4095" value="0">
+        <input id="pitchMidiTarget" type="range" min="0" max="1" value="0">
+        <input id="harmonyActiveVoices" type="range" min="0" max="4" value="0">
+        <input id="harmonyInterval1" type="range" min="-24" max="24" value="7">
+        <input id="harmonyLevel1" type="range" min="0" max="127" value="80">
+        <input id="harmonyPan1" type="range" min="-64" max="63" value="0">
       </div>
       <footer class="bottom-rail">
         <span id="engine-status">LIVE CAPTURE · PITCH CORRECTION DSP ACTIVE</span>
