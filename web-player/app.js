@@ -131,6 +131,7 @@ const DEFAULT_SEQUENCE_STEPS = [
 const CC = {root:20,scale:21,retune:22,flex:23,humanize:24,vibrato:25,inputGain:27,outputLevel:28,bypass:29,eqHighpass:30,eqLowMid:31,eqPresence:32,eqAir:33,seqBpm:34,seqSwing:35,seqLength:36,seqLoop:37,...EXT_CONTROL_CC};
 const SCALE_MASKS = {0:0xAB5,1:0x5AD,2:0xFFF};
 const $ = (id) => document.getElementById(id);
+const diagEvent=(tag,ok=true,detail='')=>{const entry={tag,ok,detail:String(detail).slice(0,240)};if(window.fm1DiagConsole)window.fm1DiagConsole.event(tag,ok,entry.detail);else{window.fm1DiagPending=window.fm1DiagPending||[];window.fm1DiagPending.push(entry);if(window.fm1DiagPending.length>80)window.fm1DiagPending.shift();}};
 const platformCapabilities = detectFm1Platform(navigator, window);
 function applyPlatformCapabilities(){
   document.documentElement.dataset.fm1Platform=platformCapabilities.browserFamily;
@@ -324,7 +325,7 @@ function bindKey(button,baseNote){
 }
 function sendMidi(bytes){
   if(!midiOutput)return false;
-  try{midiOutput.send(bytes);recentMidiTx.set(bytes.join(','),Date.now());if(recentMidiTx.size>64){const cutoff=Date.now()-500;for(const [key,time] of recentMidiTx)if(time<cutoff)recentMidiTx.delete(key);}return true;}catch{return false;}
+  try{midiOutput.send(bytes);diagEvent('MIDI_TX',true,bytes.join(' '));recentMidiTx.set(bytes.join(','),Date.now());if(recentMidiTx.size>64){const cutoff=Date.now()-500;for(const [key,time] of recentMidiTx)if(time<cutoff)recentMidiTx.delete(key);}return true;}catch{return false;}
 }
 function sendCc(id,value){
   if(id==='pitchMode'){sendMidi([0xB0|MIDI_CHANNEL,58,state.pitchMode==='edge'?127:0]);return;}
@@ -495,6 +496,7 @@ function startAudio({forceRestart=false,deviceId=state.deviceId}={}){
       let sharedDspModule=null,dspFallbackReason='';
       try{sharedDspModule=await loadSharedDspModule();}catch(error){dspFallbackReason=error.message||'WASM unavailable';}
       const processorName=sharedDspModule?'fm1-media-processor':'fm1-meter-fallback';
+      diagEvent('DSP_MODULE',Boolean(sharedDspModule),sharedDspModule?'shared WASM DSP loaded':'meter-only fallback: '+dspFallbackReason);
       const workletUrl=sharedDspModule?'./worklet/fm1-media-processor.js':'./worklet/fm1-meter-fallback.js';
       await audioContext.audioWorklet.addModule(new URL(workletUrl,import.meta.url));
       if(generation!==startGeneration)throw new DOMException('Start cancelled','AbortError');
@@ -507,9 +509,11 @@ function startAudio({forceRestart=false,deviceId=state.deviceId}={}){
         const rate=audioContext?.sampleRate;
         stopAudio().then(()=>setStatus('DSP PROCESSOR ERROR @'+rate+' HZ'));
       };
+      let meterEventLogged=false,pitchEventLogged=false;
       workletNode.port.onmessage=e=>{
-        if(e.data?.type==='meter'){state.rms=e.data.rms;state.peak=e.data.peak;state.clipped=e.data.clipped;drawTft();}
+        if(e.data?.type==='meter'){if(!meterEventLogged){meterEventLogged=true;diagEvent('WORKLET_METER',true,'first meter event received');}state.rms=e.data.rms;state.peak=e.data.peak;state.clipped=e.data.clipped;drawTft();}
         if(e.data?.type==='pitch'){
+          if(!pitchEventLogged){pitchEventLogged=true;diagEvent('PITCH_DETECT',true,'first pitch event f0='+Number(e.data.f0Hz||0).toFixed(1)+'Hz confidence='+Number(e.data.confidence||0).toFixed(2));}
           state.f0Hz=Number.isFinite(e.data.f0Hz)?e.data.f0Hz:0;
           state.detectedMidi=Number.isFinite(e.data.midi)?e.data.midi:null;
           state.pitchTargetMidi=Number.isFinite(e.data.targetMidi)?e.data.targetMidi:null;
@@ -538,6 +542,7 @@ function startAudio({forceRestart=false,deviceId=state.deviceId}={}){
         sourceNode=audioContext.createMediaStreamSource(mediaStream);
       }
       sourceNode.connect(workletNode);workletNode.connect(audioContext.destination);
+      diagEvent('AUDIO_GRAPH',true,'input source → AudioWorklet → AudioContext.destination');
       recordDestination=audioContext.createMediaStreamDestination();workletNode.connect(recordDestination,1,0);
       setMonitor(state.sourceMode==='file'||(requestedMonitor&&state.wiredHeadphonesConfirmed));
       setFeedback(requestedFeedback);
@@ -547,6 +552,7 @@ function startAudio({forceRestart=false,deviceId=state.deviceId}={}){
       if(fileAudio)await fileAudio.play();
       if(generation!==startGeneration)throw new DOMException('Start cancelled','AbortError');
       state.running=true;state.starting=false;
+      diagEvent('AUDIO_STARTED',true,'context='+audioContext.state+' sampleRate='+audioContext.sampleRate+' source='+state.sourceMode);
       $('start-button').setAttribute('aria-pressed','true');$('start-button').textContent=state.page==='SEQ'?'SEQ STOP':'STOP';
       $('audio-led').classList.add('on');
       $('audio-status').textContent=state.sourceMode==='file'?'FILE INPUT ACTIVE':'MIC INPUT ACTIVE';
@@ -559,6 +565,7 @@ function startAudio({forceRestart=false,deviceId=state.deviceId}={}){
       if(!sharedDspModule)$('engine-status').textContent='PITCH DSP OFF · METER ONLY · '+dspFallbackReason;
       return true;
     }catch(error){
+      diagEvent('AUDIO_START_FAILED',false,(error?.name||'Error')+': '+(error?.message||String(error)));
       micPromise?.then(stream=>stream.getTracks().forEach(t=>t.stop()),()=>{});
       if(generation===startGeneration){
         await stopAudio();
@@ -604,6 +611,7 @@ function setMonitor(on){
     $('engine-status').textContent='MONITOR BLOCKED · CONFIRM WIRED HEADPHONES FIRST';
   }
   state.monitorEnabled=requested;
+  diagEvent('MONITOR',true,requested?'monitor enabled':'monitor disabled; pitch analysis may continue without audible monitoring');
   $('monitor-button').setAttribute('aria-pressed',String(state.monitorEnabled));
   $('monitor-button').textContent=state.monitorEnabled?'MONITOR ON':'MONITOR OFF';
   syncWorkletParams();drawTft();
@@ -613,12 +621,13 @@ function setBypass(on,transmit=true){
   $('bypass-button').textContent=on?'BYPASS ON':'BYPASS';if(transmit)sendCc('bypass',on?1:0);syncWorkletParams();drawTft();
 }
 async function connectMidi(){
+  diagEvent('MIDI_CONNECT_REQUEST',platformCapabilities.hasWebMidi,'Web MIDI API '+(platformCapabilities.hasWebMidi?'available':'unavailable'));
   const panel=$('midi-port-panel');panel.hidden=false;$('midi-port-toggle').setAttribute('aria-expanded','true');
   if(!platformCapabilities.hasWebMidi){$('midi-status').textContent=platformCapabilities.isIosWebKit?'IOS · WEB MIDI N/A':'WEB MIDI UNAVAILABLE';$('midi-port-hint').textContent=platformCapabilities.isIosWebKit?'iOS Safari/Chrome cannot access Web MIDI. Use virtual keys here; a native bridge is required for physical FM-1 MIDI.':'This browser does not expose Web MIDI. Audio and virtual keys remain available.';return;}
   try{
-    midiAccess=await navigator.requestMIDIAccess({sysex:false});refreshMidi();
+    midiAccess=await navigator.requestMIDIAccess({sysex:false});diagEvent('MIDI_ACCESS',true,'permission granted');refreshMidi();
     midiAccess.onstatechange=refreshMidi;
-  }catch(e){$('midi-status').textContent=e.name==='NotAllowedError'?'MIDI PERMISSION DENIED':'MIDI ERROR';$('midi-port-hint').textContent='MIDI access failed: '+e.message;}
+  }catch(e){diagEvent('MIDI_ACCESS',false,(e?.name||'Error')+': '+(e?.message||String(e)));$('midi-status').textContent=e.name==='NotAllowedError'?'MIDI PERMISSION DENIED':'MIDI ERROR';$('midi-port-hint').textContent='MIDI access failed: '+e.message;}
 }
 function refreshMidi(){
   if(!midiAccess)return;
@@ -642,13 +651,16 @@ function refreshMidi(){
   if(oldOutput&&oldOutput!==midiOutput){try{oldOutput.send([0xB0|MIDI_CHANNEL,123,0]);}catch{}}
   if(midiInput)midiInput.onmidimessage=onMidiMessage;
   if(midiOutput&&oldOutput!==midiOutput)sendMidi([0xB0|MIDI_CHANNEL,123,0]);
+  diagEvent('MIDI_PORTS',true,'inputs='+midiInputs.length+' outputs='+outputs.length+' selectedIn='+Boolean(midiInput)+' selectedOut='+Boolean(midiOutput));
   $('midi-led').classList.toggle('on',Boolean(midiInput||midiOutput));
   $('midi-status').textContent=(midiInput?'IN '+midiInput.name:'NO IN')+' / '+(midiOutput?'OUT '+midiOutput.name:'NO OUT');
   $('midi-connect').textContent='MIDI READY';
   $('midi-port-hint').textContent=midiInput&&midiOutput?'FM-1 IN/OUT selected · channel 1':'Select the FM-1 input and output explicitly.';
 }
+let midiRxLogged=0;
 function onMidiMessage(event){
   if(!midiInput)return;
+  if(midiRxLogged<12){midiRxLogged++;diagEvent('MIDI_RX',true,Array.from(event.data||[]).join(' '));}
   const [status,data1,data2]=event.data,kind=status&0xF0,channel=status&0x0F;
   if(channel!==MIDI_CHANNEL)return;
   if(midiInput.id===midiOutput?.id){const sent=recentMidiTx.get([status,data1,data2].join(','));if(sent&&Date.now()-sent<100)return;}
@@ -716,7 +728,7 @@ function bindUi(){
     scheduleInputChain({startMic:false}).catch(error=>{$('engine-status').textContent='CHAIN PLAN ERROR · '+error.message;});
   });
   $('feedback-button').addEventListener('click',()=>setFeedback(!state.feedbackEnabled));
-  $('output-route').addEventListener('change',e=>{const route=e.target.value;state.wiredHeadphonesConfirmed=false;if(state.monitorEnabled&&state.sourceMode==='mic')setMonitor(false);$('engine-status').textContent=route==='system'?'OUTPUT ROUTED BY IOS / BROWSER · CONFIRM HEADPHONES AGAIN FOR MONITOR':route==='speaker'?'SPEAKER ROUTE SELECTED · LIVE MIC MONITOR DISABLED':'BLUETOOTH ROUTE SELECTED · CONFIRM A SAFE HEADPHONE ROUTE BEFORE MONITOR';});
+  $('diag-toggle')?.addEventListener('click',()=>window.fm1DiagConsole?.toggle());
   $('bypass-button').addEventListener('click',()=>setBypass(!state.bypass));
   $('midi-connect').addEventListener('click',connectMidi);
   $('midi-port-toggle').addEventListener('click',()=>{const panel=$('midi-port-panel');panel.hidden=!panel.hidden;$('midi-port-toggle').setAttribute('aria-expanded',String(!panel.hidden));});
@@ -739,12 +751,17 @@ function bindUi(){
 applyPlatformCapabilities();buildKeybed();bindKnobs();bindUtilityKnobs();bindUi();syncControls();setPage('HOME');loadPreset(0);fit();drawTft();
 addEventListener('resize',fit);addEventListener('orientationchange',fit);
 
-// Opt-in diagnostics use the actual FM1UNE worklet and a read-only live-app snapshot.
-if(new URLSearchParams(window.location.search).has('diag')){
+// Compact diagnostics are available on every platform; opening the panel is user-controlled.
+{
   import('./fm1-diag-console.js').then(({Fm1DiagnosticConsole})=>{
     const diag=new Fm1DiagnosticConsole({
       controller:{
         getSnapshot:()=>({
+          platform:platformCapabilities.browserFamily,
+          hasWebMidi:platformCapabilities.hasWebMidi,
+          midiInputConnected:Boolean(midiInput),midiOutputConnected:Boolean(midiOutput),midiInputCount:midiInputs.length,midiOutputCount:midiAccess?.outputs?.size??0,
+          dspMode:workletNode?(workletNode.parameters?.size>=0?'shared-or-meter':'unknown'):'inactive',
+          outputConnected:Boolean(audioContext?.destination&&workletNode),f0Hz:state.f0Hz,pitchTargetMidi:state.pitchTargetMidi,pitchConfidence:state.pitchConfidence,correctionRatio:state.correctionRatio,peak:state.peak,
           running:state.running,
           audioContextState:audioContext?.state||'none',
           sampleRate:audioContext?.sampleRate||0,
@@ -755,7 +772,7 @@ if(new URLSearchParams(window.location.search).has('diag')){
           monitorEnabled:state.monitorEnabled,
           bypass:state.bypass,
           rms:state.rms,
-          outputRoute:$('output-route')?.value||'system',
+          outputRoute:'system / OS controlled',
           inputTrack:state.inputTrackDiagnostics,
           audioSessionType:navigator.audioSession?.type||'unavailable'
         })
@@ -768,5 +785,7 @@ if(new URLSearchParams(window.location.search).has('diag')){
     });
     diag.mount();
     window.fm1DiagConsole=diag;
+    for(const entry of (window.fm1DiagPending||[]))diag.event(entry.tag,entry.ok,entry.detail);
+    window.fm1DiagPending=[];
   }).catch(error=>console.error('FM1UNE diagnostics failed to load',error));
 }
