@@ -56,14 +56,14 @@ void fm1_fw_runtime_init(Fm1FirmwareRuntime *runtime,
 int fm1_fw_runtime_set_pitch_profile(Fm1FirmwareRuntime *runtime, const Fm1PitchProfileConfig *config)
 {
     if (runtime == NULL || config == NULL) return 0;
-    runtime->autotune_ext = *config;
-    return fm1_pitch_profile_validate(&runtime->autotune_ext);
+    runtime->pitch_profile = *config;
+    return fm1_pitch_profile_validate(&runtime->pitch_profile);
 }
 
 int fm1_fw_runtime_resolve_pitch_target(const Fm1FirmwareRuntime *runtime, int detected_midi, int scale_target_midi, int midi_target, int *target_out)
 {
     if (runtime == NULL) return 0;
-    return fm1_pitch_profile_resolve_target(&runtime->autotune_ext, detected_midi, scale_target_midi, midi_target, target_out);
+    return fm1_pitch_profile_resolve_target(&runtime->pitch_profile, detected_midi, scale_target_midi, midi_target, target_out);
 }
 
 int fm1_fw_runtime_set_sequence(Fm1FirmwareRuntime *runtime,
@@ -213,7 +213,7 @@ int fm1_fw_runtime_filter_pitch(Fm1FirmwareRuntime *runtime,
         return 0;
     }
     float min_hz = 0.0f, max_hz = 0.0f;
-    (void)fm1_pitch_profile_range_bounds(runtime->autotune_ext.source_range, &min_hz, &max_hz);
+    (void)fm1_pitch_profile_range_bounds(runtime->pitch_profile.source_range, &min_hz, &max_hz);
     if (!isfinite(hz) || hz < min_hz || hz > max_hz) {
         if (out_hz != NULL) *out_hz = 0.0f;
         runtime->pitch_guard.voiced = 0u;
@@ -222,7 +222,7 @@ int fm1_fw_runtime_filter_pitch(Fm1FirmwareRuntime *runtime,
         runtime->pitch_guard.jump_confirmations = 0u;
         return 0;
     }
-    const float tracking = (float)runtime->autotune_ext.tracking / 100.0f;
+    const float tracking = (float)runtime->pitch_profile.tracking / 100.0f;
     runtime->pitch_guard.enter_confidence = 0.90f - tracking * 0.40f;
     runtime->pitch_guard.exit_confidence = runtime->pitch_guard.enter_confidence - 0.15f;
     return fm1_pitch_guard_filter(&runtime->pitch_guard, hz,
@@ -234,7 +234,7 @@ int fm1_fw_runtime_quantize_midi(const Fm1FirmwareRuntime *runtime,
 {
     if (runtime == NULL || midi_note < 0 || midi_note > 127) return midi_note;
     int target = fm1_quantize_midi_note(midi_note, &runtime->scale_context);
-    if (!fm1_pitch_profile_resolve_target(&runtime->autotune_ext, midi_note, target, -1, &target)) return midi_note;
+    if (!fm1_pitch_profile_resolve_target(&runtime->pitch_profile, midi_note, target, -1, &target)) return midi_note;
     return target;
 }
 
@@ -262,14 +262,14 @@ float fm1_fw_runtime_pitch_ratio(Fm1FirmwareRuntime *runtime,
     if (runtime == NULL || source_midi_note > 127u) return 1.0f;
     if (target_midi_note < 0 || target_midi_note > 127) return 1.0f;
     int resolved_target = target_midi_note;
-    if (!fm1_pitch_profile_resolve_target(&runtime->autotune_ext,
+    if (!fm1_pitch_profile_resolve_target(&runtime->pitch_profile,
             (int)source_midi_note, target_midi_note, -1, &resolved_target)) return 1.0f;
     if (resolved_target == (int)source_midi_note &&
-        fm1_pitch_profile_is_note_bypassed(&runtime->autotune_ext, (int)source_midi_note)) return 1.0f;
+        fm1_pitch_profile_is_note_bypassed(&runtime->pitch_profile, (int)source_midi_note)) return 1.0f;
     const float base_ratio = fm1_pitch_slew_note_ratio(&runtime->pitch_slew,
                                      &runtime->scale_context,
                                      (uint8_t)source_midi_note,
                                      resolved_target, retune,
                                      modulation_cents);
-    return fm1_pitch_profile_apply_ratio(&runtime->autotune_ext, base_ratio, 0.0f);
+    return fm1_pitch_profile_apply_ratio(&runtime->pitch_profile, base_ratio, 0.0f);
 }
