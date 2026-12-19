@@ -7,6 +7,8 @@ test('FM1 surface uses project-owned names and compact pages',()=>{
  assert.deepEqual(FM1_CONTROL_SURFACE.GLO,['pitch.source_range','pitch.tracking','pitch.detune_cents','pitch.octave_link']);
  assert.deepEqual(FM1_CONTROL_SURFACE.FORM,['voice.transpose_st','voice.formant_shift_st','voice.tract_length_pct','voice.tone_link']);
  assert.equal(FM1_CONTROL_SURFACE.OCT_UP.parameter,'voice.transpose_st');
+ assert.ok(FM1_CONTROL_SURFACE.HARM.includes('harmony.active_voices'));
+ assert.ok(FM1_CONTROL_SURFACE.VIBE.includes('vibrato.keep_natural'));
 });
 test('encoder conversion is bounded and returns semantic values',()=>{
  assert.equal(decodeFm1Encoder('pitch.source_range',127),'instrument');
