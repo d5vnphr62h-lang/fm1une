@@ -1,4 +1,4 @@
-#include "fm1_autotune_ext.h"
+#include "fm1_pitch_profile.h"
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
