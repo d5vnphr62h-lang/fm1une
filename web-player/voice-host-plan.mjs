@@ -28,13 +28,13 @@ export function buildVoiceHostPlan(rawParams = {}, sampleRate = 48000) {
       gain:enabled ? voice.level : 0,
       gainL:enabled ? voice.level * Math.cos(angle) : 0,
       gainR:enabled ? voice.level * Math.sin(angle) : 0,
-      formantTrimSt:edgeProfile ? 0 : voice.formant_shift_st
+      formantTrimSt:edgeProfile ? 0 : voice.formant_st
     };
   });
   return {
     sampleRate:sr, mode:p['pitch.profile'], inputRange:p['pitch.source_range'],
     tracking:p['pitch.tracking'], detuneCents:p['pitch.detune_cents'],
-    octaveLink:p['pitch.octave_link'], bypassMask:p['pitch.bypass_mask'],
+    octaveLink:p['pitch.octave_link'], bypassMask:p['pitch.bypass_mask'], noteBypassMask:p['pitch.note_bypass_mask'],
     midiTarget:p['pitch.midi_target'],
     transposeSemitones:edgeProfile ? 0 : p['voice.transpose_st'],
     formantLink:edgeProfile ? false : p['voice.tone_link'],
