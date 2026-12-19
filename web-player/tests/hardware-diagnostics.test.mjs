@@ -4,7 +4,8 @@ import {
   Fm1DiagnosticConsole,
   inspectHardwareCapabilities,
   summarizeMidiMessage,
-  summarizeAudioDevices
+  summarizeAudioDevices,
+  buildAudioInputConstraints
 } from '../fm1-diag-console.js';
 
 test('reports browser transport APIs independently without implying device connectivity', () => {
@@ -94,5 +95,25 @@ test('lists audio inputs and outputs without exposing device identifiers', () =>
   ]), {
     inputs: ['FM-1 USB Audio', 'INPUT 2'],
     outputs: ['iPhone Speaker']
+  });
+});
+
+test('selected FM-1 audio input is requested by exact device ID; default stays system-routed', () => {
+  assert.deepEqual(buildAudioInputConstraints('fm1-usb-input'), {
+    audio: {
+      echoCancellation: false,
+      noiseSuppression: false,
+      autoGainControl: false,
+      channelCount: 1,
+      deviceId: { exact: 'fm1-usb-input' }
+    }
+  });
+  assert.deepEqual(buildAudioInputConstraints(null), {
+    audio: {
+      echoCancellation: false,
+      noiseSuppression: false,
+      autoGainControl: false,
+      channelCount: 1
+    }
   });
 });
