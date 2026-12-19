@@ -19,11 +19,12 @@ Make the FM1UNE diagnostic console able to distinguish browser API availability,
 ## Design
 
 1. **Capability report (read-only):** report secure context and presence/absence of Web MIDI, WebUSB, and Web Bluetooth. Do not request USB/Bluetooth permissions and do not infer a connected device from API presence.
-2. **Reuse the app MIDI session:** the diagnostic receives read-only callbacks from the existing app connection and a snapshot of its enumerated ports. The diagnostic must not call `requestMIDIAccess` independently or create a competing listener.
-3. **Explicit connection action:** a diagnostic button invokes the existing `connectMidi()` function from a direct user gesture. Permission prompts therefore remain user-initiated.
-4. **Incoming event monitor:** an explicit 10-second monitor records incoming Note On, Note Off, CC, and other MIDI status messages. It reports per-type counts and a small bounded sample with port name/channel/data bytes. It observes the app's existing event handler and does not change note ownership or parameter values.
-5. **No outbound probe:** do not send MIDI notes, CC, SysEx, Active Sensing, or clock messages as part of diagnosis. Outbound support is reported from enumerated output ports only.
-6. **Clear interpretation:** distinguish API unavailable, permission denied, API available but no ports, input/output ports present, and incoming traffic observed. Never call this an end-to-end hardware pass.
+2. **Audio endpoint inventory:** enumerate browser-visible audio inputs and outputs without requesting permission. The RMS capture test must use the input currently selected in the WebPlayer; if an exact selected input cannot be opened, report that failure rather than silently falling back to the iPhone microphone.
+3. **Reuse the app MIDI session:** the diagnostic receives read-only callbacks from the existing app connection and a snapshot of its enumerated ports. The diagnostic must not call `requestMIDIAccess` independently or create a competing listener.
+4. **Explicit connection action:** a diagnostic button invokes the existing `connectMidi()` function from a direct user gesture. Permission prompts therefore remain user-initiated.
+5. **Incoming event monitor:** an explicit 10-second monitor records incoming Note On, Note Off, CC, and other MIDI status messages. It reports per-type counts and a small bounded sample with port name/channel/data bytes. It observes the app's existing event handler and does not change note ownership or parameter values.
+6. **No outbound probe:** do not send MIDI notes, CC, SysEx, Active Sensing, or clock messages as part of diagnosis. Outbound support is reported from enumerated output ports only.
+7. **Clear interpretation:** distinguish API unavailable, permission denied, API available but no ports, input/output ports present, and incoming traffic observed. Never call this an end-to-end hardware pass.
 
 ## Safety and scope boundaries
 
@@ -37,6 +38,7 @@ Make the FM1UNE diagnostic console able to distinguish browser API availability,
 ## Acceptance criteria
 
 - On iOS Safari, capability report clearly says Web MIDI unavailable and does not show a false USB-MIDI connection.
+- Audio input/output enumeration lists the browser-visible endpoints without logging opaque device IDs; selected-input RMS uses the exact selected device.
 - Where Web MIDI exists, Connect MIDI invokes the app's existing connection path and shows actual input/output counts and port names.
 - With no MIDI API or no MIDI ports, the UI gives a precise result without throwing.
 - During the 10-second monitor, physical key/encoder messages are counted and classified; the normal app MIDI handler continues to run.
