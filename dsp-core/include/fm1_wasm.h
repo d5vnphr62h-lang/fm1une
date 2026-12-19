@@ -8,6 +8,16 @@ extern "C" {
 #endif
 
 /* Stable scalar-only ABI shared by browser WebAssembly and native adapters. */
+int fm1_wasm_dynamics_configure(unsigned sample_rate,
+                                    unsigned input_gain,
+                                    unsigned gate_threshold,
+                                    unsigned compressor_threshold,
+                                    unsigned compressor_ratio,
+                                    unsigned compressor_makeup,
+                                    unsigned enabled);
+void fm1_wasm_dynamics_reset(void);
+float fm1_wasm_dynamics_process(float input);
+
 int fm1_wasm_quantize_midi(int midi_note, unsigned root_pc, unsigned scale_mask);
 
 int fm1_wasm_pitch_shifter_init(unsigned sample_rate);
