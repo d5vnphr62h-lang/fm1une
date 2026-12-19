@@ -31,13 +31,16 @@ const dynamicsProcess = exported('fm1_wasm_dynamics_process');
 const eqConfigure = exported('fm1_wasm_eq_configure');
 const eqReset = exported('fm1_wasm_eq_reset');
 const eqProcess = exported('fm1_wasm_eq_process');
+const outputGain = exported('fm1_wasm_output_gain');
+const outputPeakLimit = exported('fm1_wasm_output_peak_limit');
+const outputProcess = exported('fm1_wasm_output_process');
 const stepSamples = exported('fm1_wasm_sequence_step_samples');
 const resolveNote = exported('fm1_wasm_sequence_resolve_note');
 const nextIndex = exported('fm1_wasm_sequence_next_index');
 
 test('WASM exports the complete shared DSP ABI', () => {
   for (const [name, fn] of Object.entries({
-    quantize, guardReset, guardUpdate, resetPitch, pitchRatio, pitchShifterInit, pitchShifterReset, pitchShifterProcess, dynamicsConfigure, dynamicsReset, dynamicsProcess, eqConfigure, eqReset, eqProcess, stepSamples, nextIndex, resolveNote
+    quantize, guardReset, guardUpdate, resetPitch, pitchRatio, pitchShifterInit, pitchShifterReset, pitchShifterProcess, dynamicsConfigure, dynamicsReset, dynamicsProcess, eqConfigure, eqReset, eqProcess, outputGain, outputPeakLimit, outputProcess, stepSamples, nextIndex, resolveNote
   })) assert.equal(typeof fn, 'function', name + ' export missing');
 });
 
@@ -108,6 +111,13 @@ test('WASM four-band EQ is sample-identical to native C vectors', () => {
   assert.ok(Math.abs(middle - nativeVectors.eq_mid) < 1e-5);
   assert.ok(Math.abs(tail - nativeVectors.eq_tail) < 1e-5);
   eqReset();
+});
+
+test('WASM output gain and peak ceiling match native C vectors', () => {
+  assert.ok(Math.abs(outputGain(64) - nativeVectors.output_gain_64) < 1e-7);
+  assert.equal(outputPeakLimit(2), nativeVectors.output_peak);
+  assert.equal(outputProcess(1.25, 80), nativeVectors.output_processed);
+  assert.equal(outputPeakLimit(NaN), 0);
 });
 
 test('WASM absolute-note pitch slew matches native C vectors', () => {
