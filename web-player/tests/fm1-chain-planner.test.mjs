@@ -42,7 +42,10 @@ test('an iOS host with an injected Web MIDI API is not rejected by user-agent al
     userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15',
     requestMIDIAccess() {}
   };
-  assert.deepEqual(detectFm1Platform(nav), { isIosWebKit: true, hasWebMidi: true });
+  const detected = detectFm1Platform(nav, { AudioContext() {}, isSecureContext: true });
+  assert.equal(detected.isIosWebKit, true);
+  assert.equal(detected.hasWebMidi, true);
+  assert.equal(detected.browserFamily, 'ios-webkit');
   const plan = planFm1InputChain({
     fmSource: 'physical',
     platform: { ...detectFm1Platform(nav), wiredHeadphonesConfirmed: true }
@@ -133,4 +136,41 @@ test('concurrent start requests share one microphone startup and publish only th
   await Promise.all([first, second]);
   assert.ok(published.includes('plan:visual'));
   assert.ok(!published.includes('plan:virtual'));
+});
+
+
+test('platform detection reports browser capabilities instead of relying on user-agent alone', () => {
+  const androidNav = {
+    userAgent: 'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36',
+    platform: 'Linux armv8l',
+    maxTouchPoints: 5,
+    requestMIDIAccess() {},
+    mediaDevices: { getUserMedia() {} }
+  };
+  class AudioContext {}
+  class AudioWorkletNode {}
+  class MediaRecorder {}
+  const android = detectFm1Platform(androidNav, {
+    AudioContext, AudioWorkletNode, MediaRecorder, isSecureContext: true,
+    WebAssembly: {}
+  });
+  assert.equal(android.browserFamily, 'android');
+  assert.equal(android.isAndroid, true);
+  assert.equal(android.hasWebMidi, true);
+  assert.equal(android.audioCaptureAvailable, true);
+  assert.equal(android.hasAudioWorklet, true);
+  assert.equal(android.hasMediaRecorder, true);
+
+  const ios = detectFm1Platform({
+    userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15',
+    mediaDevices: { getUserMedia() {} }
+  }, { webkitAudioContext: AudioContext, isSecureContext: true });
+  assert.equal(ios.browserFamily, 'ios-webkit');
+  assert.equal(ios.hasWebMidi, false);
+  assert.equal(ios.audioCaptureAvailable, true);
+
+  const insecure = detectFm1Platform({
+    mediaDevices: { getUserMedia() {} }
+  }, { AudioContext, isSecureContext: false });
+  assert.equal(insecure.audioCaptureAvailable, false);
 });
