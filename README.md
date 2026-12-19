@@ -51,3 +51,8 @@ See the [feature parity matrix](docs/FEATURE_PARITY.md), [shared DSP parity desi
 
 - [iOS Safari diagnostic console](docs/IOS_DIAGNOSTICS.md)
 - [Preset bank audit](docs/PRESET_BANK_AUDIT.md)
+
+
+## Voice engine expansion
+
+See the [voice engine implementation and firmware expansion plan](docs/VOICE_ENGINE_IMPLEMENTATION_PLAN.md) for the next shared DSP modules, WebPlayer control contract, firmware milestones and acceptance gates.
