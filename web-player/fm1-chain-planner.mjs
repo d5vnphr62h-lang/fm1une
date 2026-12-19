@@ -64,16 +64,38 @@ function readWorkletParams(desired = {}) {
   return params;
 }
 
-export function detectFm1Platform(nav = globalThis.navigator) {
+export function detectFm1Platform(nav = globalThis.navigator, win = globalThis.window) {
   const ua = String(nav?.userAgent || '');
+  const platform = String(nav?.platform || '');
   const touchPoints = Number(nav?.maxTouchPoints || 0);
   const isIosWebKit = /iPhone|iPad|iPod/i.test(ua)
     || (/Macintosh/i.test(ua) && touchPoints > 1);
+  const isAndroid = /Android/i.test(ua);
+  const hasWebMidi = typeof nav?.requestMIDIAccess === 'function';
+  const hasAudioContext = typeof win?.AudioContext === 'function'
+    || typeof win?.webkitAudioContext === 'function';
+  const hasGetUserMedia = typeof nav?.mediaDevices?.getUserMedia === 'function';
+  const isSecureContext = Boolean(win?.isSecureContext);
+  const hasAudioWorklet = Boolean(win?.AudioWorkletNode)
+    && typeof win?.AudioWorkletNode === 'function';
+  const hasWebAssembly = typeof win?.WebAssembly === 'object'
+    || typeof globalThis.WebAssembly === 'object';
+  const hasMediaRecorder = typeof win?.MediaRecorder === 'function';
+  const browserFamily = isAndroid ? 'android' : isIosWebKit ? 'ios-webkit'
+    : /Chrome|Chromium|CriOS/i.test(ua) ? 'chromium'
+    : /Safari/i.test(ua) ? 'safari' : 'other';
   return {
+    browserFamily,
+    isAndroid,
     isIosWebKit,
-    // Do not suppress an injected Web MIDI shim merely because the host is iOS.
-    // Ordinary iOS WebKit has no requestMIDIAccess; a compatible host may add it.
-    hasWebMidi: typeof nav?.requestMIDIAccess === 'function'
+    isSecureContext,
+    hasWebMidi,
+    hasAudioContext,
+    hasAudioWorklet,
+    hasGetUserMedia,
+    hasWebAssembly,
+    hasMediaRecorder,
+    audioCaptureAvailable: isSecureContext && hasAudioContext && hasGetUserMedia
   };
 }
 
