@@ -160,6 +160,7 @@ export class Fm1ChainScheduler {
     this.currentPlan = null;
     this._timer = null;
     this._generation = 0;
+    this._starting = null;
   }
 
   detectPlatform() {
@@ -213,13 +214,31 @@ export class Fm1ChainScheduler {
         this.voice.active ?? this.voice.state?.active ?? this.voice.state?.running
       );
       if (startMic && !active) {
+        if (this._starting) {
+          return this._starting.then(() => {
+            if (generation !== this._generation) return null;
+            if (typeof this.voice.sync === 'function') this.voice.sync(plan.dspPlan, plan);
+            else this.voice.syncWorkletParams?.();
+            this.onPlanChange?.(plan);
+            return plan;
+          });
+        }
+
         // Invoke before the first await in this method to preserve user activation.
         const started = this.voice.start(deviceId, plan);
-        return Promise.resolve(started).then(() => plan);
+        const pending = Promise.resolve(started).then(() => {
+          if (generation === this._generation) this.onPlanChange?.(plan);
+          return plan;
+        }).finally(() => {
+          if (this._starting === pending) this._starting = null;
+        });
+        this._starting = pending;
+        return pending;
       }
 
       if (typeof this.voice.sync === 'function') this.voice.sync(plan.dspPlan, plan);
       else this.voice.syncWorkletParams?.();
+      this.onPlanChange?.(plan);
       return plan;
     };
 
@@ -246,6 +265,7 @@ export class Fm1ChainScheduler {
       this._timer = null;
     }
     this.midi?.allNotesOffFm1Only?.();
+    await this._starting?.catch(() => {});
     await this.voice.stop?.();
     this.currentPlan = null;
   }
