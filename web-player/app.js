@@ -84,7 +84,7 @@ function setPage(page){
     const label=unit?.querySelector('.knob-label');
     const output=unit?.querySelector('output');
     if(label)label.textContent='KNOB'+(i+1)+' · '+(labels[id]||id).toUpperCase();
-    if(output)output.textContent=id==='latencyModeIndex'?(['LIVE','LOW','QUALITY'][Number($(id)?.value)||0]):($(id)?.value??String(state[id]??'—'));
+    if(output)output.textContent=$(id)?formatControlValue(id,$(id).value):String(state[id]??'—');
   });
   if(page==='FORM'||page==='VIBE'||page==='HARM'||page==='GLO'||page==='NOTES'){
     updateVoiceExtensionPlan();
@@ -336,13 +336,35 @@ function toggleSequence(){
   if(!state.running){scheduleInputChain({startMic:true}).catch(error=>{$('engine-status').textContent='AUDIO START FAILED · '+error.message;});return;}
   if(state.sequencePlaying)stopSequence();else startSequence();
 }
+function formatControlValue(id,value){
+  const n=Number(value);
+  if(id==='pitchInputType')return ['HIGH','MID','LOW','INSTR'][n]||'MID';
+  if(id==='latencyModeIndex')return ['LIVE','LOW','QUALITY'][n]||'LOW';
+  if(['pitchOctaveLink','voiceToneLink','vibratoKeepNatural','pitchMidiTarget'].includes(id))return n?'ON':'OFF';
+  if(id==='pitchDetuneCents')return (n>0?'+':'')+n+' c';
+  if(['voiceTranspose','voiceFormantShift','vibratoDepth'].includes(id)||id.startsWith('harmonyInterval'))return (n>0?'+':'')+n+' st';
+  if(id==='voiceThroat')return n+'%';
+  if(id==='vibratoDelay'||id==='vibratoRate')return n+' ms';
+  if(id==='pitchTracking')return n+'%';
+  if(id==='pitchBypassMask')return '0x'+Math.round(n).toString(16).toUpperCase().padStart(3,'0');
+  if(id==='harmonyActiveVoices')return n+'/4';
+  if(id.startsWith('harmonyLevel'))return Math.round(n*100/127)+'%';
+  if(id.startsWith('harmonyPan'))return n===0?'C':n<0?'L'+Math.abs(n):'R'+n;
+  if(id==='algorithmEffect')return ALGORITHM_LABELS[n]||'CLEAN VOICE';
+  return String(value);
+}
+function updatePitchModeLabel(){
+  const output=document.querySelector('[data-knob="algorithm"]')?.closest('.knob-unit')?.querySelector('output');
+  if(output)output.textContent=PITCH_MODE_LABELS[state.pitchMode==='smooth'?0:1];
+}
 function syncControls(){
   ['algorithmEffect','root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup','eqHighpass','eqLowMid','eqPresence','eqAir','seqBpm','seqSwing','seqLength','seqLoop',...EXT_CONTROL_IDS].forEach(id=>{
     const el=$(id);if(!el)return;
     state[id]=Number(el.value);
-    if(el.tagName==='INPUT'&&$(id+'-value'))$(id+'-value').textContent=el.value;
+    if(el.tagName==='INPUT'&&$(id+'-value'))$(id+'-value').textContent=formatControlValue(id,el.value);
   });
-  drawTft();syncWorkletParams();if(state.page==='SEQ')syncSequence();
+  document.querySelectorAll('.right-knob-row [data-knob]').forEach(knob=>{const id=knob.dataset.control||knob.dataset.knob;const output=knob.closest('.knob-unit')?.querySelector('output');if(output&&$(id))output.textContent=formatControlValue(id,$(id).value);});
+  updatePitchModeLabel();drawTft();syncWorkletParams();if(state.page==='SEQ')syncSequence();
 }
 function refreshInputDevices(){
   if(!navigator.mediaDevices?.enumerateDevices)return Promise.resolve();
@@ -580,7 +602,7 @@ function onMidiMessage(event){
   if(kind===0x90&&data2>0){if(state.pitchMidiTarget)holdNote('midi:'+channel+':'+data1,data1,'midi');return;}
   if(kind===0x80||(kind===0x90&&data2===0)){releaseNote('midi:'+channel+':'+data1);return;}
   if(kind===0xB0){
-    if(data1===58){state.pitchMode=data2>=64?'edge':'smooth';syncWorkletParams();drawTft();return;}
+    if(data1===58){state.pitchMode=data2>=64?'edge':'smooth';updatePitchModeLabel();syncWorkletParams();drawTft();return;}
     if(data1>=55&&data1<=57){const id=(data1===55?'harmonyInterval':data1===56?'harmonyLevel':'harmonyPan')+state.harmonySelectedVoice;const el=$(id);if(!el)return;const min=Number(el.min||0),max=Number(el.max||127);el.value=String(Math.round(min+(data2/127)*(max-min)));syncControls();return;}
     const pair=Object.entries(CC).find(([,cc])=>cc===data1);if(!pair)return;
     const [id]=pair;if(id==='bypass'){setBypass(data2>0,false);return;}
@@ -593,7 +615,7 @@ function onMidiMessage(event){
       else if(id==='latencyModeIndex')value=['live','low','quality'].indexOf(decoded);
       else if(typeof decoded==='boolean')value=decoded?1:0;
       else value=decoded;
-    }else if(id==='pitchBypassMask')value=Math.round(data2*4095/127);
+    }
     el.value=String(value);syncControls();
   }
 }
@@ -609,7 +631,7 @@ function bindKnobs(){
       const value=Math.max(min,Math.min(max,Math.round(startValue+(startY-e.clientY))));
       state[id]=value;$(id).value=String(value);if($(id+'-value'))$(id+'-value').textContent=value;
       const indicator=knob.querySelector('i');if(indicator)indicator.style.transform='rotate('+(-135+value/max*270)+'deg)';
-      const visibleOutput=knob.closest('.knob-unit')?.querySelector('output');if(visibleOutput)visibleOutput.textContent=String(value);
+      const visibleOutput=knob.closest('.knob-unit')?.querySelector('output');if(visibleOutput)visibleOutput.textContent=formatControlValue(id,value);
       sendCc(id,value);syncControls();
     });
   });
