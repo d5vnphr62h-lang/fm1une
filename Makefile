@@ -45,7 +45,7 @@ $(PITCH_PROFILE_TEST): dsp-core/src/fm1_pitch_profile.c dsp-core/tests/test_fm1_
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -Idsp-core/include dsp-core/src/fm1_pitch_profile.c dsp-core/tests/test_fm1_pitch_profile.c -lm -o $@
 
-$(FIRMWARE_TEST): dsp-core/src/fm1_pitch_profile.c dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/src/fm1_pitch_shifter.c dsp-core/src/fm1_dynamics.c dsp-core/src/fm1_eq.c dsp-core/src/fm1_pitch_profile.c firmware/portable/fm1_firmware_runtime.c firmware/tests/test_fm1_firmware_runtime.c dsp-core/include/fm1_pitch.h dsp-core/include/fm1_sequence.h dsp-core/include/fm1_eq.h dsp-core/include/fm1_pitch_profile.h firmware/portable/fm1_firmware_runtime.h
+$(FIRMWARE_TEST): dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/src/fm1_pitch_shifter.c dsp-core/src/fm1_dynamics.c dsp-core/src/fm1_eq.c dsp-core/src/fm1_pitch_profile.c firmware/portable/fm1_firmware_runtime.c firmware/tests/test_fm1_firmware_runtime.c dsp-core/include/fm1_pitch.h dsp-core/include/fm1_sequence.h dsp-core/include/fm1_eq.h dsp-core/include/fm1_pitch_profile.h firmware/portable/fm1_firmware_runtime.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -Idsp-core/include -Ifirmware/portable dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/src/fm1_pitch_shifter.c dsp-core/src/fm1_dynamics.c dsp-core/src/fm1_eq.c dsp-core/src/fm1_pitch_profile.c firmware/portable/fm1_firmware_runtime.c firmware/tests/test_fm1_firmware_runtime.c -lm -o $@
 
