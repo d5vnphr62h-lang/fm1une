@@ -119,5 +119,35 @@ int main(void)
     assert(fabsf(ratio - exp2f(3.0f / 12.0f)) < 0.001f);
     assert(fm1_fw_runtime_pitch_ratio(&runtime, 69u, -1, 0u, 0.0f) == 1.0f);
 
+
+    Fm1PitchProfileConfig profile;
+    fm1_pitch_profile_defaults(&profile);
+    profile.tracking = 100u;
+    profile.source_range = FM1_SOURCE_LOW_VOICE;
+    assert(fm1_fw_runtime_set_pitch_profile(&runtime, &profile) == 1);
+    assert(fm1_fw_runtime_filter_pitch(&runtime, 80.0f, 0.60f, &guarded_hz) == 1);
+    assert(fabsf(guarded_hz - 80.0f) < 0.001f);
+    assert(fm1_fw_runtime_filter_pitch(&runtime, 500.0f, 0.95f, &guarded_hz) == 0);
+
+    fm1_fw_runtime_init(&runtime, &c_major);
+    fm1_pitch_profile_defaults(&profile);
+    profile.transpose_st = 2;
+    profile.detune_cents = 25.0f;
+    assert(fm1_fw_runtime_set_pitch_profile(&runtime, &profile) == 1);
+    ratio = fm1_fw_runtime_pitch_ratio(&runtime, 69u, 72, 0u, 0.0f);
+    assert(fabsf(ratio - exp2f(5.0f * 100.0f / 1200.0f) * exp2f(25.0f / 1200.0f)) < 0.001f);
+
+    profile.mode = FM1_PITCH_PROFILE_EDGE;
+    assert(fm1_fw_runtime_set_pitch_profile(&runtime, &profile) == 1);
+    fm1_fw_runtime_init(&runtime, &c_major);
+    assert(fm1_fw_runtime_set_pitch_profile(&runtime, &profile) == 1);
+    ratio = fm1_fw_runtime_pitch_ratio(&runtime, 69u, 72, 0u, 0.0f);
+    assert(fabsf(ratio - exp2f(3.0f * 100.0f / 1200.0f) * exp2f(25.0f / 1200.0f)) < 0.001f);
+
+    profile.octave_sync = 0u;
+    assert(fm1_pitch_profile_set_note_bypassed(&profile, 69, 1));
+    assert(fm1_fw_runtime_set_pitch_profile(&runtime, &profile) == 1);
+    assert(fm1_fw_runtime_pitch_ratio(&runtime, 69u, 72, 0u, 0.0f) == 1.0f);
+
     return 0;
 }
