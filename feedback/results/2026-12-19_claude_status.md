@@ -16,4 +16,4 @@
 
 ## Open / volgende stappen
 - ⬜ Bevindingen 1–5 herverifiëren tegen huidige `web-player/app.js` + worklet, daarna patch voorstellen.
-- ⬜ "Repos 10 t/m 14" van de eigenaar: via de repo-lijst zijn alleen `moog55`, `fm1une`, `rs760-for-fm1` zichtbaar. Zie vraag aan eigenaar.
+- 🟢 "10 t/m 14" bleken PR #10–#14 van fm1une te zijn; review in `2026-12-19_claude_review_pr10-14.md`.
