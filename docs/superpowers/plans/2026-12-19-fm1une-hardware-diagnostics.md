@@ -1,6 +1,6 @@
 # FM1UNE Hardware Diagnostics Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Add a read-only, time-bounded diagnostic for browser transport capabilities and incoming MIDI traffic from the physical FM-1.
 
@@ -41,10 +41,10 @@
 - Export pure helper `summarizeMidiMessage(data)`.
 - The helpers return serializable diagnostic records and do not access browser globals.
 
-- [ ] Write tests for unavailable/present APIs and Note On/Off/CC/other status classification.
-- [ ] Run the test and confirm it fails because helpers are absent.
-- [ ] Implement the minimal pure helpers.
-- [ ] Run the focused test and confirm it passes.
+- [x] Write tests for unavailable/present APIs and Note On/Off/CC/other status classification.
+- [x] Run the test and confirm it fails because helpers are absent.
+- [x] Implement the minimal pure helpers.
+- [x] Run the focused test and confirm it passes.
 
 ### Task 2: Reuse the app's existing MIDI session
 
@@ -58,10 +58,10 @@
 - Pass the existing `connectMidi` function into the diagnostic controller.
 - In the existing `onMidiMessage(event)`, notify `window.fm1DiagConsole?.observeMidiMessage(event)` without altering normal event handling.
 
-- [ ] Add failing tests for empty and populated port snapshots and safe no-API behavior.
-- [ ] Verify RED.
-- [ ] Add controller callbacks and capability/MIDI port buttons.
-- [ ] Verify GREEN.
+- [x] Add failing tests for empty and populated port snapshots and safe no-API behavior.
+- [x] Verify RED.
+- [x] Add controller callbacks and capability/MIDI port buttons.
+- [x] Verify GREEN.
 
 ### Task 3: Bounded incoming MIDI monitor
 
@@ -76,10 +76,10 @@
 - Maximum sample size: 12 events; counters remain complete for the active window.
 - Monitor must be opt-in and must never call `send()`.
 
-- [ ] Add tests for event counts, sample bound, timeout and manual stop.
-- [ ] Verify RED.
-- [ ] Implement the monitor with one owned timeout and cleanup.
-- [ ] Verify GREEN.
+- [x] Add tests for event counts, sample bound, timeout and manual stop.
+- [x] Verify RED.
+- [x] Implement the monitor with one owned timeout and cleanup.
+- [x] Verify GREEN.
 
 ### Task 4: Audio endpoint inventory and selected-input capture
 
@@ -94,10 +94,10 @@
 - Add `checkAudioDevices()` with no permission request.
 - `testMic()` uses the selected app input; it must not silently fall back to the system microphone when a specific input is selected.
 
-- [ ] Add failing tests for audio input/output enumeration and exact selected-device constraints.
-- [ ] Verify RED.
-- [ ] Implement inventory and selected-input capture.
-- [ ] Verify GREEN.
+- [x] Add failing tests for audio input/output enumeration and exact selected-device constraints.
+- [x] Verify RED.
+- [x] Implement inventory and selected-input capture.
+- [x] Verify GREEN.
 
 ### Task 5: UI, CI and documentation
 
@@ -108,8 +108,8 @@
 - Modify: `docs/IOS_DIAGNOSTICS.md`
 - Test: `web-player/tests/diag-console.test.mjs`
 
-- [ ] Add buttons for API report, Connect MIDI, Listen 10s and Stop.
-- [ ] Add the new test command to CI and Pages workflows.
-- [ ] Document that iOS Safari has no Web MIDI and that API presence is not proof of device connectivity.
-- [ ] Run the full relevant web/DSP test suite, syntax checks and workflow checks.
-- [ ] Open a draft PR stacked on PR #9; do not merge.
+- [x] Add buttons for API report, Connect MIDI, Listen 10s and Stop.
+- [x] Add the new test command to CI and Pages workflows.
+- [x] Document that iOS Safari has no Web MIDI and that API presence is not proof of device connectivity.
+- [x] Run the full relevant web/DSP test suite, syntax checks and workflow checks.
+- [x] Open a draft PR stacked on PR #9; do not merge.
