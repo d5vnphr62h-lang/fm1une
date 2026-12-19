@@ -22,7 +22,7 @@ test('every feature labelled shared has a canonical portable C implementation', 
     'Sequence tie/rest semantics',
     'Voiced-confidence hysteresis and octave-jump guard',
     'Dual-head time-domain pitch shifter',
-    'Input gain, 70 Hz high-pass, gate and compressor'
+    'Input gain, 70 Hz high-pass, gate/expander and compressor'
   ]) {
     const row = parity.split('\n').find((line) => line.startsWith('| ' + label + ' |'));
     assert.ok(row, 'missing parity row: ' + label);
