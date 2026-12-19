@@ -8,11 +8,17 @@ float fm1_output_gain(unsigned output_level)
     return (float)bounded / 127.0f;
 }
 
-float fm1_output_process(float input, unsigned output_level)
+float fm1_output_peak_limit(float input)
 {
     float sample = isfinite(input) ? input : 0.0f;
-    sample *= fm1_output_gain(output_level);
     if (sample > FM1_OUTPUT_PEAK_CEILING) sample = FM1_OUTPUT_PEAK_CEILING;
     else if (sample < -FM1_OUTPUT_PEAK_CEILING) sample = -FM1_OUTPUT_PEAK_CEILING;
     return isfinite(sample) ? sample : 0.0f;
+}
+
+float fm1_output_process(float input, unsigned output_level)
+{
+    const float sample = (isfinite(input) ? input : 0.0f) *
+                         fm1_output_gain(output_level);
+    return fm1_output_peak_limit(sample);
 }
