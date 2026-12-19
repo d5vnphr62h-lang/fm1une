@@ -47,8 +47,8 @@ test('every feature labelled shared has a canonical portable C implementation', 
 test('FM-1 preset bank protects slots 1–13 and exposes exactly three user slots', () => {
   assert.match(app, /const USER_PRESET_COUNT = 3/);
   assert.match(app, /selectedPreset===12/);
-  assert.match(app, /loadUserPreset\(selectedPreset-13\)/);
-  assert.match(app, /selectedPreset=13\+index/);
+  assert.ok(app.includes('loadUserPreset(selectedPreset-13)'));
+  assert.ok(app.includes('selectedPreset=13+index'));
   assert.match(app, /selectedPreset>=13/);
 });
 
