@@ -2,6 +2,12 @@
 
 **Status:** engineering plan based on the current `main` source tree, reviewed 2026-12-19. This document distinguishes implemented shared DSP from browser-only behavior, planned work, and hardware-blocked work. It does not claim that planned modules are already audible or firmware-ready.
 
+## Current branch progress (2026-12-19)
+
+- **Split-band de-esser:** portable C module added in `dsp-core/src/fm1_deesser.c`; connected to the WASM ABI, AudioWorklet, and native firmware runtime adapter. The WebPlayer exposes threshold, split frequency, amount and enable controls on the FX page, and includes these values in preset snapshots. The effect defaults OFF. Native response tests and native/WASM parity vectors are added; CI is still pending and no listening test on iPhone or FM-1 hardware has been performed.
+- **Preset allocation:** WebPlayer now treats slots 1–12 as the current factory set, slot 13 as a protected reserved placeholder (patch content still needs confirmation), and slots 14–16 as the three user slots. The placeholder is deliberately non-writable; no existing factory patch is overwritten.
+- **Validation:** browser and AudioWorklet syntax checks and the preset-bank schema validation passed on the preceding CI attempt. Native DSP build, WASM parity, sanitizer and CodeQL results for the latest source revision are pending.
+
 ## 1. Product boundary
 
 FM1UNE has three related but separate deliverables:
