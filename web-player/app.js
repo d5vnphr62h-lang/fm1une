@@ -166,7 +166,7 @@ const state = {
   gateThreshold:24,compThreshold:76,compRatio:24,compMakeup:0,eqHighpass:24,eqLowMid:64,eqPresence:64,eqAir:0,
   root:0,scale:0,bypass:false,monitorEnabled:false,feedbackEnabled:false,recording:false,rms:0,peak:0,clipped:false,f0Hz:0,detectedMidi:null,pitchConfidence:0,pitchTargetMidi:null,pitchCents:0,correctionRatio:1,
   seqBpm:50,seqSwing:14,seqLength:127,seqLoop:127,sequencePlaying:false,
-  status:'STOPPED',page:'HOME',master:100
+  status:'STOPPED',page:'HOME',master:100,dspMode:'inactive'
 };
 let audioContext=null,workletNode=null,sourceNode=null,mediaStream=null,fileAudio=null,fileObjectUrl=null,recordDestination=null,mediaRecorder=null,recordChunks=[];
 let midiAccess=null,midiOutput=null,midiInput=null,midiInputs=[],meterFrame=0,startGeneration=0,audioStartPromise=null;
@@ -324,7 +324,7 @@ function bindKey(button,baseNote){
   button.addEventListener('pointerup',end);button.addEventListener('pointercancel',end);button.addEventListener('lostpointercapture',end);
 }
 function sendMidi(bytes){
-  if(!midiOutput)return false;
+  if(!midiOutput){if(!window.__fm1NoMidiOutLogged){window.__fm1NoMidiOutLogged=true;diagEvent('MIDI_TX_BLOCKED',false,'no MIDI OUT port selected');}return false;}
   try{midiOutput.send(bytes);diagEvent('MIDI_TX',true,bytes.join(' '));recentMidiTx.set(bytes.join(','),Date.now());if(recentMidiTx.size>64){const cutoff=Date.now()-500;for(const [key,time] of recentMidiTx)if(time<cutoff)recentMidiTx.delete(key);}return true;}catch{return false;}
 }
 function sendCc(id,value){
@@ -442,6 +442,7 @@ async function stopAudio(){
   if(fileObjectUrl){URL.revokeObjectURL(fileObjectUrl);fileObjectUrl=null;}
   let closePromise=Promise.resolve();
   if(audioContext){const ctx=audioContext;audioContext=null;closePromise=ctx.close().catch(()=>{});}
+  state.dspMode='inactive';
   state.rms=0;state.peak=0;state.clipped=false;state.f0Hz=0;state.detectedMidi=null;state.pitchConfidence=0;state.pitchTargetMidi=null;state.pitchCents=0;state.monitorEnabled=false;state.feedbackEnabled=false;state.inputTrackDiagnostics=null;
   $('feedback-button').setAttribute('aria-pressed','false');$('feedback-button').textContent='FB OFF';
   $('monitor-button').setAttribute('aria-pressed','false');$('monitor-button').textContent='MONITOR OFF';
@@ -496,6 +497,7 @@ function startAudio({forceRestart=false,deviceId=state.deviceId}={}){
       let sharedDspModule=null,dspFallbackReason='';
       try{sharedDspModule=await loadSharedDspModule();}catch(error){dspFallbackReason=error.message||'WASM unavailable';}
       const processorName=sharedDspModule?'fm1-media-processor':'fm1-meter-fallback';
+      state.dspMode=sharedDspModule?'shared-wasm':'meter-only';
       diagEvent('DSP_MODULE',Boolean(sharedDspModule),sharedDspModule?'shared WASM DSP loaded':'meter-only fallback: '+dspFallbackReason);
       const workletUrl=sharedDspModule?'./worklet/fm1-media-processor.js':'./worklet/fm1-meter-fallback.js';
       await audioContext.audioWorklet.addModule(new URL(workletUrl,import.meta.url));
@@ -760,7 +762,7 @@ addEventListener('resize',fit);addEventListener('orientationchange',fit);
           platform:platformCapabilities.browserFamily,
           hasWebMidi:platformCapabilities.hasWebMidi,
           midiInputConnected:Boolean(midiInput),midiOutputConnected:Boolean(midiOutput),midiInputCount:midiInputs.length,midiOutputCount:midiAccess?.outputs?.size??0,
-          dspMode:workletNode?(workletNode.parameters?.size>=0?'shared-or-meter':'unknown'):'inactive',
+          dspMode:state.dspMode,
           outputConnected:Boolean(audioContext?.destination&&workletNode),f0Hz:state.f0Hz,pitchTargetMidi:state.pitchTargetMidi,pitchConfidence:state.pitchConfidence,correctionRatio:state.correctionRatio,peak:state.peak,
           running:state.running,
           audioContextState:audioContext?.state||'none',
