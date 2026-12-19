@@ -424,7 +424,7 @@ function refreshMidi(){
   $('midi-connect').textContent=outputs.length?'MIDI CONNECTED':'NO MIDI OUTPUT';
 }
 function onMidiMessage(event){
-  window.fm1DiagConsole?.observeMidiMessage(event);
+  try{window.fm1DiagConsole?.observeMidiMessage(event);}catch(error){console.warn('FM1UNE MIDI diagnostic observer failed',error);}
   const [status,data1,data2]=event.data,kind=status&0xF0,channel=status&0x0F;
   if(channel!==MIDI_CHANNEL)return;
   if(kind===0x90&&data2>0){holdNote('midi:'+channel+':'+data1,data1,'midi');return;}
