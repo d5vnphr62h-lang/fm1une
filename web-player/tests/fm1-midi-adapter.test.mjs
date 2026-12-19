@@ -79,3 +79,14 @@ test('output Note Off uses the port and channel captured at Note On', async () =
 test('iOS platform hints do not claim a rendering engine or Web MIDI support',()=>{
   assert.deepEqual(platformInfo('Mozilla/5.0 (iPhone) Safari/605.1',1),{os:'ios',browser:'safari-ios',engine:'unknown'});
 });
+
+test('selected output disconnect is detected and clears only its captured routes', async () => {
+  const out=port('fm1-out','M-VAVE FM-1','output'), access=midiAccess([],[out]), disconnected=[];
+  const a=new Fm1MidiAdapter({navigator:{requestMIDIAccess:async()=>access},storage:storage(),onOutputDisconnect:id=>disconnected.push(id)});
+  await a.connect(); a.selectOutput('fm1-out');
+  const token=a.sendNoteOn(1,60,100,'test'); assert.ok(token);
+  out.state='disconnected'; a.refresh();
+  assert.deepEqual(disconnected,['fm1-out']);
+  assert.equal(a.sendNoteOff(token),false);
+  assert.equal(a.outputNotes.size,0);
+});
