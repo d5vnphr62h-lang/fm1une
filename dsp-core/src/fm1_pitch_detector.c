@@ -103,7 +103,10 @@ int fm1_pitch_detector_estimate(Fm1PitchDetectorState *state,
     }
 
     const uint32_t compare_count = n - max_lag;
-    for (uint32_t lag = min_lag; lag <= max_lag; ++lag) {
+    /* YIN's cumulative mean must include lags below min_lag; otherwise
+       the first candidate has a normalized value of 1 and the 1000 Hz
+       endpoint can be mistaken for its octave subharmonic. */
+    for (uint32_t lag = 1u; lag <= max_lag; ++lag) {
         double sum = 0.0;
         for (uint32_t i = 0u; i < compare_count; i += FM1_PITCH_DETECTOR_STRIDE) {
             const double delta =
@@ -115,11 +118,10 @@ int fm1_pitch_detector_estimate(Fm1PitchDetectorState *state,
     }
 
     double running = 0.0;
-    for (uint32_t lag = min_lag; lag <= max_lag; ++lag) {
+    for (uint32_t lag = 1u; lag <= max_lag; ++lag) {
         running += state->difference[lag];
         state->cmnd[lag] = running > 0.0
-            ? (float)((double)state->difference[lag] *
-                      (double)(lag - min_lag + 1u) / running)
+            ? (float)((double)state->difference[lag] * (double)lag / running)
             : 1.0f;
     }
 
