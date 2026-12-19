@@ -39,8 +39,13 @@ jobs:
         run: |
           node --check web-player/app.js
           node --check web-player/worklet/fm1-media-processor.js
+          node --check web-player/pitch-profile-controls.mjs
+          node --check web-player/voice-host-plan.mjs
+          node --check web-player/fm1-control-map.mjs
       - name: Build native and WebAssembly DSP
         run: make clean test wasm
+      - name: Test pitch profile and control map
+        run: node --test web-player/tests/pitch-profile-controls.test.mjs web-player/tests/fm1-control-map.test.mjs
       - name: Test WebAssembly parity
         run: node --test web-player/tests/wasm-parity.test.mjs
       - name: Test F0 and monitor safety
