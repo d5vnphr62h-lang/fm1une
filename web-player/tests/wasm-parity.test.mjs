@@ -31,13 +31,16 @@ const dynamicsProcess = exported('fm1_wasm_dynamics_process');
 const eqConfigure = exported('fm1_wasm_eq_configure');
 const eqReset = exported('fm1_wasm_eq_reset');
 const eqProcess = exported('fm1_wasm_eq_process');
+const deesserConfigure = exported('fm1_wasm_deesser_configure');
+const deesserReset = exported('fm1_wasm_deesser_reset');
+const deesserProcess = exported('fm1_wasm_deesser_process');
 const stepSamples = exported('fm1_wasm_sequence_step_samples');
 const resolveNote = exported('fm1_wasm_sequence_resolve_note');
 const nextIndex = exported('fm1_wasm_sequence_next_index');
 
 test('WASM exports the complete shared DSP ABI', () => {
   for (const [name, fn] of Object.entries({
-    quantize, guardReset, guardUpdate, resetPitch, pitchRatio, pitchShifterInit, pitchShifterReset, pitchShifterProcess, dynamicsConfigure, dynamicsReset, dynamicsProcess, eqConfigure, eqReset, eqProcess, stepSamples, nextIndex, resolveNote
+    quantize, guardReset, guardUpdate, resetPitch, pitchRatio, pitchShifterInit, pitchShifterReset, pitchShifterProcess, dynamicsConfigure, dynamicsReset, dynamicsProcess, eqConfigure, eqReset, eqProcess, deesserConfigure, deesserReset, deesserProcess, stepSamples, nextIndex, resolveNote
   })) assert.equal(typeof fn, 'function', name + ' export missing');
 });
 
@@ -108,6 +111,21 @@ test('WASM four-band EQ is sample-identical to native C vectors', () => {
   assert.ok(Math.abs(middle - nativeVectors.eq_mid) < 1e-5);
   assert.ok(Math.abs(tail - nativeVectors.eq_tail) < 1e-5);
   eqReset();
+});
+
+test('WASM de-esser is sample-identical to native C vectors', () => {
+  assert.equal(deesserConfigure(48000, 64, 64, 100, 1), 1);
+  let middle = 0;
+  let tail = 0;
+  for (let i = 0; i < 8192; i++) {
+    const input = Math.fround((((i * 23) % 127) - 63) / 90);
+    const output = deesserProcess(input);
+    if (i === 3000) middle = output;
+    if (i === 8191) tail = output;
+  }
+  assert.ok(Math.abs(middle - nativeVectors.deesser_mid) < 1e-5);
+  assert.ok(Math.abs(tail - nativeVectors.deesser_tail) < 1e-5);
+  deesserReset();
 });
 
 test('WASM absolute-note pitch slew matches native C vectors', () => {
