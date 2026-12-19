@@ -6,6 +6,7 @@
 #include "fm1_dynamics.h"
 #include "fm1_eq.h"
 #include "fm1_deesser.h"
+#include "fm1_pitch_detector.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -17,6 +18,33 @@ static Fm1PitchGuard pitch_guard;
 static Fm1DynamicsState dynamics_state;
 static Fm1EqState eq_state;
 static Fm1DeEsserState deesser_state;
+static Fm1PitchDetectorState pitch_detector_state;
+
+int fm1_wasm_pitch_detector_init(unsigned sample_rate)
+{
+    return fm1_pitch_detector_init(&pitch_detector_state, (uint32_t)sample_rate);
+}
+
+void fm1_wasm_pitch_detector_reset(void)
+{
+    fm1_pitch_detector_reset(&pitch_detector_state);
+}
+
+void fm1_wasm_pitch_detector_push(float sample)
+{
+    fm1_pitch_detector_push(&pitch_detector_state, sample);
+}
+
+float fm1_wasm_pitch_detector_estimate(void)
+{
+    (void)fm1_pitch_detector_estimate(&pitch_detector_state, NULL, NULL);
+    return pitch_detector_state.last_hz;
+}
+
+float fm1_wasm_pitch_detector_confidence(void)
+{
+    return pitch_detector_state.last_confidence;
+}
 
 void fm1_wasm_pitch_guard_reset(void)
 {
