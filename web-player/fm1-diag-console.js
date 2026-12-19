@@ -349,8 +349,8 @@ export class Fm1DiagnosticConsole {
       `Audio: running=${Boolean(snapshot.running)} context=${snapshot.audioContextState || 'none'} sampleRate=${snapshot.sampleRate || 'n/a'} worklet=${Boolean(snapshot.workletConnected)} dsp=${snapshot.dspMode || 'unknown'} monitor=${Boolean(snapshot.monitorEnabled)} output=${Boolean(snapshot.outputConnected)}`,
       `Pitch: f0=${snapshot.f0Hz || 0} target=${snapshot.pitchTargetMidi ?? 'n/a'} confidence=${Number(snapshot.pitchConfidence || 0).toFixed(2)} ratio=${Number(snapshot.correctionRatio || 1).toFixed(4)}`,
       `MIDI: api=${Boolean(snapshot.hasWebMidi)} input=${Boolean(snapshot.midiInputConnected)} output=${Boolean(snapshot.midiOutputConnected)} inPorts=${snapshot.midiInputCount ?? 'n/a'} outPorts=${snapshot.midiOutputCount ?? 'n/a'}`,
-      '', 'Event log:', this.logs.slice(-40).join('\\n')
-    ].join('\\n').slice(0, 4500);
+      '', 'Event log:', this.logs.slice(-40).join('\n')
+    ].join('\n').slice(0, 4500);
     const url = 'https://github.com/d5vnphr62h-lang/fm1une/issues/new?' + new URLSearchParams({title:'WebPlayer diagnostic report',body:report}).toString();
     this.log('GITHUB_DRAFT', true, 'Opent een vooraf ingevuld issue; controleer en verstuur pas op GitHub. Alleen technische status en maximaal 60 logregels; geen audio of bestanden.');
     window.open(url, '_blank', 'noopener,noreferrer');
