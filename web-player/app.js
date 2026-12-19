@@ -566,7 +566,7 @@ function bindUi(){
   }));
   $('save-button').addEventListener('click',saveUserPreset);
   window.addEventListener('blur',releaseAllNotes);
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseAllNotes();});
+  document.addEventListener('visibilitychange',()=>{\n    if(document.hidden){releaseAllNotes();return;}\n    if(state.running&&audioContext?.state==='suspended')audioContext.resume().catch(()=>{});\n  });
   window.addEventListener('pagehide',()=>{releaseAllNotes();stopAudio();});
 }
 buildKeybed();bindKnobs();bindUtilityKnobs();bindUi();syncControls();setPage('HOME');loadPreset(0);fit();drawTft();
