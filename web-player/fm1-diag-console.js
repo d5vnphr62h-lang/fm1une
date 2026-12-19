@@ -1,3 +1,35 @@
+
+export function inspectHardwareCapabilities({ secureContext = false, midi = false, usb = false, bluetooth = false } = {}) {
+  return {
+    secureContext: Boolean(secureContext),
+    webMidiAvailable: Boolean(midi),
+    webUsbAvailable: Boolean(usb),
+    webBluetoothAvailable: Boolean(bluetooth)
+  };
+}
+
+export function summarizeMidiMessage(data) {
+  if (!data || typeof data.length !== 'number' || data.length < 1) return null;
+  const bytes = Array.from(data).slice(0, 3).map((value) => Number(value) & 0xFF);
+  const status = bytes[0];
+  const command = status & 0xF0;
+  let type = 'other';
+  if (command === 0x80) type = 'note-off';
+  else if (command === 0x90) type = bytes[2] === 0 ? 'note-off' : 'note-on';
+  else if (command === 0xB0) type = 'cc';
+  else if (command === 0xE0) type = 'pitch-bend';
+  else if (command === 0xC0) type = 'program-change';
+  else if (command === 0xD0) type = 'channel-pressure';
+  else if (command === 0xA0) type = 'poly-aftertouch';
+  return {
+    type,
+    status,
+    channel: status < 0xF0 ? (status & 0x0F) + 1 : null,
+    data1: bytes[1] ?? null,
+    data2: bytes[2] ?? null
+  };
+}
+
 const DEFAULT_PRESET_BANKS = [
   { id: 'X01-X08', slots: ['X01','X02','X03','X04','X05','X06','X07','X08'] },
   { id: 'H01-H06', slots: ['H01','H02','H03','H04','H05','H06'] }
@@ -77,6 +109,10 @@ export class Fm1DiagnosticConsole {
     this.workletModuleLoaded = false;
     this.activeSources = new Set();
     this.activeStreams = new Set();
+    this.monitorActive = false;
+    this.monitorTimer = null;
+    this.monitorCounts = null;
+    this.monitorSamples = [];
   }
 
   mount() {
@@ -111,6 +147,10 @@ export class Fm1DiagnosticConsole {
     };
 
     addBtn('Run All', () => this.runAll());
+    addBtn('Hardware / API', () => this.checkHardware());
+    addBtn('Connect MIDI', () => this.connectMidi());
+    addBtn('Listen 10s', () => this.startMidiMonitor());
+    addBtn('Stop MIDI', () => this.stopMidiMonitor('manual'));
     addBtn('Context / Route', () => this.checkEnv());
     addBtn('Worklet / MIME', () => this.checkWorklet());
     addBtn('Presets', () => this.checkPresets());
@@ -211,6 +251,127 @@ export class Fm1DiagnosticConsole {
     } else {
       this.log('MEDIA_DEVICES', true, 'getUserMedia beschikbaar; toestemming wordt pas bij Mic RMS gevraagd');
     }
+  }
+
+  checkHardwareCapabilities() {
+    const caps = inspectHardwareCapabilities({
+      secureContext: Boolean(window.isSecureContext),
+      midi: typeof navigator.requestMIDIAccess === 'function',
+      usb: Boolean(navigator.usb),
+      bluetooth: Boolean(navigator.bluetooth)
+    });
+    this.log('WEB_MIDI', caps.webMidiAvailable,
+      caps.webMidiAvailable ? 'API beschikbaar; dit bewijst nog geen verbonden MIDI-apparaat' : 'API niet beschikbaar in deze browser; iOS Safari biedt geen Web MIDI');
+    this.log('WEBUSB', caps.webUsbAvailable,
+      caps.webUsbAvailable ? 'WebUSB API beschikbaar; USB-MIDI compatibiliteit is hiermee niet aangetoond' : 'WebUSB API niet beschikbaar');
+    this.log('WEB_BLUETOOTH', caps.webBluetoothAvailable,
+      caps.webBluetoothAvailable ? 'Web Bluetooth API beschikbaar; BLE-MIDI service/compatibiliteit niet aangetoond' : 'Web Bluetooth API niet beschikbaar');
+    this.log('SECURE_CONTEXT', caps.secureContext, caps.secureContext ? 'HTTPS/secure context actief' : 'Geen secure context');
+    return caps;
+  }
+
+  checkMidiPorts(snapshot = this.controller?.getMidiSnapshot?.()) {
+    if (!snapshot?.supported) {
+      this.log('MIDI_PORTS', false, 'Web MIDI ontbreekt; browser kan geen MIDI-poorten enumereren');
+      return snapshot || null;
+    }
+    const inputs = Array.isArray(snapshot.inputs) ? snapshot.inputs : [];
+    const outputs = Array.isArray(snapshot.outputs) ? snapshot.outputs : [];
+    if (snapshot.state === 'error') {
+      this.log('MIDI_PORTS', false, 'MIDI-verbinding mislukt: ' + (snapshot.error || 'onbekende fout'));
+      return snapshot;
+    }
+    const portText = (ports) => ports.map((port) =>
+      [port.name || 'Unnamed port', port.state || 'state?', port.connection || 'connection?'].join(' / ')
+    ).join('; ') || 'none';
+    const found = inputs.length + outputs.length > 0;
+    this.log('MIDI_PORTS', found,
+      'session=' + (snapshot.state || 'unknown') + ' IN=' + inputs.length + ' [' + portText(inputs) +
+      '] OUT=' + outputs.length + ' [' + portText(outputs) + ']');
+    return snapshot;
+  }
+
+  checkHardware() {
+    this.checkHardwareCapabilities();
+    return this.checkMidiPorts();
+  }
+
+  async connectMidi() {
+    const caps = this.checkHardwareCapabilities();
+    if (!caps.webMidiAvailable) return null;
+    if (typeof this.controller?.connectMidi !== 'function') {
+      this.log('MIDI_CONNECT', false, 'Bestaande app-MIDI-verbinding niet beschikbaar');
+      return null;
+    }
+    const snapshot = await this.controller.connectMidi();
+    this.checkMidiPorts(snapshot);
+    if (snapshot?.state === 'error') {
+      this.log('MIDI_CONNECT', false, 'Verbinding geweigerd of mislukt: ' + (snapshot.error || 'onbekende fout'));
+    } else if (snapshot?.supported) {
+      this.log('MIDI_CONNECT', true, 'Bestaande app-MIDI-sessie gecontroleerd; er is geen tweede MIDI-sessie geopend');
+    }
+    return snapshot;
+  }
+
+  startMidiMonitor(durationMs = 10000) {
+    if (this.monitorActive) {
+      this.log('MIDI_MONITOR', false, 'Monitor is al actief');
+      return false;
+    }
+    const snapshot = this.controller?.getMidiSnapshot?.();
+    if (!snapshot?.supported) {
+      this.log('MIDI_MONITOR', false, 'Niet gestart: Web MIDI is niet beschikbaar');
+      return false;
+    }
+    const inputs = Array.isArray(snapshot.inputs) ? snapshot.inputs : [];
+    if (inputs.length === 0) {
+      this.log('MIDI_MONITOR', false, 'Niet gestart: geen MIDI-ingangen beschikbaar; verbind eerst de FM-1');
+      return false;
+    }
+    const duration = Number.isFinite(durationMs) ? Math.max(1, Math.min(60000, Math.round(durationMs))) : 10000;
+    this.monitorCounts = { total: 0, noteOn: 0, noteOff: 0, cc: 0, pitchBend: 0, other: 0 };
+    this.monitorSamples = [];
+    this.monitorActive = true;
+    this.monitorTimer = setTimeout(() => this.stopMidiMonitor('timeout'), duration);
+    this.log('MIDI_MONITOR', true, 'Luistert ' + duration + ' ms op ' + inputs.length + ' MIDI-ingang(en); er wordt niets verzonden');
+    return true;
+  }
+
+  observeMidiMessage(event) {
+    if (!this.monitorActive) return false;
+    const message = summarizeMidiMessage(event?.data);
+    if (!message) return false;
+    const counter = message.type === 'note-on' ? 'noteOn' :
+      message.type === 'note-off' ? 'noteOff' :
+      message.type === 'cc' ? 'cc' :
+      message.type === 'pitch-bend' ? 'pitchBend' : 'other';
+    this.monitorCounts.total += 1;
+    this.monitorCounts[counter] += 1;
+    if (this.monitorSamples.length < 12) {
+      this.monitorSamples.push({
+        port: String(event?.target?.name || 'MIDI input').slice(0, 48),
+        ...message
+      });
+    }
+    return true;
+  }
+
+  stopMidiMonitor(reason = 'manual') {
+    if (!this.monitorActive) return false;
+    if (this.monitorTimer !== null) clearTimeout(this.monitorTimer);
+    this.monitorTimer = null;
+    this.monitorActive = false;
+    const counts = this.monitorCounts || { total: 0, noteOn: 0, noteOff: 0, cc: 0, pitchBend: 0, other: 0 };
+    this.log('MIDI_MONITOR', counts.total > 0,
+      counts.total + ' events (' + reason + '): NoteOn=' + counts.noteOn +
+      ' NoteOff=' + counts.noteOff + ' CC=' + counts.cc +
+      ' PitchBend=' + counts.pitchBend + ' Other=' + counts.other);
+    for (const sample of this.monitorSamples) {
+      this.log('MIDI_EVENT', true,
+        sample.port + ' ch=' + (sample.channel ?? '-') + ' ' + sample.type +
+        ' d1=' + (sample.data1 ?? '-') + ' d2=' + (sample.data2 ?? '-'));
+    }
+    return true;
   }
 
   async checkWorklet() {
@@ -359,6 +520,7 @@ export class Fm1DiagnosticConsole {
       this.log('AUDIO_CONTEXT', false, `${error?.name || 'Error'}: ${error?.message || String(error)}`);
     }
     this.checkEnv();
+    this.checkHardware();
     await this._runSafe('Worklet/MIME', () => this.checkWorklet());
     await this._runSafe('Presets', () => this.checkPresets());
     await this._runSafe('Tone', () => this.testTone());
@@ -366,6 +528,7 @@ export class Fm1DiagnosticConsole {
   }
 
   async unmount() {
+    this.stopMidiMonitor('unmount');
     for (const source of this.activeSources) {
       try { source.stop(); } catch {}
       try { source.disconnect(); } catch {}
