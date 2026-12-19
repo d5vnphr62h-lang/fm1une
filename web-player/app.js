@@ -485,6 +485,7 @@ if(new URLSearchParams(window.location.search).has('diag')){
       controller:{
         connectMidi:()=>connectMidi(),
         getMidiSnapshot:()=>getMidiSnapshot(),
+        refreshAudioDevices:()=>refreshInputDevices(),
         getSnapshot:()=>({
           running:state.running,
           audioContextState:audioContext?.state||'none',
@@ -493,6 +494,8 @@ if(new URLSearchParams(window.location.search).has('diag')){
           outputLatency:audioContext?.outputLatency??null,
           workletConnected:Boolean(workletNode),
           sourceMode:state.sourceMode,
+          inputDeviceId:state.deviceId,
+          inputDeviceLabel:$('mic-device')?.selectedOptions?.[0]?.textContent||'SYSTEM DEFAULT',
           monitorEnabled:state.monitorEnabled,
           bypass:state.bypass,
           rms:state.rms,
