@@ -26,7 +26,10 @@ jobs:
       - name: Syntax-check WebPlayer
         run: |
           node --check web-player/app.js
+          node --check web-player/fm1-chain-planner.mjs
+          node --check web-player/live-voice-controller.mjs
           node --check web-player/worklet/fm1-media-processor.js
+          node --check web-player/worklet/fm1-meter-fallback.js
       - name: Install JSON Schema validator
         run: python -m pip install --disable-pip-version-check jsonschema==4.23.0
       - name: Validate preset banks against JSON Schema
@@ -46,6 +49,8 @@ jobs:
         run: node --test web-player/tests/f0-detector.test.mjs
       - name: Test diagnostic console validators
         run: node --test web-player/tests/diag-console.test.mjs
+      - name: Test FM input-chain planner and live voice controller
+        run: node --test web-player/tests/fm1-chain-planner.test.mjs web-player/tests/live-voice-controller.test.mjs web-player/tests/meter-fallback.test.mjs
       - name: Syntax-check diagnostic console
         run: node --check web-player/fm1-diag-console.js
       - name: Enforce feature parity contract
