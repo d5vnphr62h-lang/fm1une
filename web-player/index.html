@@ -62,6 +62,26 @@
         <label class="media-field compact"><span>KEY</span><select id="root"><option value="0">C</option><option value="1">C♯</option><option value="2">D</option><option value="3">D♯</option><option value="4">E</option><option value="5">F</option><option value="6">F♯</option><option value="7">G</option><option value="8">G♯</option><option value="9">A</option><option value="10">A♯</option><option value="11">B</option></select></label>
         <label class="media-field compact"><span>SCALE</span><select id="scale"><option value="0">MAJOR</option><option value="1">MINOR</option><option value="2">CHROMATIC</option></select></label>
         <button id="midi-connect" class="hardware-button">MIDI</button>
+        <details id="midi-routing" class="midi-routing">
+          <summary>ROUTE</summary>
+          <div class="midi-routing-panel" aria-label="FM-1 MIDI routing setup">
+            <label>INPUT<select id="midi-input"><option value="">NO INPUT SELECTED</option></select></label>
+            <label>OUTPUT<select id="midi-output"><option value="">NO OUTPUT SELECTED</option></select></label>
+            <label>PROFILE<select id="midi-profile"><option value="stock">STOCK MIDI</option><option value="remotefm1">REMOTE FM1</option></select></label>
+            <label>ENCODER<select id="midi-encoder-mode"><option value="rel64">REL64</option><option value="abs">ABSOLUTE</option><option value="rel">SIGNED RELATIVE</option></select></label>
+            <label>LEARN TARGET<select id="midi-learn-target"><option value="">SELECT TARGET</option>
+              <option>select</option><option>algorithm</option><option>presets</option>
+              <option>k1</option><option>k2</option><option>k3</option><option>k4</option>
+              <option>OCT-</option><option>OCT+</option><option>FX</option><option>SEL</option>
+              <option>ENV</option><option>LFO</option><option>EDIT</option><option>GLO</option>
+              <option>HOME</option><option>SAVE</option><option>ARP</option><option>SEQ</option>
+              <option>PLAY</option><option>REC</option>
+            </select></label>
+            <button id="midi-learn" type="button">LEARN</button>
+            <button id="midi-clear-learn" type="button">CLEAR LEARN</button>
+            <p>Stock is the default. RemoteFM1 must be selected only when compatible firmware is running. Input and output ports are selected independently.</p>
+          </div>
+        </details>
         <button id="bypass-button" class="hardware-button" aria-pressed="false">BYPASS</button>
         <button id="monitor-button" class="hardware-button" aria-pressed="false">MON OFF</button>
         <button id="feedback-button" class="hardware-button" aria-pressed="false">FB OFF</button>
