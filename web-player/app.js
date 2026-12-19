@@ -1,4 +1,4 @@
-import { Fm1ChainScheduler } from './fm1-chain-planner.mjs';
+import { Fm1ChainScheduler, detectFm1Platform } from './fm1-chain-planner.mjs';
 import { Fm1LiveVoiceController, inspectAudioInputTrack } from './live-voice-controller.mjs';
 import { sanitizePitchProfileParams, setPitchNoteBypassed, isPitchNoteBypassed } from './pitch-profile-controls.mjs';
 import { buildVoiceHostPlan } from './voice-host-plan.mjs';
@@ -131,6 +131,33 @@ const DEFAULT_SEQUENCE_STEPS = [
 const CC = {root:20,scale:21,retune:22,flex:23,humanize:24,vibrato:25,inputGain:27,outputLevel:28,bypass:29,eqHighpass:30,eqLowMid:31,eqPresence:32,eqAir:33,seqBpm:34,seqSwing:35,seqLength:36,seqLoop:37,...EXT_CONTROL_CC};
 const SCALE_MASKS = {0:0xAB5,1:0x5AD,2:0xFFF};
 const $ = (id) => document.getElementById(id);
+const platformCapabilities = detectFm1Platform(navigator, window);
+function applyPlatformCapabilities(){
+  document.documentElement.dataset.fm1Platform=platformCapabilities.browserFamily;
+  const midiAvailable=platformCapabilities.hasWebMidi;
+  $('midi-connect').disabled=!midiAvailable;
+  $('midi-port-toggle').disabled=!midiAvailable;
+  $('midi-status').textContent=midiAvailable?'MIDI OFFLINE':platformCapabilities.isIosWebKit?'IOS · WEB MIDI N/A':'WEB MIDI N/A';
+  $('midi-led').classList.remove('on');
+  $('midi-port-hint').textContent=midiAvailable
+    ?'Connect MIDI, then choose the FM-1 input and output explicitly.'
+    :platformCapabilities.isIosWebKit
+      ?'iPhone Safari/Chrome: Web MIDI is not exposed by iOS. Audio and virtual keys remain available.'
+      :'This browser does not expose Web MIDI. Audio and virtual keys remain available.';
+  if(!platformCapabilities.audioCaptureAvailable){
+    $('engine-status').textContent=!platformCapabilities.isSecureContext
+      ?'HTTPS REQUIRED FOR MICROPHONE ACCESS'
+      :!platformCapabilities.hasAudioContext
+        ?'WEB AUDIO UNAVAILABLE IN THIS BROWSER'
+        :'MICROPHONE CAPTURE UNAVAILABLE IN THIS BROWSER';
+  }else if(platformCapabilities.isIosWebKit){
+    $('engine-status').textContent='IPHONE MODE · WEB AUDIO READY · PHYSICAL MIDI NEEDS NATIVE BRIDGE';
+  }else if(platformCapabilities.isAndroid){
+    $('engine-status').textContent='ANDROID MODE · WEB AUDIO '+(platformCapabilities.hasAudioWorklet?'READY':'WORKLET UNAVAILABLE')+' · WEB MIDI '+(midiAvailable?'READY':'UNAVAILABLE');
+  }else{
+    $('engine-status').textContent='WEB MODE · AUDIO '+(platformCapabilities.audioCaptureAvailable?'READY':'LIMITED')+' · MIDI '+(midiAvailable?'AVAILABLE':'UNAVAILABLE');
+  }
+}
 const state = {
   sourceMode:'mic',deviceId:'',running:false,starting:false,fmControlSource:'virtual',wiredHeadphonesConfirmed:false,inputTrackDiagnostics:null,octaveShift:0,targetNote:null,
   pitchMode:'smooth',algorithmEffect:0,latencyModeIndex:1,pitchInputType:1,pitchTracking:50,pitchDetuneCents:0,pitchOctaveLink:1,voiceTranspose:0,voiceFormantShift:0,voiceThroat:100,voiceToneLink:0,vibratoDepth:0,vibratoDelay:0,vibratoRate:250,vibratoKeepNatural:0,pitchBypassMask:0,pitchMidiTarget:1,harmonyActiveVoices:0,harmonySelectedVoice:0,harmonyInterval0:7,harmonyLevel0:80,harmonyPan0:0,harmonyInterval1:4,harmonyLevel1:70,harmonyPan1:-24,harmonyInterval2:-5,harmonyLevel2:70,harmonyPan2:24,harmonyInterval3:-12,harmonyLevel3:60,harmonyPan3:0,latencyMode:'low',voiceExtensionPlan:null,
@@ -444,8 +471,10 @@ function startAudio({forceRestart=false,deviceId=state.deviceId}={}){
   const generation=++startGeneration,selectedFile=$('audio-file').files?.[0];
   if(state.sourceMode==='file'&&!selectedFile){setStatus('NO FILE SELECTED');return Promise.resolve(false);}
   if(!window.isSecureContext){setStatus('HTTPS REQUIRED');return Promise.resolve(false);}
+  if(state.sourceMode==='mic'&&!platformCapabilities.hasGetUserMedia){setStatus('MICROPHONE CAPTURE UNAVAILABLE');return Promise.resolve(false);}
   const Ctx=window.AudioContext||window.webkitAudioContext;
   if(!Ctx){setStatus('WEB AUDIO UNAVAILABLE');return Promise.resolve(false);}
+  if(!window.AudioWorkletNode){setStatus('AUDIOWORKLET UNAVAILABLE');return Promise.resolve(false);}
 
   state.starting=true;
   const task=(async()=>{
@@ -585,7 +614,7 @@ function setBypass(on,transmit=true){
 }
 async function connectMidi(){
   const panel=$('midi-port-panel');panel.hidden=false;$('midi-port-toggle').setAttribute('aria-expanded','true');
-  if(!navigator.requestMIDIAccess){$('midi-status').textContent='WEB MIDI UNAVAILABLE';$('midi-port-hint').textContent='This browser does not expose Web MIDI. Try Chrome on Android or desktop Chrome.';return;}
+  if(!platformCapabilities.hasWebMidi){$('midi-status').textContent=platformCapabilities.isIosWebKit?'IOS · WEB MIDI N/A':'WEB MIDI UNAVAILABLE';$('midi-port-hint').textContent=platformCapabilities.isIosWebKit?'iOS Safari/Chrome cannot access Web MIDI. Use virtual keys here; a native bridge is required for physical FM-1 MIDI.':'This browser does not expose Web MIDI. Audio and virtual keys remain available.';return;}
   try{
     midiAccess=await navigator.requestMIDIAccess({sysex:false});refreshMidi();
     midiAccess.onstatechange=refreshMidi;
@@ -707,7 +736,7 @@ function bindUi(){
   });
   window.addEventListener('pagehide',()=>{releaseAllNotes();stopAudio();});
 }
-buildKeybed();bindKnobs();bindUtilityKnobs();bindUi();syncControls();setPage('HOME');loadPreset(0);fit();drawTft();
+applyPlatformCapabilities();buildKeybed();bindKnobs();bindUtilityKnobs();bindUi();syncControls();setPage('HOME');loadPreset(0);fit();drawTft();
 addEventListener('resize',fit);addEventListener('orientationchange',fit);
 
 // Opt-in diagnostics use the actual FM1UNE worklet and a read-only live-app snapshot.
