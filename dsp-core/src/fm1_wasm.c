@@ -5,6 +5,9 @@
 #include "fm1_pitch_shifter.h"
 #include "fm1_dynamics.h"
 #include "fm1_eq.h"
+#include "fm1_deesser.h"
+#include "fm1_pitch_detector.h"
+#include "fm1_character.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -15,6 +18,35 @@ static Fm1PitchShifter pitch_shifter;
 static Fm1PitchGuard pitch_guard;
 static Fm1DynamicsState dynamics_state;
 static Fm1EqState eq_state;
+static Fm1DeEsserState deesser_state;
+static Fm1PitchDetectorState pitch_detector_state;
+static Fm1CharacterState character_state;
+
+int fm1_wasm_pitch_detector_init(unsigned sample_rate)
+{
+    return fm1_pitch_detector_init(&pitch_detector_state, (uint32_t)sample_rate);
+}
+
+void fm1_wasm_pitch_detector_reset(void)
+{
+    fm1_pitch_detector_reset(&pitch_detector_state);
+}
+
+void fm1_wasm_pitch_detector_push(float sample)
+{
+    fm1_pitch_detector_push(&pitch_detector_state, sample);
+}
+
+float fm1_wasm_pitch_detector_estimate(void)
+{
+    (void)fm1_pitch_detector_estimate(&pitch_detector_state, NULL, NULL);
+    return pitch_detector_state.last_hz;
+}
+
+float fm1_wasm_pitch_detector_confidence(void)
+{
+    return pitch_detector_state.last_confidence;
+}
 
 void fm1_wasm_pitch_guard_reset(void)
 {
@@ -73,6 +105,38 @@ void fm1_wasm_dynamics_reset(void)
 float fm1_wasm_dynamics_process(float input)
 {
     return fm1_dynamics_process(&dynamics_state, input);
+}
+
+int fm1_wasm_character_configure(unsigned sample_rate, unsigned mode)
+{
+    return fm1_character_configure(&character_state, (uint32_t)sample_rate, mode);
+}
+
+void fm1_wasm_character_reset(void)
+{
+    fm1_character_reset(&character_state);
+}
+
+float fm1_wasm_character_process(float input)
+{
+    return fm1_character_process(&character_state, input);
+}
+
+int fm1_wasm_deesser_configure(unsigned sample_rate, unsigned threshold, unsigned frequency, unsigned amount, unsigned enabled)
+{
+    if (deesser_state.initialized == 0u) fm1_deesser_init(&deesser_state);
+    return fm1_deesser_configure(&deesser_state, (uint32_t)sample_rate,
+                                 threshold, frequency, amount, enabled);
+}
+
+void fm1_wasm_deesser_reset(void)
+{
+    fm1_deesser_reset(&deesser_state);
+}
+
+float fm1_wasm_deesser_process(float input)
+{
+    return fm1_deesser_process(&deesser_state, input);
 }
 
 int fm1_wasm_eq_configure(unsigned sample_rate,

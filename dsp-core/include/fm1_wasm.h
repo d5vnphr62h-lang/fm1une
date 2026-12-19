@@ -7,6 +7,22 @@
 extern "C" {
 #endif
 
+int fm1_wasm_character_configure(unsigned sample_rate, unsigned mode);
+void fm1_wasm_character_reset(void);
+float fm1_wasm_character_process(float input);
+
+int fm1_wasm_deesser_configure(unsigned sample_rate, unsigned threshold, unsigned frequency, unsigned amount, unsigned enabled);
+void fm1_wasm_deesser_reset(void);
+float fm1_wasm_deesser_process(float input);
+
+
+int fm1_wasm_pitch_detector_init(unsigned sample_rate);
+void fm1_wasm_pitch_detector_reset(void);
+void fm1_wasm_pitch_detector_push(float sample);
+float fm1_wasm_pitch_detector_estimate(void);
+float fm1_wasm_pitch_detector_confidence(void);
+
+
 /* Stable scalar-only ABI shared by browser WebAssembly and native adapters. */
 int fm1_wasm_dynamics_configure(unsigned sample_rate,
                                     unsigned input_gain,

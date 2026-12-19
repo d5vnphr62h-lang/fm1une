@@ -1,6 +1,9 @@
 #include "fm1_firmware_runtime.h"
 #include "fm1_dynamics.h"
 #include "fm1_eq.h"
+#include "fm1_deesser.h"
+#include "fm1_pitch_detector.h"
+#include "fm1_character.h"
 
 #include <math.h>
 #include <stddef.h>
@@ -141,6 +144,79 @@ int fm1_fw_runtime_tick(Fm1FirmwareRuntime *runtime,
 
     write_step_outputs(runtime, note_out, fx_out, retune_ms_out);
     return changed;
+}
+
+int fm1_fw_runtime_character_configure(Fm1FirmwareRuntime *runtime,
+                                               uint32_t sample_rate,
+                                               unsigned mode)
+{
+    if (runtime == NULL) return 0;
+    return fm1_character_configure(&runtime->character, sample_rate, mode);
+}
+
+void fm1_fw_runtime_character_reset(Fm1FirmwareRuntime *runtime)
+{
+    if (runtime == NULL) return;
+    fm1_character_reset(&runtime->character);
+}
+
+float fm1_fw_runtime_character_process(Fm1FirmwareRuntime *runtime, float input)
+{
+    if (runtime == NULL) return isfinite(input) ? input : 0.0f;
+    return fm1_character_process(&runtime->character, input);
+}
+
+int fm1_fw_runtime_pitch_detector_configure(Fm1FirmwareRuntime *runtime,
+                                                       uint32_t sample_rate)
+{
+    if (runtime == NULL) return 0;
+    return fm1_pitch_detector_init(&runtime->pitch_detector, sample_rate);
+}
+
+void fm1_fw_runtime_pitch_detector_reset(Fm1FirmwareRuntime *runtime)
+{
+    if (runtime == NULL) return;
+    fm1_pitch_detector_reset(&runtime->pitch_detector);
+}
+
+void fm1_fw_runtime_pitch_detector_push(Fm1FirmwareRuntime *runtime, float sample)
+{
+    if (runtime == NULL) return;
+    fm1_pitch_detector_push(&runtime->pitch_detector, sample);
+}
+
+int fm1_fw_runtime_pitch_detector_estimate(Fm1FirmwareRuntime *runtime,
+                                           float *frequency_hz,
+                                           float *confidence)
+{
+    if (runtime == NULL) {
+        if (frequency_hz != NULL) *frequency_hz = 0.0f;
+        if (confidence != NULL) *confidence = 0.0f;
+        return 0;
+    }
+    return fm1_pitch_detector_estimate(&runtime->pitch_detector,
+                                       frequency_hz, confidence);
+}
+
+int fm1_fw_runtime_deesser_configure(Fm1FirmwareRuntime *runtime,
+                                               uint32_t sample_rate,
+                                               unsigned threshold,
+                                               unsigned frequency,
+                                               unsigned amount,
+                                               unsigned enabled)
+{
+    if (runtime == NULL) return 0;
+    if (runtime->deesser.initialized == 0u) {
+        fm1_deesser_init(&runtime->deesser);
+    }
+    return fm1_deesser_configure(&runtime->deesser, sample_rate,
+                                 threshold, frequency, amount, enabled);
+}
+
+float fm1_fw_runtime_deesser_process(Fm1FirmwareRuntime *runtime, float input)
+{
+    if (runtime == NULL) return isfinite(input) ? input : 0.0f;
+    return fm1_deesser_process(&runtime->deesser, input);
 }
 
 int fm1_fw_runtime_eq_configure(Fm1FirmwareRuntime *runtime,

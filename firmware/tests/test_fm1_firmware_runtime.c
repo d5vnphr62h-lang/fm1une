@@ -14,6 +14,20 @@ int main(void)
     };
     Fm1FirmwareRuntime runtime;
     fm1_fw_runtime_init(&runtime, &c_major);
+    assert(fm1_fw_runtime_pitch_detector_configure(&runtime, 48000u) == 1);
+    for (unsigned i = 0u; i < 2048u; ++i) {
+        const float sample = 0.25f * sinf(2.0f * 3.14159265358979323846f *
+                                         220.0f * (float)i / 48000.0f);
+        fm1_fw_runtime_pitch_detector_push(&runtime, sample);
+    }
+    float detector_hz = 0.0f;
+    float detector_confidence = 0.0f;
+    assert(fm1_fw_runtime_pitch_detector_estimate(
+        &runtime, &detector_hz, &detector_confidence) == 1);
+    assert(fabsf(detector_hz - 220.0f) < 4.0f);
+    assert(detector_confidence > 0.70f);
+    fm1_fw_runtime_pitch_detector_reset(&runtime);
+
     assert(fm1_fw_runtime_quantize_midi(&runtime, 61) == 60);
 
     Fm1Sequence sequence;
@@ -106,6 +120,19 @@ int main(void)
                                                 127u, 0u, 127u,
                                                 0u, 0u, 1u) == 1);
     assert(isfinite(fm1_fw_runtime_dynamics_process(&runtime, 0.25f)));
+
+    assert(fm1_fw_runtime_character_configure(&runtime, 48000u, 0u) == 1);
+    assert(fabsf(fm1_fw_runtime_character_process(&runtime, 0.25f) - 0.25f) < 1e-7f);
+    assert(fm1_fw_runtime_character_configure(&runtime, 48000u, 1u) == 1);
+    assert(isfinite(fm1_fw_runtime_character_process(&runtime, 0.25f)));
+    assert(fm1_fw_runtime_character_configure(&runtime, 48000u, 2u) == 1);
+    assert(isfinite(fm1_fw_runtime_character_process(&runtime, 0.25f)));
+
+    assert(fm1_fw_runtime_deesser_configure(&runtime, 48000u,
+                                               64u, 64u, 127u, 1u) == 1);
+    assert(isfinite(fm1_fw_runtime_deesser_process(&runtime, 0.25f)));
+    assert(fm1_fw_runtime_deesser_configure(&runtime, 7999u,
+                                               64u, 64u, 127u, 1u) == 0);
 
     assert(fm1_fw_runtime_eq_configure(&runtime, 48000u,
                                           90u, 100u, 80u, 100u) == 1);

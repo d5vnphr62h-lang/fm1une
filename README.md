@@ -20,10 +20,10 @@ See [Gemini pack v4 review](docs/GEMINI_PACK_V4_REVIEW.md), [feature parity matr
 
 ## Current implementation status
 
-- Portable C11 pitch quantization, absolute-note pitch slew, voiced-confidence hysteresis/octave-jump guard, dual-head pitch shifting, input dynamics (gain/HPF/gate/compressor), four-band EQ, and sequence timing/sanitization: shared core, native-tested.
-- WebPlayer loads the same C core as a self-contained WebAssembly module for scale quantization, pitch-ratio retune, voiced-confidence hysteresis, octave-jump rejection, dual-head pitch shifting, input dynamics and four-band EQ.
-- A native firmware adapter uses the same C pitch, dynamics and sequence primitives; host tests pass, but the vendor FM-1 SDK/audio HAL is not present.
-- The WebPlayer retains first-pass YIN analysis, output gain/peak ceiling and character effects in JavaScript; those stages are **not yet firmware-equivalent**. Input gain, high-pass, gate, compressor, dual-head pitch shifting and four-band EQ now use the shared C core in both WASM and the native firmware adapter.
+- Portable C11 YIN F0 estimation, pitch quantization, absolute-note pitch slew, voiced-confidence hysteresis/octave-jump guard, dual-head pitch shifting, input dynamics (gain/HPF/gate/compressor), four-band EQ, split-band de-esser, robot ring modulation, telephone filtering and sequence timing/sanitization: shared core, native-tested on the PR #13 branch.
+- WebPlayer loads the same C core as a self-contained WebAssembly module for YIN F0 estimation, scale quantization, pitch-ratio retune, voiced-confidence hysteresis, octave-jump rejection, dual-head pitch shifting, input dynamics, four-band EQ, split-band de-essing, robot ring modulation and telephone filtering.
+- A native firmware adapter uses the same C F0 detector, pitch, dynamics, EQ, de-esser and sequence primitives; host tests pass, but the vendor FM-1 SDK/audio HAL is not present.
+- The WebPlayer retains output gain/peak ceiling, feedback and saturation in JavaScript; those stages are **not yet firmware-equivalent** on this branch. YIN F0 estimation, input gain, high-pass, gate, compressor, dual-head pitch shifting, four-band EQ, split-band de-essing, robot ring modulation and telephone filtering use the shared C core in both WASM and the native firmware adapter.
 - WebPlayer sequence transport uses the same WASM step timing and advance functions as the native firmware adapter; tie/rest handling is tested, while FX punch markers remain metadata only.
 - FM-1 firmware: native adapter scaffold only; **not flashable**.
 - USB-C/BLE and GarageBand interoperability: requires hardware and platform validation.
@@ -51,3 +51,8 @@ See the [feature parity matrix](docs/FEATURE_PARITY.md), [shared DSP parity desi
 
 - [iOS Safari diagnostic console](docs/IOS_DIAGNOSTICS.md)
 - [Preset bank audit](docs/PRESET_BANK_AUDIT.md)
+
+
+## Voice engine expansion
+
+See the [voice engine implementation and firmware expansion plan](docs/VOICE_ENGINE_IMPLEMENTATION_PLAN.md) for the next shared DSP modules, WebPlayer control contract, firmware milestones and acceptance gates.

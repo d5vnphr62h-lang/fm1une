@@ -5,11 +5,11 @@
 ## Shared implementation already present
 
 - `firmware/portable/fm1_firmware_runtime.c` is a hardware-independent native adapter.
-- It uses the same `dsp-core/` pitch quantization, absolute-note pitch slew, voiced-confidence hysteresis/octave-jump guard, dual-head pitch shifter, input gain/high-pass/gate/compressor dynamics, four-band EQ, sequence sanitization, step timing, loop advancement and tie/rest resolution as the WebPlayer's WebAssembly build.
+- It uses the same `dsp-core/` YIN-style F0 estimator, pitch quantization, absolute-note pitch slew, voiced-confidence hysteresis/octave-jump guard, dual-head pitch shifter, input gain/high-pass/gate/compressor dynamics, four-band EQ, split-band de-esser, robot ring modulation, telephone filtering, sequence sanitization, step timing, loop advancement and tie/rest resolution as the WebPlayer's WebAssembly build.
 - `make test` compiles and tests the adapter with strict C11 warnings.
-- The WebPlayer uses the shared WASM core for scale quantization, pitch-ratio retune, voiced-confidence hysteresis/octave-jump guarding, dual-head pitch shifting, input dynamics, four-band EQ and sequence timing/advance. The F0 estimator itself remains browser-only. Both targets implement sequence tie/rest behavior; FX punch markers remain metadata. The F0 estimator, output gain/peak ceiling and character effects remain web-only; see [feature parity matrix](../docs/FEATURE_PARITY.md).
+- The WebPlayer uses the shared WASM core for YIN F0 estimation, scale quantization, pitch-ratio retune, voiced-confidence hysteresis/octave-jump guarding, dual-head pitch shifting, input dynamics, four-band EQ, split-band de-essing, robot ring modulation, telephone filtering and sequence timing/advance. Both targets implement sequence tie/rest behavior; FX punch markers remain metadata. Output gain/peak ceiling, feedback and saturation remain web-only on this branch; an open PR proposes the shared output stage. See [feature parity matrix](../docs/FEATURE_PARITY.md).
 
-The pitch shifter uses a fixed 4096-float buffer (16 KiB) and currently supports 8–88 kHz and pitch ratios from 0.25 to 4.0. This is a declared portable-core memory/sample-rate budget, not evidence that the code fits or runs on the FM-1 MCU; the actual device RAM budget must be measured.
+The pitch shifter uses a fixed 4096-float buffer (16 KiB); the YIN detector adds a 2048-sample frame plus 1024-entry difference and CMND arrays (another 16 KiB). The pitch shifter currently supports 8–88 kHz and pitch ratios from 0.25 to 4.0. These are portable-core memory/sample-rate budgets, not evidence that the code fits or runs on the FM-1 MCU; the actual device RAM and worst-case CPU budgets must be measured.
 
 ## Objective
 Prepare a hardware-adapter layer for a future FM-1 build while keeping musical decisions and signal processing portable. The firmware must use the existing shared DSP core where it fits, and must not fork pitch/key/scale behavior into a second implementation.
@@ -93,3 +93,8 @@ No RAM, flash, CPU, sample-rate, or block-size numbers are assumed. Measure them
 
 ## Exit criteria
 Firmware may be called buildable only when it compiles against the verified vendor toolchain. It may be called testable only when the hardware test matrix is documented and executed. It may be called flashable only when the image format, bootloader procedure, signing requirements and recovery route are verified on the exact device revision.
+
+
+## Voice engine expansion plan
+
+The next implementation sequence and firmware parity requirements are defined in [VOICE_ENGINE_IMPLEMENTATION_PLAN.md](../docs/VOICE_ENGINE_IMPLEMENTATION_PLAN.md). It includes the 27-key semantic control contract, 13 protected + 3 user preset-slot rule, de-esser and later DSP modules, and explicit hardware/audio-I/O gates. This is a plan, not a claim that those modules or a flashable FM-1 target exist.

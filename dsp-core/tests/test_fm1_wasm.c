@@ -21,6 +21,19 @@ int main(void)
     assert(fm1_wasm_quantize_midi(61, 0u, 0u) == 61);
     assert(fm1_wasm_quantize_midi(-1, 0u, c_major) == -1);
 
+    assert(fm1_wasm_pitch_detector_init(48000u) == 1);
+    for (unsigned i = 0u; i < 2048u; ++i) {
+        const float sample = 0.25f * sinf(6.28318530717958647692f * 220.0f * (float)i / 48000.0f);
+        fm1_wasm_pitch_detector_push(sample);
+    }
+    const float detected_hz = fm1_wasm_pitch_detector_estimate();
+    const float detected_confidence = fm1_wasm_pitch_detector_confidence();
+    assert(fabsf(detected_hz - 220.0f) < 4.0f);
+    assert(detected_confidence > 0.70f);
+    fm1_wasm_pitch_detector_reset();
+    assert(fm1_wasm_pitch_detector_estimate() == 0.0f);
+    assert(fm1_wasm_pitch_detector_init(7999u) == 0);
+
     fm1_wasm_pitch_guard_reset();
     assert(fm1_wasm_pitch_guard_update(220.0f, 0.60f) == 0.0f);
     assert(nearf(fm1_wasm_pitch_guard_update(220.0f, 0.80f), 220.0f, 0.001f));
@@ -45,6 +58,21 @@ int main(void)
     assert(isfinite(fm1_wasm_dynamics_process(0.25f)));
     assert(fm1_wasm_dynamics_configure(7999u, 127u, 0u,
                                        127u, 0u, 0u, 1u) == 0);
+
+    assert(fm1_wasm_character_configure(48000u, 0u) == 1);
+    assert(fabsf(fm1_wasm_character_process(0.25f) - 0.25f) < 1e-7f);
+    assert(fm1_wasm_character_configure(48000u, 1u) == 1);
+    assert(isfinite(fm1_wasm_character_process(0.25f)));
+    fm1_wasm_character_reset();
+    assert(fm1_wasm_character_configure(48000u, 2u) == 1);
+    assert(isfinite(fm1_wasm_character_process(0.25f)));
+    assert(fm1_wasm_character_configure(7999u, 2u) == 0);
+    assert(fm1_wasm_character_configure(48000u, 3u) == 0);
+
+    assert(fm1_wasm_deesser_configure(48000u, 64u, 64u, 127u, 1u) == 1);
+    assert(isfinite(fm1_wasm_deesser_process(0.25f)));
+    fm1_wasm_deesser_reset();
+    assert(fm1_wasm_deesser_configure(7999u, 64u, 64u, 127u, 1u) == 0);
 
     assert(fm1_wasm_eq_configure(48000u, 90u, 100u, 80u, 100u) == 1);
     assert(isfinite(fm1_wasm_eq_process(0.25f)));
