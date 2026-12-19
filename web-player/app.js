@@ -761,6 +761,7 @@ addEventListener('resize',fit);addEventListener('orientationchange',fit);
   import('./fm1-diag-console.js').then(({Fm1DiagnosticConsole})=>{
     const diag=new Fm1DiagnosticConsole({
       controller:{
+        getAudioContext:()=>audioContext,
         getSnapshot:()=>({
           platform:platformCapabilities.browserFamily,
           hasWebMidi:platformCapabilities.hasWebMidi,
