@@ -66,7 +66,8 @@
         <button id="bypass-button" class="hardware-button" aria-pressed="false">BYPASS</button>
         <button id="monitor-button" class="hardware-button" aria-pressed="false">MON OFF</button>
         <button id="feedback-button" class="hardware-button" aria-pressed="false">FB OFF</button>
-        <span class="media-field"><span>OUTPUT</span><select id="output-route" aria-label="Audio output route"><option value="system">SYSTEM ROUTE</option><option value="speaker">SPEAKER</option><option value="bluetooth">BLUETOOTH</option></select></span>
+        <span class="media-field output-route-note" title="De browser gebruikt de systeemuitgang; kies speaker of Bluetooth via de instellingen van iOS of Android."><span>OUTPUT</span><strong>OS ROUTE</strong></span>
+        <button id="diag-toggle" class="hardware-button" type="button" aria-controls="fm1-diag-console">DIAG</button>
         <span class="top-status"><i class="status-lamp" id="audio-led"></i><span id="audio-status">INPUT OFF</span><i class="status-lamp" id="midi-led"></i><span id="midi-status">MIDI OFFLINE</span></span>
       </section>
 
