@@ -38,7 +38,7 @@ $(PITCH_DETECTOR_TEST): dsp-core/src/fm1_pitch_detector.c dsp-core/tests/test_fm
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -Idsp-core/include dsp-core/src/fm1_pitch_detector.c dsp-core/tests/test_fm1_pitch_detector.c -lm -o $@
 
-$(DEESSER_TEST): dsp-core/tests/test_fm1_deesser.c dsp-core/include/fm1_deesser.h
+$(DEESSER_TEST): dsp-core/src/fm1_deesser.c dsp-core/tests/test_fm1_deesser.c dsp-core/include/fm1_deesser.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -Idsp-core/include dsp-core/src/fm1_deesser.c dsp-core/tests/test_fm1_deesser.c -lm -o $@
 
@@ -50,11 +50,11 @@ $(WASM_ABI_TEST): dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -Idsp-core/include dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/src/fm1_pitch_shifter.c dsp-core/src/fm1_dynamics.c dsp-core/src/fm1_eq.c dsp-core/src/fm1_deesser.c dsp-core/src/fm1_pitch_detector.c dsp-core/src/fm1_wasm.c dsp-core/tests/test_fm1_wasm.c -lm -o $@
 
-$(FIRMWARE_TEST): dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/src/fm1_pitch_shifter.c dsp-core/src/fm1_dynamics.c dsp-core/src/fm1_eq.c dsp-core/src/fm1_deesser.c dsp-core/src/fm1_pitch_detector.c firmware/portable/fm1_firmware_runtime.c firmware/tests/test_fm1_firmware_runtime.c dsp-core/include/fm1_pitch.h dsp-core/include/fm1_sequence.h dsp-core/include/fm1_eq.h dsp-core/include/fm1_deesser.h firmware/portable/fm1_firmware_runtime.h
+$(FIRMWARE_TEST): dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/src/fm1_pitch_shifter.c dsp-core/src/fm1_dynamics.c dsp-core/src/fm1_eq.c dsp-core/src/fm1_deesser.c dsp-core/src/fm1_pitch_detector.c firmware/portable/fm1_firmware_runtime.c firmware/tests/test_fm1_firmware_runtime.c dsp-core/include/fm1_pitch.h dsp-core/include/fm1_sequence.h dsp-core/include/fm1_eq.h dsp-core/include/fm1_deesser.h dsp-core/include/fm1_pitch_detector.h firmware/portable/fm1_firmware_runtime.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -Idsp-core/include -Ifirmware/portable dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/src/fm1_pitch_shifter.c dsp-core/src/fm1_dynamics.c dsp-core/src/fm1_eq.c dsp-core/src/fm1_deesser.c dsp-core/src/fm1_pitch_detector.c firmware/portable/fm1_firmware_runtime.c firmware/tests/test_fm1_firmware_runtime.c -lm -o $@
 
-$(NATIVE_VECTOR_TOOL): dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/src/fm1_pitch_shifter.c dsp-core/src/fm1_dynamics.c dsp-core/src/fm1_eq.c dsp-core/src/fm1_deesser.c dsp-core/src/fm1_pitch_detector.c dsp-core/src/fm1_wasm.c dsp-core/tests/print_fm1_wasm_vectors.c dsp-core/include/fm1_pitch.h dsp-core/include/fm1_sequence.h dsp-core/include/fm1_pitch_shifter.h dsp-core/include/fm1_dynamics.h dsp-core/include/fm1_eq.h dsp-core/include/fm1_deesser.h dsp-core/include/fm1_wasm.h
+$(NATIVE_VECTOR_TOOL): dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/src/fm1_pitch_shifter.c dsp-core/src/fm1_dynamics.c dsp-core/src/fm1_eq.c dsp-core/src/fm1_deesser.c dsp-core/src/fm1_pitch_detector.c dsp-core/src/fm1_wasm.c dsp-core/tests/print_fm1_wasm_vectors.c dsp-core/include/fm1_pitch.h dsp-core/include/fm1_sequence.h dsp-core/include/fm1_pitch_shifter.h dsp-core/include/fm1_dynamics.h dsp-core/include/fm1_eq.h dsp-core/include/fm1_deesser.h dsp-core/include/fm1_pitch_detector.h dsp-core/include/fm1_wasm.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -Idsp-core/include dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/src/fm1_pitch_shifter.c dsp-core/src/fm1_dynamics.c dsp-core/src/fm1_eq.c dsp-core/src/fm1_deesser.c dsp-core/src/fm1_pitch_detector.c dsp-core/src/fm1_wasm.c dsp-core/tests/print_fm1_wasm_vectors.c -lm -o $@
 
