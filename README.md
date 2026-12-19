@@ -45,3 +45,9 @@ The C core has no dynamic allocation in its per-step function. It is intentional
 Do not flash an experimental image until the exact FM-1 hardware revision, firmware SDK/ABI, audio path, memory map, bootloader behavior, and tested stock-firmware rollback path are documented. Do not assume the FM-1 exposes raw microphone/audio input or enough DSP throughput for a full vocal processor until measured.
 
 See the [feature parity matrix](docs/FEATURE_PARITY.md), [shared DSP parity design](docs/superpowers/specs/2026-12-19-shared-dsp-parity-design.md), [Gemini ZIP v2 technical review](docs/GEMINI_TECHNICAL_REVIEW.md), [architecture](docs/ARCHITECTURE.md), [MIDI protocol](docs/MIDI_PROTOCOL.md), [handover notes](docs/HANDOVER.md), the [FM1U visual design proposal](docs/FM1U_VISUAL_DESIGN.md), and the [standalone HTML visual review brief](docs/FM1U_VISUAL_REVIEW.html).
+
+
+## Diagnostics and preset metadata
+
+- [iOS Safari diagnostic console](docs/IOS_DIAGNOSTICS.md)
+- [Preset bank audit](docs/PRESET_BANK_AUDIT.md)
