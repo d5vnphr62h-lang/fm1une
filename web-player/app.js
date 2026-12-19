@@ -447,6 +447,7 @@ async function stopAudio(){
   state.rms=0;state.peak=0;state.clipped=false;state.f0Hz=0;state.detectedMidi=null;state.pitchConfidence=0;state.pitchTargetMidi=null;state.pitchCents=0;state.monitorEnabled=false;state.feedbackEnabled=false;state.inputTrackDiagnostics=null;
   $('feedback-button').setAttribute('aria-pressed','false');$('feedback-button').textContent='FB OFF';
   $('monitor-button').setAttribute('aria-pressed','false');$('monitor-button').textContent='MONITOR OFF';
+  diagEvent('AUDIO_STOPPED',true,'audio chain stopped and owned tracks released');
   $('audio-led').classList.remove('on');$('audio-status').textContent='INPUT OFF';
   setStatus('STOPPED');
   await closePromise;
@@ -542,6 +543,7 @@ function startAudio({forceRestart=false,deviceId=state.deviceId}={}){
         mediaStream=await micPromise;
         if(generation!==startGeneration)throw new DOMException('Start cancelled','AbortError');
         state.inputTrackDiagnostics=inspectAudioInputTrack(mediaStream.getAudioTracks?.()[0]);
+        diagEvent('AUDIO_INPUT_ACQUIRED',true,'microphone track acquired; device identifiers are not logged');
         sourceNode=audioContext.createMediaStreamSource(mediaStream);
       }
       sourceNode.connect(workletNode);workletNode.connect(audioContext.destination);
