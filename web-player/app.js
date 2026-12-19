@@ -98,8 +98,8 @@ function adjustControl(id,delta){if(id==='feedbackEnabled'){setFeedback(delta>0?
 function bindUtilityKnobs(){document.querySelectorAll('[data-knob]').forEach(knob=>{
   const id=knob.dataset.knob;if(['retune','flex','humanize','vibrato','inputGain','outputLevel'].includes(id))return;
   let y=0,step=0;knob.addEventListener('pointerdown',e=>{y=e.clientY;step=0;knob.setPointerCapture(e.pointerId);});
-  knob.addEventListener('pointermove',e=>{if(!knob.hasPointerCapture(e.pointerId))return;const next=Math.trunc((y-e.clientY)/3);if(next!==step){const d=next-step;step=next;if(id==='presets')loadPreset(selectedPreset+d);else if(id==='select'){selectedParameter=(selectedParameter+d+4)%4;const out=knob.closest('.knob-unit')?.querySelector('output');if(out)out.textContent='KNOB '+(selectedParameter+1);$('engine-status').textContent='SELECTED KNOB '+(selectedParameter+1);}else if(id==='algorithm'){state.pitchMode=state.pitchMode==='smooth'?'edge':'smooth';const out=knob.closest('.knob-unit')?.querySelector('output');if(out)out.textContent=PITCH_MODE_LABELS[state.pitchMode==='smooth'?0:1];$('engine-status').textContent='CORRECTION MODE · '+state.pitchMode.toUpperCase()+' · CONTROL PROFILE';syncWorkletParams();drawTft();}else if(id==='master')adjustControl('outputLevel',d);}});
-  knob.addEventListener('click',()=>{if(id==='presets')loadPreset(selectedPreset);else if(id==='select'){const ids=PAGE_KNOBS[state.page]||PAGE_KNOBS.HOME;adjustControl(ids[selectedParameter],1);}else if(id==='algorithm'){state.pitchMode=state.pitchMode==='smooth'?'edge':'smooth';const out=knob.closest('.knob-unit')?.querySelector('output');if(out)out.textContent=PITCH_MODE_LABELS[state.pitchMode==='smooth'?0:1];syncWorkletParams();drawTft();}});
+  knob.addEventListener('pointermove',e=>{if(!knob.hasPointerCapture(e.pointerId))return;const next=Math.trunc((y-e.clientY)/3);if(next!==step){const d=next-step;step=next;if(id==='presets')loadPreset(selectedPreset+d);else if(id==='select'){selectedParameter=(selectedParameter+d+4)%4;const out=knob.closest('.knob-unit')?.querySelector('output');if(out)out.textContent='KNOB '+(selectedParameter+1);$('engine-status').textContent='SELECTED KNOB '+(selectedParameter+1);}else if(id==='algorithm'){state.pitchMode=state.pitchMode==='smooth'?'edge':'smooth';const out=knob.closest('.knob-unit')?.querySelector('output');if(out)out.textContent=PITCH_MODE_LABELS[state.pitchMode==='smooth'?0:1];$('engine-status').textContent='CORRECTION MODE · '+state.pitchMode.toUpperCase()+' · CONTROL PROFILE';syncWorkletParams();sendCc('pitchMode',state.pitchMode);drawTft();}else if(id==='master')adjustControl('outputLevel',d);}});
+  knob.addEventListener('click',()=>{if(id==='presets')loadPreset(selectedPreset);else if(id==='select'){const ids=PAGE_KNOBS[state.page]||PAGE_KNOBS.HOME;adjustControl(ids[selectedParameter],1);}else if(id==='algorithm'){state.pitchMode=state.pitchMode==='smooth'?'edge':'smooth';const out=knob.closest('.knob-unit')?.querySelector('output');if(out)out.textContent=PITCH_MODE_LABELS[state.pitchMode==='smooth'?0:1];syncWorkletParams();sendCc('pitchMode',state.pitchMode);drawTft();}});
 });}
 
 const NOTE_NAMES = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
@@ -271,8 +271,10 @@ function sendMidi(bytes){
   try{midiOutput.send(bytes);recentMidiTx.set(bytes.join(','),Date.now());if(recentMidiTx.size>64){const cutoff=Date.now()-500;for(const [key,time] of recentMidiTx)if(time<cutoff)recentMidiTx.delete(key);}return true;}catch{return false;}
 }
 function sendCc(id,value){
+  if(id==='pitchMode'){sendMidi([0xB0|MIDI_CHANNEL,58,state.pitchMode==='edge'?127:0]);return;}
   if(CC[id]===undefined)return;
-  const v=Math.max(0,Math.min(127,Math.round(Number(value))));
+  let v=Math.max(0,Math.min(127,Math.round(Number(value))));
+  if(EXT_CONTROL_IDS.includes(id)){const el=$(id);const min=Number(el?.min||0),max=Number(el?.max||127);v=Math.round((Number(value)-min)*127/Math.max(1,max-min));}
   sendMidi([0xB0|MIDI_CHANNEL,CC[id],v]);
 }
 function extendedVoiceParams(){
@@ -530,29 +532,49 @@ function setBypass(on,transmit=true){
   $('bypass-button').textContent=on?'BYPASS ON':'BYPASS';if(transmit)sendCc('bypass',on?1:0);syncWorkletParams();drawTft();
 }
 async function connectMidi(){
-  if(!navigator.requestMIDIAccess){$('midi-status').textContent='WEB MIDI UNAVAILABLE';return;}
+  const panel=$('midi-port-panel');panel.hidden=false;$('midi-port-toggle').setAttribute('aria-expanded','true');
+  if(!navigator.requestMIDIAccess){$('midi-status').textContent='WEB MIDI UNAVAILABLE';$('midi-port-hint').textContent='This browser does not expose Web MIDI. Try Chrome on Android or desktop Chrome.';return;}
   try{
     midiAccess=await navigator.requestMIDIAccess({sysex:false});refreshMidi();
     midiAccess.onstatechange=refreshMidi;
-  }catch(e){$('midi-status').textContent=e.name==='NotAllowedError'?'MIDI PERMISSION DENIED':'MIDI ERROR';}
+  }catch(e){$('midi-status').textContent=e.name==='NotAllowedError'?'MIDI PERMISSION DENIED':'MIDI ERROR';$('midi-port-hint').textContent='MIDI access failed: '+e.message;}
 }
 function refreshMidi(){
   if(!midiAccess)return;
-  midiInputs.forEach(i=>{i.onmidimessage=null;});midiInputs=[...midiAccess.inputs.values()];
-  midiInputs.forEach(i=>i.onmidimessage=onMidiMessage);
-  const outputs=[...midiAccess.outputs.values()];midiOutput=outputs[0]||null;
-  $('midi-led').classList.toggle('on',midiInputs.length+outputs.length>0);
-  $('midi-status').textContent=midiInputs.length+' IN / '+outputs.length+' OUT · CH 1';
-  $('midi-connect').textContent=outputs.length?'MIDI CONNECTED':'NO MIDI OUTPUT';
+  const oldInput=midiInput,oldOutput=midiOutput;
+  if(oldInput)oldInput.onmidimessage=null;
+  midiInputs=[...midiAccess.inputs.values()];
+  const outputs=[...midiAccess.outputs.values()];
+  const inputSelect=$('midi-input-port'),outputSelect=$('midi-output-port');
+  const previousInput=selectedMidiInputId||inputSelect.value;
+  const previousOutput=selectedMidiOutputId||outputSelect.value;
+  inputSelect.replaceChildren(new Option('SELECT INPUT',''));
+  midiInputs.forEach((port,index)=>inputSelect.add(new Option(port.name||'MIDI INPUT '+(index+1),port.id)));
+  outputSelect.replaceChildren(new Option('SELECT OUTPUT',''));
+  outputs.forEach((port,index)=>outputSelect.add(new Option(port.name||'MIDI OUTPUT '+(index+1),port.id)));
+  selectedMidiInputId=midiInputs.some(port=>port.id===previousInput)?previousInput:'';
+  selectedMidiOutputId=outputs.some(port=>port.id===previousOutput)?previousOutput:'';
+  inputSelect.value=selectedMidiInputId;outputSelect.value=selectedMidiOutputId;
+  midiInput=midiInputs.find(port=>port.id===selectedMidiInputId)||null;
+  midiOutput=outputs.find(port=>port.id===selectedMidiOutputId)||null;
+  if(oldInput&&oldInput!==midiInput)releaseMidiNotes();
+  if(oldOutput&&oldOutput!==midiOutput){try{oldOutput.send([0xB0|MIDI_CHANNEL,123,0]);}catch{}}
+  if(midiInput)midiInput.onmidimessage=onMidiMessage;
+  if(midiOutput&&oldOutput!==midiOutput)sendMidi([0xB0|MIDI_CHANNEL,123,0]);
+  $('midi-led').classList.toggle('on',Boolean(midiInput||midiOutput));
+  $('midi-status').textContent=(midiInput?'IN '+midiInput.name:'NO IN')+' / '+(midiOutput?'OUT '+midiOutput.name:'NO OUT');
+  $('midi-connect').textContent='MIDI READY';
+  $('midi-port-hint').textContent=midiInput&&midiOutput?'FM-1 IN/OUT selected · channel 1':'Select the FM-1 input and output explicitly.';
 }
 function onMidiMessage(event){
-  if(!midiInput||event.currentTarget!==midiInput)return;
+  if(!midiInput)return;
   const [status,data1,data2]=event.data,kind=status&0xF0,channel=status&0x0F;
   if(channel!==MIDI_CHANNEL)return;
   if(midiInput.id===midiOutput?.id){const sent=recentMidiTx.get([status,data1,data2].join(','));if(sent&&Date.now()-sent<100)return;}
   if(kind===0x90&&data2>0){if(state.pitchMidiTarget)holdNote('midi:'+channel+':'+data1,data1,'midi');return;}
   if(kind===0x80||(kind===0x90&&data2===0)){releaseNote('midi:'+channel+':'+data1);return;}
   if(kind===0xB0){
+    if(data1===58){state.pitchMode=data2>=64?'edge':'smooth';syncWorkletParams();drawTft();return;}
     const pair=Object.entries(CC).find(([,cc])=>cc===data1);if(!pair)return;
     const [id]=pair;if(id==='bypass'){setBypass(data2>0,false);return;}
     const el=$(id);if(!el)return;
