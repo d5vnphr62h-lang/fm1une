@@ -1,0 +1,22 @@
+# Toepasbaarheid patchreeks (feedback/patches/pr14/*.patch) op huidige koppen — 2026-12-19T22:08:16Z
+refs/remotes/pr/13 @ 35d0914 : OK (alle 4 passen)
+refs/remotes/pr/14 @ b597d0e : OK (alle 4 passen)
+refs/remotes/pr/16 @ 4986f59 : CONFLICT/FOUT: error: Failed to merge in the changes.
+origin/main @ 796fe60 : OK (alle 4 passen)
+
+# Bevindingen nog aanwezig? (grep op de gegeven ref)
+== origin/main
+F2 await vóór resume(): loadSharedDspModule=1, 'await stopAudio()' bij start=1, vroege resume()=0
+F3/F6 processorerror=0 meter-fallback=0
+F4 visibilitychange→stopAudio=1
+F5 lineaire meter rms*620=1
+== refs/remotes/pr/14
+F2 await vóór resume(): loadSharedDspModule=1, 'await stopAudio()' bij start=1, vroege resume()=0
+F3/F6 processorerror=0 meter-fallback=0
+F4 visibilitychange→stopAudio=1
+F5 lineaire meter rms*620=1
+== refs/remotes/pr/16
+F2 await vóór resume(): loadSharedDspModule=1, 'await stopAudio()' bij start=0, vroege resume()=2
+F3/F6 processorerror=1 meter-fallback=2
+F4 visibilitychange→stopAudio=0
+F5 lineaire meter rms*620=1

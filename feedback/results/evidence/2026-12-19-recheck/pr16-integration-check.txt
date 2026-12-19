@@ -1,0 +1,35 @@
+# Zijn mijn commits onderdeel van PR 16? — 2026-12-19T22:08:27Z
+commit 6ebe54d (fix(audio): start resume() and getUserMedia inside the user ): niet als commit aanwezig
+commit 617449f (fix(audio): meter-only fallback when shared DSP WASM fails; ): niet als commit aanwezig
+commit 6a2c29c (fix(audio): do not stop audio when the page is merely hidden): niet als commit aanwezig
+commit 8379f80 (fix(ui): dBFS input meter so quiet lavalier signals are visi): niet als commit aanwezig
+
+## commits in PR16 t.o.v. main (kop)
+4986f59 d5vnphr62h-lang fix: make MIDI controls platform-aware
+1034f38 d5vnphr62h-lang feat: adapt WebPlayer controls to detected platform
+570a88e d5vnphr62h-lang test: cover Android and iOS capability detection
+d9793b6 d5vnphr62h-lang feat: detect browser capabilities for adaptive WebPlayer
+0748008 d5vnphr62h-lang docs: define selected-note bypass MIDI controls
+82d20fd d5vnphr62h-lang feat: add SELECT-driven per-note bypass control on NOTES page
+96de4e9 d5vnphr62h-lang fix: pass individual-note bypass mask into the host control plan
+1c592ee d5vnphr62h-lang test: cover octave-linked and individual-note bypass helpers
+8abe154 d5vnphr62h-lang fix: expose individual-note mask in host plan and correct harmony formant field
+127a3d7 d5vnphr62h-lang feat: add sanitized per-note bypass helpers to pitch profile controls
+5370473 d5vnphr62h-lang feat: include per-note bypass state in WebPlayer worklet contract
+2530333 d5vnphr62h-lang test: cover individual-note bypass and profile transpose semantics
+
+## PR16 startAudio-volgorde (regels met resume/getUserMedia/loadSharedDspModule/addModule)
+451:async function loadSharedDspModule(){
+466:  // await it here: iOS WebKit requires resume() and getUserMedia() to begin
+487:      const resumePromise=audioContext.resume().catch(()=>{});
+491:        micPromise=navigator.mediaDevices.getUserMedia(constraints);
+496:      try{sharedDspModule=await loadSharedDspModule();}catch(error){dspFallbackReason=error.message||'WASM unavailable';}
+499:      await audioContext.audioWorklet.addModule(new URL(workletUrl,import.meta.url));
+546:      if(audioContext?.state!=='running')await audioContext?.resume();
+733:  document.addEventListener('visibilitychange',()=>{
+735:    if(state.running&&audioContext?.state==='suspended')audioContext.resume().catch(()=>{});
+737:  window.addEventListener('pagehide',()=>{releaseAllNotes();stopAudio();});
+
+## bestanden in PR16 die ik toevoeg
+web-player/tests/meter-fallback.test.mjs
+web-player/worklet/fm1-meter-fallback.js

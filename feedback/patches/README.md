@@ -15,3 +15,6 @@ Toepassen op PR #14 (bevat #13): `git checkout pr14-branch && git am feedback/pa
 `git am` slaagt; `node --test` feature-parity + diag-console + meter-fallback groen. Niet draaibaar hier (geen `emcc`): `wasm-parity`, `f0-detector`.
 Let op: patch 0001 en 0002 raken dezelfde functie `startAudio`; pas ze in volgorde toe.
 Ook als branch: `claude/fixes-on-pr14-2026-12-19`.
+
+## Update 2026-12-19 23:08 (zie `feedback/results/2026-12-19_claude_recheck.md`)
+PR #16 bevat inhoudelijk patch 0001–0003 (eigen herimplementatie); patch 0004 (dB-meter) ontbreekt daar en past apart op PR #16 (🟢). De PR #11-patch past nog op de huidige PR #11-kop (🟢).
