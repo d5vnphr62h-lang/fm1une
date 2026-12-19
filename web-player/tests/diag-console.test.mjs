@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { inspectWorkletResponse, validatePresetBank } from '../fm1-diag-console.js';
 
 const makePreset = (slot_id) => ({
@@ -48,4 +49,13 @@ test('accepts JavaScript worklet response and rejects HTML or wrong MIME', () =>
   assert.equal(inspectWorkletResponse({ ok: true, contentType: 'text/html', body }).valid, false);
   assert.equal(inspectWorkletResponse({ ok: true, contentType: 'text/javascript', body: '<!doctype html>' }).valid, false);
   assert.equal(inspectWorkletResponse({ ok: false, contentType: 'text/javascript', body }).valid, false);
+});
+
+test('validates the imported X01-X08 and H01-H06 JSON assets', () => {
+  const x = JSON.parse(readFileSync(new URL('../../schemas/fm1une-presets-extended-X01-X08.json', import.meta.url), 'utf8'));
+  const h = JSON.parse(readFileSync(new URL('../../schemas/fm1une-presets-historical-H01-H06.json', import.meta.url), 'utf8'));
+  const xSlots = ['X01','X02','X03','X04','X05','X06','X07','X08'];
+  const hSlots = ['H01','H02','H03','H04','H05','H06'];
+  assert.equal(validatePresetBank(x, xSlots, 'X01-X08').valid, true);
+  assert.equal(validatePresetBank(h, hSlots, 'H01-H06').valid, true);
 });
