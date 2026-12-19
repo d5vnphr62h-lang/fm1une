@@ -13,7 +13,7 @@ EMCC ?= emcc
 WASM_OUTPUT := web-player/fm1-dsp.wasm
 WASM_EXPORTS := '["_fm1_wasm_quantize_midi","_fm1_wasm_pitch_guard_reset","_fm1_wasm_pitch_guard_update","_fm1_wasm_pitch_ratio_reset","_fm1_wasm_pitch_ratio_update","_fm1_wasm_sequence_resolve_note","_fm1_wasm_sequence_step_samples","_fm1_wasm_sequence_next_index","_fm1_wasm_pitch_shifter_init","_fm1_wasm_pitch_shifter_reset","_fm1_wasm_pitch_shifter_process","_fm1_wasm_dynamics_configure","_fm1_wasm_dynamics_reset","_fm1_wasm_dynamics_process","_fm1_wasm_eq_configure","_fm1_wasm_eq_reset","_fm1_wasm_eq_process"]'
 
-.PHONY: all test clean wasm wasm-test parity-check
+.PHONY: all test clean wasm wasm-test parity-check voice-lab-test
 all: test
 
 $(PITCH_TEST): dsp-core/src/fm1_pitch.c dsp-core/tests/test_fm1_pitch.c dsp-core/include/fm1_pitch.h
@@ -66,6 +66,17 @@ wasm-test: test wasm
 
 parity-check:
 	node --test web-player/tests/feature-parity.test.mjs
+
+# Experimenteel (Claude, 2026-12-19): losse voice-lab DSP, bewust NIET in `test`/WASM opgenomen.
+# Zie dsp-core/voice-lab/README.md. Eigen sources, dus geen symboolbotsingen met fm1_eq/fm1_dynamics.
+VOICE_SRCS := $(wildcard dsp-core/voice-lab/src/*.c)
+VOICE_TESTS := $(patsubst dsp-core/voice-lab/tests/%.c,$(BUILD_DIR)/voice_%,$(wildcard dsp-core/voice-lab/tests/test_*.c))
+$(BUILD_DIR)/voice_%: dsp-core/voice-lab/tests/%.c $(VOICE_SRCS) $(wildcard dsp-core/voice-lab/include/*.h)
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -Idsp-core/voice-lab/include $(VOICE_SRCS) $< -lm -o $@
+
+voice-lab-test: $(VOICE_TESTS)
+	@set -e; for t in $(VOICE_TESTS); do echo "== $$t"; ./$$t; done
 
 clean:
 	rm -rf $(BUILD_DIR) $(WASM_OUTPUT)
