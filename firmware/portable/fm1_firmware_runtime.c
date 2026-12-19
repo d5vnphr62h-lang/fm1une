@@ -50,6 +50,20 @@ void fm1_fw_runtime_init(Fm1FirmwareRuntime *runtime,
     runtime->active_note = -1;
     runtime->last_note = -1;
     fm1_pitch_guard_init(&runtime->pitch_guard);
+    fm1_autotune_ext_defaults(&runtime->autotune_ext);
+}
+
+int fm1_fw_runtime_set_autotune_ext(Fm1FirmwareRuntime *runtime, const Fm1AutoTuneExtConfig *config)
+{
+    if (runtime == NULL || config == NULL) return 0;
+    runtime->autotune_ext = *config;
+    return fm1_autotune_ext_validate(&runtime->autotune_ext);
+}
+
+int fm1_fw_runtime_resolve_pitch_target(const Fm1FirmwareRuntime *runtime, int detected_midi, int scale_target_midi, int midi_target, int *target_out)
+{
+    if (runtime == NULL) return 0;
+    return fm1_autotune_ext_resolve_target(&runtime->autotune_ext, detected_midi, scale_target_midi, midi_target, target_out);
 }
 
 int fm1_fw_runtime_set_sequence(Fm1FirmwareRuntime *runtime,
