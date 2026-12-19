@@ -280,7 +280,7 @@ function stopSequence(){
   if(state.page==='SEQ')$('start-button').textContent='SEQ PLAY';
 }
 function toggleSequence(){
-  if(!state.running){scheduleInputChain({startMic:true});return;}
+  if(!state.running){scheduleInputChain({startMic:true}).catch(error=>{$('engine-status').textContent='AUDIO START FAILED · '+error.message;});return;}
   if(state.sequencePlaying)stopSequence();else startSequence();
 }
 function syncControls(){
@@ -544,7 +544,7 @@ function bindUi(){
           :plan.source.toUpperCase()+' CONTROL SOURCE · AUDIO CHAIN '+(state.running?'REUSED':'READY');
     }).catch(error=>{$('engine-status').textContent='CHAIN PLAN ERROR · '+error.message;});
   });
-  $('start-button').addEventListener('click',()=>{if(state.page==='SEQ'){toggleSequence();return;}state.running?stopAudio():scheduleInputChain({startMic:true});});
+  $('start-button').addEventListener('click',()=>{if(state.page==='SEQ'){toggleSequence();return;}if(state.running){stopAudio();return;}scheduleInputChain({startMic:true}).catch(error=>{$('engine-status').textContent='AUDIO START FAILED · '+error.message;});});
   $('record-button').addEventListener('click',()=>state.recording?stopRecording():startRecording());
   $('monitor-button').addEventListener('click',()=>{
     if(!state.monitorEnabled&&state.sourceMode==='mic'&&!state.wiredHeadphonesConfirmed){
