@@ -8,7 +8,7 @@
 - **YIN F0 estimator:** the former JavaScript difference/CMND loop has been ported to `dsp-core/src/fm1_pitch_detector.c`. The AudioWorklet now feeds the shared WASM detector sample-by-sample; the firmware adapter calls the same C implementation. Native tests and a native/WASM reference vector pass CI; recorded voice/noise fixture validation and target CPU profiling remain pending.
 - **Character modes:** the first-pass 42 Hz robot ring modulator and telephone band-pass filter are now in `dsp-core/src/fm1_character.c`, called by WASM/AudioWorklet and the native firmware adapter. Native behavior and native/WASM parity tests passed CI run #140; feedback and saturation remain browser-only.
 - **Preset allocation:** WebPlayer now treats slots 1–12 as the current factory set, slot 13 as a protected reserved placeholder (patch content still needs confirmation), and slots 14–16 as the three user slots. The placeholder is deliberately non-writable; no existing factory patch is overwritten.
-- **Validation:** CI run #325 passed native C and WASM builds, ASan/UBSan, native/WASM parity, the 110/220/440/880 Hz F0 tests, target-key and monitor/record-bus safety tests, diagnostic-console tests, feature-parity checks, browser/AudioWorklet syntax and preset-bank schema validation. CodeQL for the latest documentation-updated head is pending. No iPhone or FM-1 listening test has been performed.
+- **Validation:** CI run #345 passed native C and WASM builds, ASan/UBSan, native/WASM parity, the 110/220/440/880 Hz F0 tests, robot/telephone character tests, target-key and monitor/record-bus safety tests, diagnostic-console tests, feature-parity checks, browser/AudioWorklet syntax and preset-bank schema validation. CodeQL for the current head is still running. No iPhone or FM-1 listening test has been performed.
 
 ## 1. Product boundary
 
@@ -27,7 +27,7 @@ The following modules are present in `main` or are added by this PR #13 branch, 
 | Module | Current shared implementation | Important limitation |
 |---|---|---|
 | Scale quantization and target-note slew | `fm1_pitch.c` | F0 estimator is a separate shared module |
-| YIN F0 estimator | `fm1_pitch_detector.c` | Shared first-pass port on this branch; hardware voice/noise listening validation pending |
+| YIN F0 estimator | `fm1_pitch_detector.c` | Shared first-pass port on this branch; 16 KiB static state plus per-frame difference/CMND work; hardware voice/noise listening validation and MCU CPU profiling pending |
 | Voiced-confidence / octave-jump guard | `fm1_pitch.c` | Guards the shared detector output; it remains a separate stage from F0 estimation |
 | Dual-head pitch shifter | `fm1_pitch_shifter.c` | Time-domain first pass; formant preservation and vocal quality are not established |
 | Input gain, 70 Hz HPF, gate and compressor | `fm1_dynamics.c` | Current parameter set is intentionally compact |
