@@ -4,6 +4,7 @@
 #include "fm1_sequence.h"
 #include "fm1_pitch_shifter.h"
 #include "fm1_dynamics.h"
+#include "fm1_eq.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -13,6 +14,7 @@ static Fm1PitchSlew pitch_state;
 static Fm1PitchShifter pitch_shifter;
 static Fm1PitchGuard pitch_guard;
 static Fm1DynamicsState dynamics_state;
+static Fm1EqState eq_state;
 
 void fm1_wasm_pitch_guard_reset(void)
 {
@@ -71,6 +73,27 @@ void fm1_wasm_dynamics_reset(void)
 float fm1_wasm_dynamics_process(float input)
 {
     return fm1_dynamics_process(&dynamics_state, input);
+}
+
+int fm1_wasm_eq_configure(unsigned sample_rate,
+                              unsigned highpass,
+                              unsigned low_mid,
+                              unsigned presence,
+                              unsigned air)
+{
+    if (eq_state.initialized == 0u) fm1_eq_init(&eq_state);
+    return fm1_eq_configure(&eq_state, (uint32_t)sample_rate,
+                            highpass, low_mid, presence, air);
+}
+
+void fm1_wasm_eq_reset(void)
+{
+    fm1_eq_reset(&eq_state);
+}
+
+float fm1_wasm_eq_process(float input)
+{
+    return fm1_eq_process(&eq_state, input);
 }
 
 int fm1_wasm_quantize_midi(int midi_note, unsigned root_pc, unsigned scale_mask)
