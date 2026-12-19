@@ -215,11 +215,13 @@ int fm1_fw_runtime_filter_pitch(Fm1FirmwareRuntime *runtime,
     float min_hz = 0.0f, max_hz = 0.0f;
     (void)fm1_pitch_profile_range_bounds(runtime->pitch_profile.source_range, &min_hz, &max_hz);
     if (!isfinite(hz) || hz < min_hz || hz > max_hz) {
+        /*
+         * A candidate outside the selected source range is not evidence of
+         * silence. Preserve the voiced/jump history so a brief octave
+         * excursion cannot force a fresh pitch acquisition on the next frame.
+         * A true unvoiced decision is still handled by fm1_pitch_guard_filter.
+         */
         if (out_hz != NULL) *out_hz = 0.0f;
-        runtime->pitch_guard.voiced = 0u;
-        runtime->pitch_guard.last_hz = 0.0f;
-        runtime->pitch_guard.candidate_hz = 0.0f;
-        runtime->pitch_guard.jump_confirmations = 0u;
         return 0;
     }
     const float tracking = (float)runtime->pitch_profile.tracking / 100.0f;
