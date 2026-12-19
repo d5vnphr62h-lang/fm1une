@@ -5,6 +5,7 @@
 #include "fm1_pitch_shifter.h"
 #include "fm1_dynamics.h"
 #include "fm1_eq.h"
+#include "fm1_deesser.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -15,6 +16,7 @@ static Fm1PitchShifter pitch_shifter;
 static Fm1PitchGuard pitch_guard;
 static Fm1DynamicsState dynamics_state;
 static Fm1EqState eq_state;
+static Fm1DeEsserState deesser_state;
 
 void fm1_wasm_pitch_guard_reset(void)
 {
@@ -73,6 +75,23 @@ void fm1_wasm_dynamics_reset(void)
 float fm1_wasm_dynamics_process(float input)
 {
     return fm1_dynamics_process(&dynamics_state, input);
+}
+
+int fm1_wasm_deesser_configure(unsigned sample_rate, unsigned threshold, unsigned frequency, unsigned amount, unsigned enabled)
+{
+    if (deesser_state.initialized == 0u) fm1_deesser_init(&deesser_state);
+    return fm1_deesser_configure(&deesser_state, (uint32_t)sample_rate,
+                                 threshold, frequency, amount, enabled);
+}
+
+void fm1_wasm_deesser_reset(void)
+{
+    fm1_deesser_reset(&deesser_state);
+}
+
+float fm1_wasm_deesser_process(float input)
+{
+    return fm1_deesser_process(&deesser_state, input);
 }
 
 int fm1_wasm_eq_configure(unsigned sample_rate,
