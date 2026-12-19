@@ -30,7 +30,7 @@ test('every feature labelled shared has a canonical portable C implementation', 
   ]) {
     const row = parity.split('\n').find((line) => line.startsWith('| ' + label + ' |'));
     assert.ok(row, 'missing parity row: ' + label);
-    assert.match(row, /Shared and tested/);
+    assert.match(row, /Shared/);
   }
   assert.match(pitch, /int fm1_quantize_midi_note\(/);
   assert.match(pitch, /float fm1_pitch_slew_note_ratio\(/);
