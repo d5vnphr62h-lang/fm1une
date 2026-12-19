@@ -348,6 +348,7 @@ function startAudio({forceRestart=false,deviceId=state.deviceId}={}){
   const Ctx=window.AudioContext||window.webkitAudioContext;
   if(!Ctx){setStatus('WEB AUDIO UNAVAILABLE');return Promise.resolve(false);}
 
+  state.starting=true;
   const task=(async()=>{
     let micPromise=null;
     try{
@@ -438,7 +439,6 @@ function startAudio({forceRestart=false,deviceId=state.deviceId}={}){
       return false;
     }
   })();
-  state.starting=true;
   const wrapped=task.finally(()=>{if(audioStartPromise===wrapped)audioStartPromise=null;});
   audioStartPromise=wrapped;
   return wrapped;
@@ -555,7 +555,7 @@ function bindUi(){
     scheduleInputChain({startMic:false}).catch(error=>{$('engine-status').textContent='CHAIN PLAN ERROR · '+error.message;});
   });
   $('feedback-button').addEventListener('click',()=>setFeedback(!state.feedbackEnabled));
-  $('output-route').addEventListener('change',e=>{const route=e.target.value;$('engine-status').textContent=route==='system'?'OUTPUT ROUTED BY IOS / BROWSER':route==='speaker'?'SELECT SPEAKER IN IOS OUTPUT ROUTER':'SELECT BLUETOOTH IN IOS OUTPUT ROUTER';});
+  $('output-route').addEventListener('change',e=>{const route=e.target.value;state.wiredHeadphonesConfirmed=false;if(state.monitorEnabled&&state.sourceMode==='mic')setMonitor(false);$('engine-status').textContent=route==='system'?'OUTPUT ROUTED BY IOS / BROWSER · CONFIRM HEADPHONES AGAIN FOR MONITOR':route==='speaker'?'SPEAKER ROUTE SELECTED · LIVE MIC MONITOR DISABLED':'BLUETOOTH ROUTE SELECTED · CONFIRM A SAFE HEADPHONE ROUTE BEFORE MONITOR';});
   $('bypass-button').addEventListener('click',()=>setBypass(!state.bypass));
   $('midi-connect').addEventListener('click',connectMidi);
   ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup','seqBpm','seqSwing','seqLength','seqLoop'].forEach(id=>$(id).addEventListener('input',()=>{syncControls();sendCc(id,$(id).value);}));
