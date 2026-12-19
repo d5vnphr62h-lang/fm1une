@@ -257,3 +257,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 #midi-port-hint{grid-column:1/-1;margin:0;color:#aab4bf;font-size:9px}
 .state-controls input[type=range]{display:none}
 @media(max-width:700px){.midi-port-panel{right:4px;grid-template-columns:1fr}.midi-port-panel label{font-size:8px}}
+
+/* Diagnostics are a collapsible overlay; the DIAG trigger remains in the media strip. */
+.output-route-note strong{font-size:10px;font-weight:800;letter-spacing:.06em;color:var(--ivory)}
+#diag-toggle{border-color:#9b744e;color:#f0d2b2}
