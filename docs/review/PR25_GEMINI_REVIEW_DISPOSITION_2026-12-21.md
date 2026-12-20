@@ -17,3 +17,14 @@ Date: 2026-12-21
 
 ## Validation
 Source update only. No make test, ASan/UBSan, target MCU benchmark, iPhone test or physical FM-1 test is claimed. PR remains Draft and unmerged.
+
+## Follow-up hardening (same Draft PR)
+
+- F-03: documented that Fm1AudioInput is a control-plane object and is not thread-safe. Mutations must be serialized; the realtime callback must not read the mutable control object. Added Fm1AudioInputSnapshot and a copy helper so the adapter can hand the audio thread an immutable per-session value at a block boundary. This helper is not itself a lock-free publication mechanism; caller serialization is still required.
+- F-03: configure() now rejects reconfiguration while STREAMING, preventing format/source mutation underneath an active callback.
+- FM1_USB_HOST: configure() rejects this reserved source until exact FM-1 USB-host audio-in support is demonstrated.
+- F-05: removed the two 1024-float arrays from Fm1FirmwareRuntime. Added caller-owned Fm1PitchDetectWorkspace (8 KiB) and passed it explicitly to runtime pitch detection. The platform integrator must place this workspace in static/BSS or a dedicated audio arena, not on a small callback stack.
+- Tests now cover live-reconfiguration rejection, generation increments across stop/source-change, reserved USB-host rejection and immutable snapshot content.
+
+## Remaining lifecycle limitation
+The portable layer intentionally does not implement a cross-thread atomic/double-buffer publication primitive. The eventual platform adapter must choose a target-appropriate publication strategy (e.g. critical-section-protected pointer swap or lock-free double buffer with explicit ownership) and test it under concurrent load. Do not call the snapshot-copy helper concurrently with mutation.
