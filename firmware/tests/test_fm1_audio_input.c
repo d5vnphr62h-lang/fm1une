@@ -46,6 +46,11 @@ int main(void)
     assert(input.generation == generation + 2u);
     assert(input.state == FM1_AUDIO_STATE_READY);
     assert(!fm1_audio_input_is_live(&input));
+    Fm1AudioInputSnapshot snapshot;
+    assert(fm1_audio_input_make_snapshot(&input, &snapshot));
+    assert(snapshot.source == FM1_AUDIO_SOURCE_USB_C_MIC);
+    assert(snapshot.state == FM1_AUDIO_STATE_READY);
+    assert(snapshot.generation == input.generation);
 
     assert(fm1_audio_input_start(&input));
     generation = input.generation;
