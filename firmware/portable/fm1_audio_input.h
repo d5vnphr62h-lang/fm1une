@@ -40,8 +40,14 @@ typedef struct {
     uint32_t dropped_blocks;
 } Fm1AudioInput;
 
-/* Portable source/session model. This does not enumerate USB devices or own a
- * platform audio driver; platform adapters feed validated PCM blocks to DSP. */
+/* Control-plane session model only; this struct is NOT thread-safe.
+ * The owner must serialize init/configure/start/stop and telemetry mutations.
+ * Do not mutate it from UI while the realtime callback reads it. Publish an
+ * immutable per-session snapshot to the audio thread at a block boundary.
+ *
+ * Counters are cumulative diagnostics and are not reset by configure().
+ * FM1_USB_HOST is reserved/unvalidated and configure() rejects it until the
+ * exact FM-1 board/SDK audio-input capability is demonstrated. */
 void fm1_audio_input_init(Fm1AudioInput *input);
 int fm1_audio_input_configure(Fm1AudioInput *input,
                               Fm1AudioSource source,
