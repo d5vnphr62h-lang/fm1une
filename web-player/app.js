@@ -303,7 +303,8 @@ async function startAudio(){
   if(!window.isSecureContext){setStatus('HTTPS REQUIRED');return;}
   const Ctx=window.AudioContext||window.webkitAudioContext;
   if(!Ctx){setStatus('WEB AUDIO UNAVAILABLE');return;}
-  const micCapability=getMicCapability();\n  if(state.sourceMode==='mic'&&!micCapability.hasGetUserMedia){
+  const micCapability=getMicCapability();
+  if(state.sourceMode==='mic'&&!micCapability.hasGetUserMedia){
     setStatus('MIC API UNAVAILABLE IN THIS BROWSER');
     $('audio-status').textContent='MIC CAPTURE NOT EXPOSED BY HOST';
     $('engine-status').textContent='OPEN THIS PAGE IN A BROWSER WITH MICROPHONE ACCESS';
@@ -396,14 +397,34 @@ function setBypass(on,transmit=true){
   state.bypass=Boolean(on);$('bypass-button').setAttribute('aria-pressed',String(on));
   $('bypass-button').textContent=on?'BYPASS ON':'BYPASS';if(transmit)sendCc('bypass',on?1:0);syncWorkletParams();drawTft();
 }
-async function connectMidi(){
-  if(!navigator.requestMIDIAccess){$('midi-status').textContent='WEB MIDI UNAVAILABLE';return;}
+async function setMidiCapabilityStatus(kind,detail){
+  $('midi-status').textContent=detail;
+  $('midi-connect').textContent=kind;
+  $('midi-connect').title=detail;
+  $('midi-connect').setAttribute('aria-label',detail);
+  $('midi-led').classList.toggle('on',kind==='MIDI READY');
+}
+function connectMidi(){
+  if(!navigator.requestMIDIAccess){
+    midiAccess=null;midiOutput=null;
+    midiInputs.forEach(port=>{port.onmidimessage=null;});
+    midiInputs=[];
+    setMidiCapabilityStatus('NO WEB MIDI','WEB MIDI UNAVAILABLE · USE ANDROID CHROME / DESKTOP OR A NATIVE iOS MIDI HOST');
+    $('midi-input-select').replaceChildren(new Option('NOT SUPPORTED BY BROWSER',''));
+    $('midi-output-select').replaceChildren(new Option('NOT SUPPORTED BY BROWSER',''));
+    $('midi-input-select').disabled=true;$('midi-output-select').disabled=true;
+    return;
+  }
+  $('midi-connect').textContent='REQUESTING…';
+  $('midi-status').textContent='REQUESTING MIDI ACCESS';
+  $('midi-connect').setAttribute('aria-label','Requesting Web MIDI access');
   try{
-    midiAccess=await navigator.requestMIDIAccess({sysex:false});refreshMidi();
+    midiAccess=await navigator.requestMIDIAccess({sysex:false});
+    refreshMidi();
     midiAccess.onstatechange=refreshMidi;
   }catch(e){
-    $('midi-status').textContent=e.name==='NotAllowedError'?'MIDI PERMISSION DENIED':'MIDI ERROR · '+e.name;
-    $('midi-led').classList.remove('on');
+    const detail=e.name==='NotAllowedError'?'MIDI PERMISSION DENIED · ALLOW MIDI ACCESS':'MIDI ERROR · '+e.name;
+    setMidiCapabilityStatus('MIDI ERROR',detail);
   }
 }
 function updateMidiSelect(select,ports,selectedId,kind){
@@ -428,8 +449,12 @@ function refreshMidi(){
   midiInputs.forEach(i=>i.onmidimessage=onMidiMessage);
   midiOutput=outputs.find(port=>String(port.id??'')===selectedMidiOutputId)||null;
   $('midi-led').classList.toggle('on',Boolean(midiInputs.length||midiOutput));
-  $('midi-status').textContent=(midiInputs.length?'IN READY':'NO IN')+' / '+(midiOutput?'OUT READY':'SELECT OUT');
-  $('midi-connect').textContent='MIDI '+(midiInputs.length||midiOutput?'CONNECTED':'OFFLINE');
+  const detail=(midiInputs.length?'IN READY':'NO IN')+' / '+(midiOutput?'OUT READY':'SELECT OUT');
+  $('midi-status').textContent=detail;
+  $('midi-connect').textContent=midiInputs.length&&midiOutput?'MIDI READY':'SELECT PORTS';
+  $('midi-connect').title=detail;
+  $('midi-connect').setAttribute('aria-label','Web MIDI available. '+detail);
+  $('midi-led').classList.toggle('on',Boolean(midiInputs.length||midiOutput));
 }
 function onMidiMessage(event){
   const [status,data1,data2]=event.data,kind=status&0xF0,channel=status&0x0F;
@@ -489,6 +514,7 @@ function bindUi(){
   window.addEventListener('pagehide',()=>{releaseAllNotes();stopAudio();});
 }
 buildKeybed();bindKnobs();bindUtilityKnobs();bindUi();syncControls();setPage('HOME');loadPreset(0);fit();drawTft();
+if(!navigator.requestMIDIAccess){setMidiCapabilityStatus('NO WEB MIDI','WEB MIDI UNAVAILABLE · USE ANDROID CHROME / DESKTOP OR A NATIVE iOS MIDI HOST');}
 addEventListener('resize',fit);addEventListener('orientationchange',fit);
 
 // Opt-in diagnostics use the actual FM1UNE worklet and a read-only live-app snapshot.
