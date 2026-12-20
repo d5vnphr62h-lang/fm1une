@@ -18,3 +18,8 @@ Ook als branch: `claude/fixes-on-pr14-2026-12-19`.
 
 ## Update 2026-12-19 23:08 (zie `feedback/results/2026-12-19_claude_recheck.md`)
 PR #16 bevat inhoudelijk patch 0001–0003 (eigen herimplementatie); patch 0004 (dB-meter) ontbreekt daar en past apart op PR #16 (🟢). De PR #11-patch past nog op de huidige PR #11-kop (🟢).
+
+## Update 2026-12-20 (zie `feedback/results/2026-12-20_claude_no-output-and-midi.md`)
+| Patch | Bevinding | Bewijs |
+|---|---|---|
+| `pr16/0001-…` MONITOR-uit-status, MIDI-RX-monitor, noten op elk kanaal (toepassen op PR #16) | F7 geen geluid uit, F8/F9 knoppen/MIDI | 🟢 syntax + 7 testbestanden; ⬜ toestel, ⬜ eigen test voor nieuwe logica |

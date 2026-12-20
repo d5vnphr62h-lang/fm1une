@@ -1,0 +1,31 @@
+# Bewijs bij 2026-12-20_claude_no-output-and-midi.md — PR16 @ 4986f59
+
+## app.js: monitor-poort (setMonitor) en bevestiging (monitor-knop)
+604:    $('engine-status').textContent='MONITOR BLOCKED · CONFIRM WIRED HEADPHONES FIRST';
+712:      if(!window.confirm('Bevestig dat een bedrade hoofdtelefoon is aangesloten. Monitoring via de luidspreker kan feedback veroorzaken.'))return;
+713:      state.wiredHeadphonesConfirmed=true;
+
+## worklet: uitvoer alleen als monitorEnabled, opnamebus altijd
+471:      if (output) output[i] = audible ? capture : 0;
+473:      if (recordOutput) recordOutput[i] = capture;
+
+## app.js: MIDI-kanaalfilter en CC-tabel
+112:const MIDI_CHANNEL = 0;
+131:const CC = {root:20,scale:21,retune:22,flex:23,humanize:24,vibrato:25,inputGain:27,outputLevel:28,bypass:29,eqHighpass:30,eqLowMid:31,eqPresence:32,eqAir:33
+653:  if(channel!==MIDI_CHANNEL)return;
+
+## adapter-integratie: bestand/import aanwezig? (main, PR11, PR16)
+origin/main: bestand=0 import-in-app.js=0
+refs/remotes/pr/11: bestand=1 import-in-app.js=1
+refs/remotes/pr/16: bestand=0 import-in-app.js=0
+
+## docs (PR11): stock vs RemoteFM1
+25:Stock is the default. All incoming Note On/Off messages remain ordinary musical notes on their original MIDI channel, including channels 15 and 16. The adapter does not assume stock V16 transmits encoder or button events.
+33:- channel 16, notes 53–79: 27 musical keys;
+35:- channel 15, CC16–22: seven encoders;
+
+## merge PR11 -> PR16 (conflicten)
+.github/workflows/ci.yml
+web-player/app.js
+web-player/index.html
+web-player/style.css
