@@ -200,8 +200,12 @@ int fm1_fw_runtime_detect_pitch(Fm1FirmwareRuntime *runtime,
                                 uint32_t sample_rate,
                                 Fm1PitchEstimate *estimate)
 {
-    if (runtime == NULL || workspace == NULL || estimate == NULL ||
-        sample_count > 2048u) return 0;
+    if (estimate == NULL) return 0;
+    estimate->frequency_hz = 0.0f;
+    estimate->confidence = 0.0f;
+    estimate->rms = 0.0f;
+    estimate->voiced = 0u;
+    if (runtime == NULL || workspace == NULL || sample_count > 2048u) return 0;
     return fm1_pitch_detect_yin(samples, sample_count, sample_rate,
                                 workspace->difference,
                                 workspace->cmnd, 1024u, estimate);
