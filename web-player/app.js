@@ -3,7 +3,7 @@ import { Fm1LiveVoiceController, inspectAudioInputTrack } from './live-voice-con
 import { sanitizePitchProfileParams, setPitchNoteBypassed, isPitchNoteBypassed } from './pitch-profile-controls.mjs';
 import { buildVoiceHostPlan } from './voice-host-plan.mjs';
 import { decodeFm1Encoder } from './fm1-control-map.mjs';
-import { decodeRemoteFm1Message } from './fm1-remote-profile.mjs';
+import { decodeRemoteFm1Message, REMOTEFM1_BUTTON_ACTIONS } from './fm1-remote-profile.mjs';
 import { createFm1NativeMidiAccess, isFm1NativeMidiBridge } from './fm1-native-midi-bridge.mjs';
 const WHITE = [48,50,52,53,55,57,59,60,62,64,65,67,69,71,72,74];
 const BLACK = [[49,6.25,'OP1'],[51,12.5,'OP2'],[54,18.75,'OP3'],[56,31.25,'OP4'],[58,37.5,'OP5'],[61,50,'OP6'],[63,56.25,'PIT'],[66,62.5,'GLD'],[68,75,'MONO'],[70,81.25,'POLY'],[73,93.75,'']];
@@ -693,12 +693,12 @@ function setRemoteFm1Profile(profile){
   diagEvent('MIDI_PROFILE',true,'profile='+remoteFm1Profile);
 }
 function dispatchRemoteFm1Button(name){
-  const pages={FX:'FX',SEL:'NOTES',ENV:'ENV',LFO:'VIBE',EDIT:'FORM',GLO:'GLO',HOME:'HOME',ARP:'HARM',SEQ:'SEQ'};
-  if(name==='OCT-'){adjustControl('voiceTranspose',-1);return;}
-  if(name==='OCT+'){adjustControl('voiceTranspose',1);return;}
-  if(name==='SAVE'){saveUserPreset();return;}
-  if(name==='PLAY/STOP'){$('start-button').click();return;}
-  if(pages[name])setPage(pages[name]);
+  const action=REMOTEFM1_BUTTON_ACTIONS[name];
+  if(action==='octave-down'){adjustControl('voiceTranspose',-1);return;}
+  if(action==='octave-up'){adjustControl('voiceTranspose',1);return;}
+  if(action==='save'){saveUserPreset();return;}
+  if(action==='transport'){$('start-button').click();return;}
+  if(action)setPage(action);
 }
 function dispatchRemoteFm1Encoder(event){
   const delta=Math.trunc(event.delta||0);
