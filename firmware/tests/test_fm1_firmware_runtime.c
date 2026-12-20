@@ -13,6 +13,7 @@ int main(void)
         .dt_s = 0.005f
     };
     Fm1FirmwareRuntime runtime;
+    static Fm1PitchDetectWorkspace pitch_workspace;
     fm1_fw_runtime_init(&runtime, &c_major);
     assert(fm1_fw_runtime_quantize_midi(&runtime, 61) == 60);
 
@@ -90,7 +91,7 @@ int main(void)
                                         220.0f * (float)i / 48000.0f);
     }
     Fm1PitchEstimate estimate;
-    assert(fm1_fw_runtime_detect_pitch(&runtime, detector_frame, 2048u,
+    assert(fm1_fw_runtime_detect_pitch(&runtime, &pitch_workspace, detector_frame, 2048u,
                                        48000u, &estimate) == 1);
     assert(estimate.voiced == 1u);
     assert(fabsf(estimate.frequency_hz - 220.0f) < 2.0f);
