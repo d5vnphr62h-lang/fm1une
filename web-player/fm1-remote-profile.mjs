@@ -7,7 +7,7 @@ export const REMOTEFM1_BUTTONS = Object.freeze([
   'OCT-', 'OCT+', 'FX', 'SEL', 'ENV', 'LFO', 'EDIT',
   'GLO', 'HOME', 'SAVE', 'ARP', 'SEQ', 'PLAY/STOP'
 ]);
-export const REMOTEFM1_ENCODERS = Object.freeze([
+export const REMOTEFM1_BUTTON_ACTIONS = Object.freeze({\n  'OCT-': 'octave-down', 'OCT+': 'octave-up', FX: 'FX', SEL: 'NOTES',\n  ENV: 'ENV', LFO: 'VIBE', EDIT: 'FORM', GLO: 'GLO', HOME: 'HOME',\n  SAVE: 'save', ARP: 'HARM', SEQ: 'SEQ', 'PLAY/STOP': 'transport'\n});\nexport const REMOTEFM1_ENCODERS = Object.freeze([
   'select', 'algorithm', 'presets', 'k1', 'k2', 'k3', 'k4'
 ]);
 
