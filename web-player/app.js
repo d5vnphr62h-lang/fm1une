@@ -3,6 +3,7 @@ import { Fm1LiveVoiceController, inspectAudioInputTrack } from './live-voice-con
 import { sanitizePitchProfileParams, setPitchNoteBypassed, isPitchNoteBypassed } from './pitch-profile-controls.mjs';
 import { buildVoiceHostPlan } from './voice-host-plan.mjs';
 import { decodeFm1Encoder } from './fm1-control-map.mjs';
+import { decodeFm1Message } from './fm1-midi-adapter.mjs';
 const WHITE = [48,50,52,53,55,57,59,60,62,64,65,67,69,71,72,74];
 const BLACK = [[49,6.25,'OP1'],[51,12.5,'OP2'],[54,18.75,'OP3'],[56,31.25,'OP4'],[58,37.5,'OP5'],[61,50,'OP6'],[63,56.25,'PIT'],[66,62.5,'GLD'],[68,75,'MONO'],[70,81.25,'POLY'],[73,93.75,'']];
 
@@ -648,7 +649,7 @@ function refreshMidi(){
   $('midi-connect').textContent='MIDI READY';
   $('midi-port-hint').textContent=midiInput&&midiOutput?'FM-1 IN/OUT selected · channel 1':'Select the FM-1 input and output explicitly.';
 }
-let midiRxCount=0,midiRxLast=0;
+let midiRxCount=0,midiRxLast=0,fm1Profile='stock';
 /* Ruwe ontvangstmonitor, vóór elke filtering: toont of de FM-1 überhaupt iets stuurt en op welk kanaal. */
 function noteMidiActivity(status,data1,data2){
   if(status>=0xF8)return; /* klok/active-sensing negeren */
@@ -657,12 +658,43 @@ function noteMidiActivity(status,data1,data2){
   const kinds={0x80:'OFF',0x90:'ON',0xA0:'AT',0xB0:'CC',0xC0:'PC',0xD0:'CP',0xE0:'PB'};
   $('midi-port-hint').textContent='RX #'+midiRxCount+' CH'+((status&0x0F)+1)+' '+(kinds[status&0xF0]||'0x'+status.toString(16))+' '+data1+(data2===undefined?'':' '+data2);
 }
+/* RemoteFM1-profiel (opt-in): decodeert toetsen (ch16), knoppen/encoders/master (ch15) via fm1-midi-adapter.mjs. */
+const fm1DecodeState={};
+function dispatchFm1Button(name){
+  const pages={FX:'FX',SEL:'PITCH',ENV:'ENV',LFO:'ECHO',EDIT:'EQ',GLO:'MIDI',HOME:'HOME',ARP:'ARP',SEQ:'SEQ'};
+  if(name==='OCT-'){$('oct-down').click();return;}
+  if(name==='OCT+'){$('oct-up').click();return;}
+  if(name==='PLAY'){if(state.page==='SEQ')toggleSequence();else state.running?stopAudio():startAudio();return;}
+  if(name==='REC'){state.recording?stopRecording():startRecording();return;}
+  if(name==='SAVE'){saveUserPreset();return;}
+  if(pages[name])setPage(pages[name]);
+}
+function dispatchFm1Encoder(ev){
+  const raw=Number(ev.delta)||0;if(!raw)return;
+  const d=Math.sign(raw)*Math.min(8,Math.abs(raw));
+  const name=ev.name;
+  if(name==='presets'){loadPreset(selectedPreset+Math.sign(d));return;}
+  if(name==='select'){selectedParameter=(selectedParameter+Math.sign(d)+4)%4;$('engine-status').textContent='SELECTED KNOB '+(selectedParameter+1);return;}
+  if(name==='algorithm'){state.pitchMode=state.pitchMode==='smooth'?'edge':'smooth';syncWorkletParams();sendCc('pitchMode',state.pitchMode);drawTft();return;}
+  const i=Number(String(name).replace('k',''))-1;
+  if(i>=0&&i<4){const ids=PAGE_KNOBS[state.page]||PAGE_KNOBS.HOME;if(ids[i])adjustControl(ids[i],d);}
+}
+function handleRemoteFm1(data){
+  const ev=decodeFm1Message(data,{profile:'remotefm1',mode:'rel64'},fm1DecodeState);
+  if(!ev||ev.type==='other'||ev.type==='note'||ev.type==='modwheel'||ev.type==='bend')return false;
+  if(ev.type==='key'){const id='fm1:'+ev.ch+':'+ev.note;if(ev.on)holdNote(id,ev.note,'midi');else releaseNote(id);return true;}
+  if(ev.type==='btn'){if(ev.on)dispatchFm1Button(ev.name);return true;}
+  if(ev.type==='enc'){dispatchFm1Encoder(ev);return true;}
+  if(ev.type==='master'){const el=$('outputLevel');if(el){el.value=String(Math.round(ev.value*127));syncControls();}return true;}
+  return false;
+}
 function onMidiMessage(event){
   if(!midiInput)return;
   const [status,data1,data2]=event.data,kind=status&0xF0,channel=status&0x0F;
   noteMidiActivity(status,data1,data2);
   const isNote=kind===0x80||kind===0x90;
   /* CC blijft op kanaal 1 (app-eigen CC-tabel); noten van elk kanaal: de FM-1 kan toetsen op kanaal 15/16 sturen. */
+  if(fm1Profile==='remotefm1'&&handleRemoteFm1(event.data))return;
   if(channel!==MIDI_CHANNEL&&!isNote)return;
   if(midiInput.id===midiOutput?.id){const sent=recentMidiTx.get([status,data1,data2].join(','));if(sent&&Date.now()-sent<100)return;}
   if(kind===0x90&&data2>0){if(state.pitchMidiTarget)holdNote('midi:'+channel+':'+data1,data1,'midi');return;}
@@ -733,6 +765,7 @@ function bindUi(){
   $('bypass-button').addEventListener('click',()=>setBypass(!state.bypass));
   $('midi-connect').addEventListener('click',connectMidi);
   $('midi-port-toggle').addEventListener('click',()=>{const panel=$('midi-port-panel');panel.hidden=!panel.hidden;$('midi-port-toggle').setAttribute('aria-expanded',String(!panel.hidden));});
+  $('midi-profile').addEventListener('change',e=>{fm1Profile=e.target.value;$('midi-port-hint').textContent='PROFILE '+fm1Profile.toUpperCase()+(fm1Profile==='remotefm1'?' · ch15 knoppen/encoders, ch16 toetsen':' · channel 1');});
   $('midi-input-port').addEventListener('change',e=>{selectedMidiInputId=e.target.value;refreshMidi();});
   $('midi-output-port').addEventListener('change',e=>{selectedMidiOutputId=e.target.value;refreshMidi();});
   ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup','seqBpm','seqSwing','seqLength','seqLoop',...EXT_CONTROL_IDS].forEach(id=>$(id).addEventListener('input',()=>{syncControls();sendCc(id,$(id).value);}));
