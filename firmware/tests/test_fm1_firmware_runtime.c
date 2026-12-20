@@ -100,6 +100,10 @@ int main(void)
     assert(fm1_fw_runtime_detect_pitch(&runtime, &pitch_workspace,
                                        detector_frame, 4096u, 48000u,
                                        &estimate) == 0);
+    assert(estimate.voiced == 0u);
+    assert(estimate.frequency_hz == 0.0f);
+    assert(estimate.confidence == 0.0f);
+    assert(estimate.rms == 0.0f);
 
     assert(fm1_fw_runtime_filter_pitch(&runtime, 440.0f, 0.95f, &guarded_hz) == 1);
     assert(fabsf(guarded_hz - 220.0f) < 0.001f);
