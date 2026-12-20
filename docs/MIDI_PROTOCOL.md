@@ -2,12 +2,18 @@
 
 This is a **project-level proposed mapping**, not a claim about stock M-VAVE FM-1 firmware, its factory CC assignments, or GarageBand behavior. The physical FM-1's outgoing CC numbers still need to be observed on hardware and may require a configurable remap. Do not treat this proposal as a verified stock-device contract.
 
+## RemoteFM1 opt-in profile (proposed mapping)
+
+The WebPlayer exposes an optional `REMOTE FM1` profile in PORTS. It is separate from the stock MIDI channel-1 profile and is disabled by default. The profile choice and explicitly selected MIDI port IDs are retained in browser-local storage; a temporarily disconnected selected port can be rebound when the same ID returns. In this proposal, channel 16 Note On/Off notes 53–79 represent the 27 musical keys; channel 15 note indices 0–12 represent OCT−, OCT+, FX, SEL, ENV, LFO, EDIT, GLO, HOME, SAVE, ARP, SEQ and PLAY/STOP; channel 15 CC 16–22 represent SELECT, ALGORITHM, PRESETS and KNOB1–4 using signed relative values centered on 64. MASTER uses channel 15 CC 7/39 as a 14-bit pair.
+
+This mapping is a software proposal only. The physical FM-1 firmware's exact message assignments have not been verified on hardware. REC is not included in the proposed physical button map. The app's separate on-screen REC control remains independent.
+
 ## Transport and channel
 
 - USB-MIDI 1.0 is the preferred wired control path where the FM-1 exposes a class-compliant MIDI port.
 - BLE-MIDI is optional; Android pairing, reconnection, and browser exposure require physical testing.
 - MIDI carries note/control data, not microphone audio.
-- The current browser prototype uses MIDI channel 1 only (status nibble 0). Other channels are ignored.
+- STOCK MIDI uses channel 1 only (status nibble 0). REMOTE FM1 is a separate, manually selected profile using the proposed channel 15/16 mapping above.
 - MIDI IN and MIDI OUT are selected independently in the PORTS panel. The browser does not automatically select the first device.
 - MIDI Target is enabled by default. Incoming Note On/Off from the selected input controls the pitch target. Disable MIDI Target on the NOTES page to ignore incoming note targets.
 
@@ -57,7 +63,7 @@ For CC 55–57, SELECT chooses which of the four harmony slots receives the cont
 - Incoming notes from the selected MIDI input become pitch targets when MIDI Target is enabled.
 - Incoming supported CC messages update the corresponding UI controls. They are not echoed automatically.
 - If the selected input and output share the same port ID, recent identical transmitted messages are filtered to reduce MIDI echo loops.
-- Changing or disconnecting a selected input releases notes owned by that input. Changing the output sends All Notes Off (CC 123) to the old output and resynchronizes the newly selected output.
+- Changing or disconnecting a selected input releases notes owned by that input. Changing the output sends All Notes Off (CC 123) to the old output and resynchronizes the newly selected output. RemoteFM1 keys use distinct note ownership IDs so Note Off releases only the matching held key.
 
 ## DSP and compatibility boundary
 

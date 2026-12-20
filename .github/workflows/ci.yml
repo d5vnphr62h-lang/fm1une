@@ -2,9 +2,9 @@ name: FM1U WebPlayer CI
 
 on:
   pull_request:
-    branches: [main, feat/live-input-gate-compressor, feat/portable-sequencer-core]
+    branches: [main, feat/live-input-gate-compressor, feat/portable-sequencer-core, feat/fm1-chain-orchestrator-2026-12-19, feat/autotune-ext-controls-2026-12-19]
   push:
-    branches: [main, feat/portable-sequencer-core, feat/shared-dsp-web-firmware, feat/fm1-chain-orchestrator-2026-12-19, feat/autotune-ext-controls-2026-12-19]
+    branches: [main, feat/portable-sequencer-core, feat/shared-dsp-web-firmware, feat/fm1-chain-orchestrator-2026-12-19, feat/autotune-ext-controls-2026-12-19, integrate/remote-fm1-pr16-audit-2026-12-20]
 
 permissions:
   contents: read
@@ -31,6 +31,7 @@ jobs:
           node --check web-player/pitch-profile-controls.mjs
           node --check web-player/voice-host-plan.mjs
           node --check web-player/fm1-control-map.mjs
+          node --check web-player/fm1-remote-profile.mjs
           node --check web-player/fm1-native-midi-bridge.mjs
           node --check web-player/worklet/fm1-media-processor.js
           node --check web-player/worklet/fm1-meter-fallback.js
@@ -57,6 +58,8 @@ jobs:
         run: node --test web-player/tests/native-midi-bridge.test.mjs
       - name: Test FM input-chain planner and live voice controller
         run: node --test web-player/tests/fm1-chain-planner.test.mjs web-player/tests/live-voice-controller.test.mjs web-player/tests/meter-fallback.test.mjs
+      - name: Test RemoteFM1 profile decoder and hardware mapping
+        run: node --test web-player/tests/fm1-remote-profile.test.mjs
       - name: Test pitch profile controls and FM1 control map
         run: node --test web-player/tests/pitch-profile-controls.test.mjs web-player/tests/fm1-control-map.test.mjs
       - name: Syntax-check diagnostic console
