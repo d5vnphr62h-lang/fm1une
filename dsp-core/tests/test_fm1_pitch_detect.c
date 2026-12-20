@@ -69,6 +69,26 @@ int main(void) {
         assert(fm1_pitch_detect_yin(samples,N,48000u,diff,cmnd,S,&e));
         assert(fabsf(e.frequency_hz-110.0f)<5.0f);
     }
+    {
+        /* Adversarial case: the second harmonic is five times stronger than
+         * the fundamental. First-threshold YIN selection used to report 220 Hz. */
+        for (size_t i=0;i<N;++i) {
+            const float phase=(float)(2.0*PI)*110.0f*(float)i/48000.0f;
+            samples[i]=0.10f*sinf(phase)+0.50f*sinf(2.0f*phase);
+        }
+        assert(fm1_pitch_detect_yin(samples,N,48000u,diff,cmnd,S,&e));
+        assert(fabsf(e.frequency_hz-110.0f)<3.0f);
+    }
+    {
+        /* Dominant third harmonic must not force a 3x pitch estimate. */
+        for (size_t i=0;i<N;++i) {
+            const float phase=(float)(2.0*PI)*110.0f*(float)i/48000.0f;
+            samples[i]=0.08f*sinf(phase)+0.08f*sinf(2.0f*phase)+
+                       0.56f*sinf(3.0f*phase);
+        }
+        assert(fm1_pitch_detect_yin(samples,N,48000u,diff,cmnd,S,&e));
+        assert(fabsf(e.frequency_hz-110.0f)<3.0f);
+    }
     puts("FM1 YIN pitch detector tests passed");
     return 0;
 }
