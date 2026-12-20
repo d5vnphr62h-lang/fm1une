@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { decodeRemoteFm1Message, REMOTEFM1_BUTTONS, REMOTEFM1_ENCODERS } from '../fm1-remote-profile.mjs';
+import { decodeRemoteFm1Message, REMOTEFM1_BUTTONS, REMOTEFM1_BUTTON_ACTIONS, REMOTEFM1_ENCODERS } from '../fm1-remote-profile.mjs';
 
 test('RemoteFM1 exposes exactly 27 musical key notes with Note On and Note Off', () => {
   const state = {};
@@ -18,7 +18,7 @@ test('RemoteFM1 exposes exactly 27 musical key notes with Note On and Note Off',
 });
 
 test('RemoteFM1 button map has 13 defined controls and handles press/release', () => {
-  assert.equal(REMOTEFM1_BUTTONS.length, 13);
+  assert.equal(REMOTEFM1_BUTTONS.length, 13);\n  assert.deepEqual(REMOTEFM1_BUTTON_ACTIONS, {\n    'OCT-':'octave-down','OCT+':'octave-up',FX:'FX',SEL:'NOTES',ENV:'ENV',LFO:'VIBE',EDIT:'FORM',GLO:'GLO',HOME:'HOME',SAVE:'save',ARP:'HARM',SEQ:'SEQ','PLAY/STOP':'transport'\n  });
   for (let index = 0; index < REMOTEFM1_BUTTONS.length; index++) {
     const name = REMOTEFM1_BUTTONS[index];
     assert.deepEqual(decodeRemoteFm1Message([0x9e, index, 127]),
