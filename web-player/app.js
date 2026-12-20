@@ -675,7 +675,7 @@ function refreshMidi(){
   $('midi-led').classList.toggle('on',Boolean(midiInput||midiOutput));
   $('midi-status').textContent=(midiInput?'IN '+midiInput.name:'NO IN')+' / '+(midiOutput?'OUT '+midiOutput.name:'NO OUT');
   $('midi-connect').textContent='MIDI READY';
-  $('midi-port-hint').textContent=midiInput&&midiOutput?'FM-1 IN/OUT selected · channel 1':'Select the FM-1 input and output explicitly.';
+  $('midi-port-hint').textContent=midiInput&&midiOutput?'FM-1 IN/OUT selected · '+(remoteFm1Profile==='remotefm1'?'REMOTE FM1 · ch15 controls / ch16 keys':'STOCK MIDI · channel 1'):'Select the FM-1 input and output explicitly.';
 }
 let midiRxLogged=0;
 let remoteFm1Profile='stock';
