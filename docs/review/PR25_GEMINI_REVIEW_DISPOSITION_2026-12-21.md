@@ -28,3 +28,20 @@ Source update only. No make test, ASan/UBSan, target MCU benchmark, iPhone test 
 
 ## Remaining lifecycle limitation
 The portable layer intentionally does not implement a cross-thread atomic/double-buffer publication primitive. The eventual platform adapter must choose a target-appropriate publication strategy (e.g. critical-section-protected pointer swap or lock-free double buffer with explicit ownership) and test it under concurrent load. Do not call the snapshot-copy helper concurrently with mutation.
+
+## Independent review follow-up — 2026-12-21 00:45 CET
+
+The second independent review identified additional edge cases. Changes made in response:
+
+- YIN difference calculation now uses stride 1 rather than stride 4. This removes the fixed decimation/aliasing approximation in the lag function. CPU cost increases; no target-MCU benchmark is available, so performance must be measured before selecting production block sizes.
+- Runtime pitch detection now explicitly rejects blocks larger than 2048 samples because its caller-owned workspace contains 1024 entries per scratch array. The lower-level YIN function remains capable of up to 8192 samples with a suitably sized caller workspace. Header comments now distinguish these limits.
+- Runtime EQ and dynamics wrappers explicitly sanitize non-finite inputs and outputs, rather than relying solely on DSP implementation details.
+- Audio-input tests now assert failed configuration leaves the initial session unchanged, and test mark_discontinuity() while STOPPED and STREAMING.
+- YIN tests now assert a short 256-sample/8 kHz 220 Hz frame, RMS just below/above 0.008, DC-only input rejection, and a 110 Hz fundamental with a second harmonic.
+- Runtime tests cover the 2048-frame workspace ceiling and NaN/Inf input sanitization for EQ/dynamics.
+
+Review dispositions / remaining points:
+- Stop retains the selected source and format while state becomes STOPPED. This is intentional session-selection state, not an active stream; a subsequent configure may replace it. A future adapter must stop/discard old queued PCM by generation.
+- Fm1AudioInputSnapshot is a control/session snapshot, not an audit snapshot: it intentionally omits cumulative discontinuities and dropped-block counters. Diagnostics should read those counters through the serialized control/telemetry path, not assume the callback snapshot is complete.
+- The portable snapshot copy still requires external serialization. No TSan or race test is claimed.
+- Still outstanding: vibrato, transient/noisy voiced segments, octave-error rejection, sample-rate transitions, concurrency tests, and CPU benchmark on the actual target MCU. No CI, ASan, UBSan, TSan or hardware result is asserted.
