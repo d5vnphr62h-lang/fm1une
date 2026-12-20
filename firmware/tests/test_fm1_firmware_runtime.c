@@ -200,6 +200,37 @@ int main(void)
     assert(fm1_fw_runtime_apply_midi_event(&runtime, &midi) == 1);
     assert(fm1_pitch_profile_is_note_bypassed(&runtime.pitch_profile, 69));
 
+    /* Paired CC 61/62 note-bypass updates must retain source ownership. */
+    midi.source = FM1_MIDI_SOURCE_USB;
+    midi.data1 = 61u;
+    midi.data2 = 69u;
+    assert(fm1_fw_runtime_apply_midi_event(&runtime, &midi) == 1);
+    midi.source = FM1_MIDI_SOURCE_BLE;
+    midi.data2 = 72u;
+    assert(fm1_fw_runtime_apply_midi_event(&runtime, &midi) == 1);
+    midi.source = FM1_MIDI_SOURCE_USB;
+    midi.data1 = 62u;
+    midi.data2 = 127u;
+    assert(fm1_fw_runtime_apply_midi_event(&runtime, &midi) == 1);
+    assert(fm1_pitch_profile_is_note_bypassed(&runtime.pitch_profile, 69));
+    assert(!fm1_pitch_profile_is_note_bypassed(&runtime.pitch_profile, 72));
+    midi.source = FM1_MIDI_SOURCE_BLE;
+    midi.data2 = 0u;
+    assert(fm1_fw_runtime_apply_midi_event(&runtime, &midi) == 1);
+    assert(!fm1_pitch_profile_is_note_bypassed(&runtime.pitch_profile, 72));
+
+    /* A source panic invalidates an incomplete CC 61/62 pair. */
+    midi.source = FM1_MIDI_SOURCE_USB;
+    midi.data1 = 61u;
+    midi.data2 = 74u;
+    assert(fm1_fw_runtime_apply_midi_event(&runtime, &midi) == 1);
+    midi.data1 = 120u;
+    assert(fm1_fw_runtime_apply_midi_event(&runtime, &midi) == 1);
+    midi.data1 = 62u;
+    midi.data2 = 127u;
+    assert(fm1_fw_runtime_apply_midi_event(&runtime, &midi) == 1);
+    assert(!fm1_pitch_profile_is_note_bypassed(&runtime.pitch_profile, 74));
+
     midi.type = FM1_MIDI_EVENT_ALL_NOTES_OFF;
     midi.source = FM1_MIDI_SOURCE_ALL;
     assert(fm1_fw_runtime_apply_midi_event(&runtime, &midi) == 1);
