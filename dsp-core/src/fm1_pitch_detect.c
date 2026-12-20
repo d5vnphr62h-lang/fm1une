@@ -40,12 +40,11 @@ int fm1_pitch_detect_yin(const float *samples, size_t sample_count,
         cmnd[lag] = 1.0f;
     }
 
-    /* Stride-4 remains a bounded-cost approximation. Compute all lags from
-     * one so the CMND denominator covers the full interval [1, tau]. */
-    const size_t stride = 4u;
+    /* Use every sample in the difference function. A coarse fixed stride can
+     * alias higher-frequency waveforms and bias the selected period. */
     for (size_t lag = 1u; lag <= max_lag; ++lag) {
         double sum = 0.0;
-        for (size_t i = 0; i < sample_count - max_lag; i += stride) {
+        for (size_t i = 0; i < sample_count - max_lag; ++i) {
             const double delta = (double)samples[i] - (double)samples[i + lag];
             sum += delta * delta;
         }
