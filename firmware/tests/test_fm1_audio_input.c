@@ -19,6 +19,10 @@ int main(void)
                                       &(Fm1AudioFormat){0u, 1u, 128u, 1u}));
     assert(!fm1_audio_input_configure(&input, FM1_AUDIO_SOURCE_PHONE_INPUT,
                                       &(Fm1AudioFormat){48000u, 3u, 128u, 1u}));
+    /* Failed reconfiguration must leave the last committed session untouched. */
+    assert(input.source == FM1_AUDIO_SOURCE_NONE);
+    assert(input.generation == 0u);
+    assert(input.format.sample_rate_hz == 0u);
 
     /* The phone microphone is a first-class source; no interface is required. */
     /* Direct FM-1 USB-host capture is reserved until hardware support is proven. */
@@ -58,7 +62,20 @@ int main(void)
     assert(input.state == FM1_AUDIO_STATE_STOPPED);
     assert(input.generation == generation + 1u);
 
+    const uint32_t stopped_generation = input.generation;
+    const uint32_t stopped_discontinuities = input.discontinuities;
     fm1_audio_input_mark_discontinuity(&input);
+    assert(input.state == FM1_AUDIO_STATE_STOPPED);
+    assert(input.generation == stopped_generation + 1u);
+    assert(input.discontinuities == stopped_discontinuities + 1u);
+
+    assert(fm1_audio_input_start(&input));
+    const uint32_t live_generation = input.generation;
+    const uint32_t live_discontinuities = input.discontinuities;
+    fm1_audio_input_mark_discontinuity(&input);
+    assert(input.state == FM1_AUDIO_STATE_STREAMING);
+    assert(input.generation == live_generation + 1u);
+    assert(input.discontinuities == live_discontinuities + 1u);
     fm1_audio_input_mark_drop(&input);
     assert(input.discontinuities >= 3u);
     assert(input.dropped_blocks == 1u);
