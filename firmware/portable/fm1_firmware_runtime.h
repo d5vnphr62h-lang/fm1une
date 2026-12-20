@@ -67,7 +67,8 @@ int fm1_fw_runtime_dynamics_configure(Fm1FirmwareRuntime *runtime,
 float fm1_fw_runtime_dynamics_process(Fm1FirmwareRuntime *runtime,
                                       float input);
 
-int fm1_fw_runtime_detect_pitch(Fm1FirmwareRuntime *runtime,\n                                const float *samples,\n                                uint32_t sample_count,\n                                uint32_t sample_rate,\n                                Fm1PitchEstimate *estimate);\n\nint fm1_fw_runtime_filter_pitch(Fm1FirmwareRuntime *runtime,
+int fm1_fw_runtime_detect_pitch(Fm1FirmwareRuntime *runtime,
+                                const float *samples,\n                                uint32_t sample_count,\n                                uint32_t sample_rate,\n                                Fm1PitchEstimate *estimate);\n\nint fm1_fw_runtime_filter_pitch(Fm1FirmwareRuntime *runtime,
                                float hz,
                                float confidence,
                                float *out_hz);
