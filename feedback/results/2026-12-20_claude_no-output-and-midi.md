@@ -38,3 +38,13 @@ Bewijs: 🟢 `node --check` + 7 JS-testbestanden groen (diag-console, feature-pa
 ## Vragen aan de eigenaar
 - Welke FM-1-firmware: stock of RemoteFM1?
 - MONITOR ingedrukt en dialoog bevestigd? MIDI CONNECT + poorten gekozen?
+
+## Update 2026-12-20 (na akkoord eigenaar): RemoteFM1-profiel in PR #16
+Volledige merge PR #11 → #16 is niet gedaan: PR #16 heeft eigen poortkeuze en native-bridge (8 conflicten in app.js), dus een merge zou beide MIDI-lagen door elkaar gooien (🟢 geprobeerd, afgebroken).
+In plaats daarvan: branch `claude/pr16-remotefm1-profile` (PR #16 + patch 0001 + patch 0002), patchbestand `feedback/patches/pr16/0002-…`.
+- `fm1-midi-adapter.mjs` (+ test, met master-CC-kanaalfix) uit PR #11 overgenomen; alleen `decodeFm1Message` wordt gebruikt.
+- Nieuwe keuzelijst PROFILE in het PORTS-paneel: STOCK (ch1, standaard) of REMOTE FM1.
+- Bij REMOTE FM1: toetsen ch16 → noten, knoppen ch15 (OCT±, PLAY, REC, SAVE, pagina's), encoders ch15 CC16–22 → k1–k4 / presets / select / algorithm, master CC7/39 → outputLevel.
+- CI: node --check + adapter-test toegevoegd.
+Bewijs: 🟢 `node --check` + 8 JS-testbestanden groen (adapter 10/10). ⬜ Dispatch-logica in app.js heeft geen eigen test; ⬜ niet op Android/iPhone/FM-1 geprobeerd; ⬜ wasm-tests niet draaibaar (geen emcc).
+Test voor de eigenaar: PORTS → kies FM-1 in/uit → PROFILE = REMOTE FM1 (alleen bij RemoteFM1-firmware) → draai een knop; de RX-regel toont wat binnenkomt.

@@ -1,0 +1,538 @@
+From d4dcc2b5fc612e38f2309be35cac1dec234f4827 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 20 Dec 2026 10:02:13 +0100
+Subject: [PATCH] feat(midi): opt-in RemoteFM1 profile on PR16 using
+ fm1-midi-adapter decoder
+
+Keys ch16, buttons/encoders/master ch15 now drive the web player when PROFILE=REMOTE FM1.
+Stock stays default (ch1). Adapter + test taken from PR #11; test channel fix included.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Wq7amFmA7Nr1EAmkXTWzz9
+---
+ .github/workflows/ci.yml                   |   2 +
+ web-player/app.js                          |  35 ++-
+ web-player/fm1-midi-adapter.mjs            | 279 +++++++++++++++++++++
+ web-player/index.html                      |   2 +-
+ web-player/tests/fm1-midi-adapter.test.mjs | 124 +++++++++
+ 5 files changed, 440 insertions(+), 2 deletions(-)
+ create mode 100644 web-player/fm1-midi-adapter.mjs
+ create mode 100644 web-player/tests/fm1-midi-adapter.test.mjs
+
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 617b579..3ba39eb 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -54,6 +54,8 @@ jobs:
+         run: node --test web-player/tests/diag-console.test.mjs
+       - name: Test FM input-chain planner and live voice controller
+         run: node --test web-player/tests/fm1-chain-planner.test.mjs web-player/tests/live-voice-controller.test.mjs web-player/tests/meter-fallback.test.mjs
++      - name: Test FM-1 MIDI adapter profiles
++        run: node --test web-player/tests/fm1-midi-adapter.test.mjs
+       - name: Test pitch profile controls and FM1 control map
+         run: node --test web-player/tests/pitch-profile-controls.test.mjs web-player/tests/fm1-control-map.test.mjs
+       - name: Syntax-check diagnostic console
+diff --git a/web-player/app.js b/web-player/app.js
+index be989c6..0c6e83e 100644
+--- a/web-player/app.js
++++ b/web-player/app.js
+@@ -3,6 +3,7 @@ import { Fm1LiveVoiceController, inspectAudioInputTrack } from './live-voice-con
+ import { sanitizePitchProfileParams, setPitchNoteBypassed, isPitchNoteBypassed } from './pitch-profile-controls.mjs';
+ import { buildVoiceHostPlan } from './voice-host-plan.mjs';
+ import { decodeFm1Encoder } from './fm1-control-map.mjs';
++import { decodeFm1Message } from './fm1-midi-adapter.mjs';
+ const WHITE = [48,50,52,53,55,57,59,60,62,64,65,67,69,71,72,74];
+ const BLACK = [[49,6.25,'OP1'],[51,12.5,'OP2'],[54,18.75,'OP3'],[56,31.25,'OP4'],[58,37.5,'OP5'],[61,50,'OP6'],[63,56.25,'PIT'],[66,62.5,'GLD'],[68,75,'MONO'],[70,81.25,'POLY'],[73,93.75,'']];
+ 
+@@ -648,7 +649,7 @@ function refreshMidi(){
+   $('midi-connect').textContent='MIDI READY';
+   $('midi-port-hint').textContent=midiInput&&midiOutput?'FM-1 IN/OUT selected · channel 1':'Select the FM-1 input and output explicitly.';
+ }
+-let midiRxCount=0,midiRxLast=0;
++let midiRxCount=0,midiRxLast=0,fm1Profile='stock';
+ /* Ruwe ontvangstmonitor, vóór elke filtering: toont of de FM-1 überhaupt iets stuurt en op welk kanaal. */
+ function noteMidiActivity(status,data1,data2){
+   if(status>=0xF8)return; /* klok/active-sensing negeren */
+@@ -657,12 +658,43 @@ function noteMidiActivity(status,data1,data2){
+   const kinds={0x80:'OFF',0x90:'ON',0xA0:'AT',0xB0:'CC',0xC0:'PC',0xD0:'CP',0xE0:'PB'};
+   $('midi-port-hint').textContent='RX #'+midiRxCount+' CH'+((status&0x0F)+1)+' '+(kinds[status&0xF0]||'0x'+status.toString(16))+' '+data1+(data2===undefined?'':' '+data2);
+ }
++/* RemoteFM1-profiel (opt-in): decodeert toetsen (ch16), knoppen/encoders/master (ch15) via fm1-midi-adapter.mjs. */
++const fm1DecodeState={};
++function dispatchFm1Button(name){
++  const pages={FX:'FX',SEL:'PITCH',ENV:'ENV',LFO:'ECHO',EDIT:'EQ',GLO:'MIDI',HOME:'HOME',ARP:'ARP',SEQ:'SEQ'};
++  if(name==='OCT-'){$('oct-down').click();return;}
++  if(name==='OCT+'){$('oct-up').click();return;}
++  if(name==='PLAY'){if(state.page==='SEQ')toggleSequence();else state.running?stopAudio():startAudio();return;}
++  if(name==='REC'){state.recording?stopRecording():startRecording();return;}
++  if(name==='SAVE'){saveUserPreset();return;}
++  if(pages[name])setPage(pages[name]);
++}
++function dispatchFm1Encoder(ev){
++  const raw=Number(ev.delta)||0;if(!raw)return;
++  const d=Math.sign(raw)*Math.min(8,Math.abs(raw));
++  const name=ev.name;
++  if(name==='presets'){loadPreset(selectedPreset+Math.sign(d));return;}
++  if(name==='select'){selectedParameter=(selectedParameter+Math.sign(d)+4)%4;$('engine-status').textContent='SELECTED KNOB '+(selectedParameter+1);return;}
++  if(name==='algorithm'){state.pitchMode=state.pitchMode==='smooth'?'edge':'smooth';syncWorkletParams();sendCc('pitchMode',state.pitchMode);drawTft();return;}
++  const i=Number(String(name).replace('k',''))-1;
++  if(i>=0&&i<4){const ids=PAGE_KNOBS[state.page]||PAGE_KNOBS.HOME;if(ids[i])adjustControl(ids[i],d);}
++}
++function handleRemoteFm1(data){
++  const ev=decodeFm1Message(data,{profile:'remotefm1',mode:'rel64'},fm1DecodeState);
++  if(!ev||ev.type==='other'||ev.type==='note'||ev.type==='modwheel'||ev.type==='bend')return false;
++  if(ev.type==='key'){const id='fm1:'+ev.ch+':'+ev.note;if(ev.on)holdNote(id,ev.note,'midi');else releaseNote(id);return true;}
++  if(ev.type==='btn'){if(ev.on)dispatchFm1Button(ev.name);return true;}
++  if(ev.type==='enc'){dispatchFm1Encoder(ev);return true;}
++  if(ev.type==='master'){const el=$('outputLevel');if(el){el.value=String(Math.round(ev.value*127));syncControls();}return true;}
++  return false;
++}
+ function onMidiMessage(event){
+   if(!midiInput)return;
+   const [status,data1,data2]=event.data,kind=status&0xF0,channel=status&0x0F;
+   noteMidiActivity(status,data1,data2);
+   const isNote=kind===0x80||kind===0x90;
+   /* CC blijft op kanaal 1 (app-eigen CC-tabel); noten van elk kanaal: de FM-1 kan toetsen op kanaal 15/16 sturen. */
++  if(fm1Profile==='remotefm1'&&handleRemoteFm1(event.data))return;
+   if(channel!==MIDI_CHANNEL&&!isNote)return;
+   if(midiInput.id===midiOutput?.id){const sent=recentMidiTx.get([status,data1,data2].join(','));if(sent&&Date.now()-sent<100)return;}
+   if(kind===0x90&&data2>0){if(state.pitchMidiTarget)holdNote('midi:'+channel+':'+data1,data1,'midi');return;}
+@@ -733,6 +765,7 @@ function bindUi(){
+   $('bypass-button').addEventListener('click',()=>setBypass(!state.bypass));
+   $('midi-connect').addEventListener('click',connectMidi);
+   $('midi-port-toggle').addEventListener('click',()=>{const panel=$('midi-port-panel');panel.hidden=!panel.hidden;$('midi-port-toggle').setAttribute('aria-expanded',String(!panel.hidden));});
++  $('midi-profile').addEventListener('change',e=>{fm1Profile=e.target.value;$('midi-port-hint').textContent='PROFILE '+fm1Profile.toUpperCase()+(fm1Profile==='remotefm1'?' · ch15 knoppen/encoders, ch16 toetsen':' · channel 1');});
+   $('midi-input-port').addEventListener('change',e=>{selectedMidiInputId=e.target.value;refreshMidi();});
+   $('midi-output-port').addEventListener('change',e=>{selectedMidiOutputId=e.target.value;refreshMidi();});
+   ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup','seqBpm','seqSwing','seqLength','seqLoop',...EXT_CONTROL_IDS].forEach(id=>$(id).addEventListener('input',()=>{syncControls();sendCc(id,$(id).value);}));
+diff --git a/web-player/fm1-midi-adapter.mjs b/web-player/fm1-midi-adapter.mjs
+new file mode 100644
+index 0000000..dea5897
+--- /dev/null
++++ b/web-player/fm1-midi-adapter.mjs
+@@ -0,0 +1,279 @@
++/* FM1UNE optional FM-1 MIDI adapter.
++ * Transport only: no audio routing, microphone capture, or DSP ownership.
++ * Stock MIDI is the default. RemoteFM1 is an explicit opt-in profile.
++ * Derived from the FM1LINK transport contract in d5vnphr62h-lang/moog55
++ * (web/fm1link.js, commit bb96b3f1ee237ecb6d50cf4c32fce225c74c8617).
++ */
++export const FM1_BUTTONS = Object.freeze([
++  'OCT-', 'OCT+', 'FX', 'SEL', 'ENV', 'LFO', 'EDIT', 'GLO',
++  'HOME', 'SAVE', 'ARP', 'SEQ', 'PLAY', 'REC'
++]);
++export const FM1_ENCODERS = Object.freeze([
++  'select', 'algorithm', 'presets', 'k1', 'k2', 'k3', 'k4'
++]);
++const DEFAULTS = Object.freeze({
++  profile: 'stock', mode: 'rel64', learnMode: 'abs',
++  inputId: '', inputChosen: false, outputId: '',
++  noteChannel: 1, keyLedMirror: false, keyLedChannel: 1,
++  learned: []
++});
++const TARGETS = new Set([...FM1_BUTTONS, ...FM1_ENCODERS]);
++const MODES = new Set(['abs', 'rel', 'rel64']);
++const validId = v => typeof v === 'string';
++const safeInt = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
++
++export function platformInfo(ua = '', touchPoints = 0) {
++  ua = String(ua || '');
++  const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && touchPoints > 1);
++  const browser = /CriOS/.test(ua) ? 'chrome-ios'
++    : /FxiOS/.test(ua) ? 'firefox-ios'
++    : /EdgiOS/.test(ua) ? 'edge-ios'
++    : ios ? (/Safari\//.test(ua) ? 'safari-ios' : 'ios-other')
++    : /Android/.test(ua) ? (/Firefox/.test(ua) ? 'firefox-android' : 'chrome-android')
++    : /Edg\//.test(ua) ? 'edge'
++    : /Chrome\//.test(ua) ? 'chrome'
++    : /Firefox\//.test(ua) ? 'firefox'
++    : /Safari\//.test(ua) ? 'safari' : 'other';
++  return { os: ios ? 'ios' : /Android/.test(ua) ? 'android' : 'desktop', browser, engine: 'unknown' };
++}
++
++function canonicalTarget(value) {
++  const name = String(value ?? '').trim();
++  return TARGETS.has(name) ? name : null;
++}
++function validLearned(entry) {
++  return entry && ['cc', 'note'].includes(entry.src)
++    && safeInt(entry.ch, 1, 16) && safeInt(entry.num, 0, 127)
++    && canonicalTarget(entry.name)
++    && (entry.mode == null || MODES.has(entry.mode));
++}
++function statusKind(status) { return status & 0xf0; }
++
++export function decodeFm1Message(data, cfg = DEFAULTS, state = {}) {
++  if (!data || data.length < 1) return null;
++  const status = Number(data[0]) & 0xff;
++  const cmd = statusKind(status), ch = (status & 15) + 1;
++  const a = Number(data[1] ?? 0), b = Number(data[2] ?? 0);
++  if (data.length < 3 || !safeInt(a, 0, 127) || !safeInt(b, 0, 127)) return null;
++
++  const learned = (cfg.learned || []).find(m =>
++    m && validLearned(m) && m.ch === ch
++    && m.num === a && m.src === (cmd === 0xb0 ? 'cc' : (cmd === 0x90 || cmd === 0x80) ? 'note' : ''));
++  if (learned) {
++    if (learned.src === 'note') return { type: 'btn', name: learned.name, on: cmd === 0x90 && b > 0, learned: true };
++    if (FM1_BUTTONS.includes(learned.name)) return { type: 'btn', name: learned.name, on: b > 0, learned: true };
++    const mode = learned.mode || 'abs';
++    const key = 'L' + ch + ':' + a;
++    let delta = 0;
++    if (mode === 'rel64') delta = b - 64;
++    else if (mode === 'rel') delta = b < 64 ? b : b - 128;
++    else { delta = state[key] == null ? 0 : b - state[key]; state[key] = b; }
++    return { type: 'enc', e: -1, name: learned.name, delta, raw: b, mode, learned: true };
++  }
++
++  if (cmd === 0x90 || cmd === 0x80) {
++    const on = cmd === 0x90 && b > 0;
++    if (cfg.profile === 'remotefm1' && ch === 16) {
++      const k = a - 53;
++      return k >= 0 && k <= 26 ? { type: 'key', on, note: a, vel: b || 100, k, ch } : null;
++    }
++    if (cfg.profile === 'remotefm1' && ch === 15) {
++      return a < FM1_BUTTONS.length ? { type: 'btn', name: FM1_BUTTONS[a], on, ch } : null;
++    }
++    return { type: 'note', on, note: a, vel: b || 100, ch };
++  }
++  if (cmd === 0xb0) {
++    if (cfg.profile === 'remotefm1' && ch === 15 && a >= 16 && a <= 22) {
++      const e = a - 16, mode = cfg.mode || 'rel64';
++      let delta;
++      if (mode === 'rel64') delta = b - 64;
++      else if (mode === 'rel') delta = b < 64 ? b : b - 128;
++      else { const key = 'e' + e; delta = state[key] == null ? 0 : b - state[key]; state[key] = b; }
++      return { type: 'enc', e, name: cfg.encoders?.[e] || FM1_ENCODERS[e], delta, raw: b, mode, ch };
++    }
++    if (cfg.profile === 'remotefm1' && ch === 15 && (a === 7 || a === 39)) {
++      state.master = state.master || [0, 0];
++      if (a === 7) state.master[0] = b; else state.master[1] = b;
++      return { type: 'master', value: (state.master[0] * 128 + state.master[1]) / 16383, ch };
++    }
++    if (a === 1) return { type: 'modwheel', value: b / 127, ch };
++  }
++  if (cmd === 0xe0) return { type: 'bend', value: (((b << 7) | a) - 8192) / 8192, ch };
++  return { type: 'other', status };
++}
++
++export class Fm1MidiAdapter {
++  constructor(options = {}) {
++    this.navigator = options.navigator || globalThis.navigator;
++    try { this.storage = options.storage || globalThis.localStorage; } catch { this.storage = null; }
++    this.storageKey = options.storageKey || 'fm1une.fm1link.v1';
++    this.onEvent = options.onEvent || (() => {});
++    this.onChange = options.onChange || (() => {});
++    this.onInputDisconnect = options.onInputDisconnect || (() => {});
++    this.onOutputDisconnect = options.onOutputDisconnect || (() => {});
++    this.onOutputReconnect = options.onOutputReconnect || (() => {});
++    this.access = null;
++    this.input = null;
++    this.inputHandler = null;
++    this.inputs = [];
++    this.outputs = [];
++    this.decodeState = {};
++    this.learnTarget = null;
++    this.outputNotes = new Map();
++    this.sequence = 0;
++    this.outputConnected = false;
++    this.cfg = this._load();
++  }
++  _load() {
++    let saved = {};
++    try { saved = JSON.parse(this.storage?.getItem(this.storageKey) || '{}') || {}; } catch {}
++    const cfg = { ...DEFAULTS, ...saved };
++    if (!['stock', 'remotefm1'].includes(cfg.profile)) cfg.profile = 'stock';
++    if (!MODES.has(cfg.mode)) cfg.mode = 'rel64';
++    if (!MODES.has(cfg.learnMode)) cfg.learnMode = 'abs';
++    if (!validId(cfg.inputId)) cfg.inputId = '';
++    if (!validId(cfg.outputId)) cfg.outputId = '';
++    if (typeof cfg.inputChosen !== 'boolean') cfg.inputChosen = false;
++    if (!safeInt(cfg.noteChannel, 1, 16)) cfg.noteChannel = 1;
++    if (!safeInt(cfg.keyLedChannel, 1, 16)) cfg.keyLedChannel = 1;
++    if (typeof cfg.keyLedMirror !== 'boolean') cfg.keyLedMirror = false;
++    cfg.learned = Array.isArray(cfg.learned) ? cfg.learned.filter(validLearned) : [];
++    return cfg;
++  }
++  save() {
++    try { this.storage?.setItem(this.storageKey, JSON.stringify(this.cfg)); } catch {}
++  }
++  async connect() {
++    if (!this.navigator?.requestMIDIAccess) {
++      const platform = platformInfo(this.navigator?.userAgent, this.navigator?.maxTouchPoints || 0);
++      return { ok: false, reason: platform.os === 'ios' ? 'ios' : 'nomidi', platform };
++    }
++    if (!this.access) {
++      try { this.access = await this.navigator.requestMIDIAccess({ sysex: false }); }
++      catch (error) { return { ok: false, reason: error?.name === 'NotAllowedError' ? 'denied' : 'error', error }; }
++      this.access.onstatechange = () => this.refresh();
++    }
++    this.refresh();
++    return { ok: true, inputs: this.inputs, outputs: this.outputs };
++  }
++  _isFm1(port) { return /fm-?1|m-?vave/i.test(port?.name || ''); }
++  _detachInput() {
++    const old = this.input;
++    if (old && old.onmidimessage === this.inputHandler) old.onmidimessage = null;
++    this.input = null; this.inputHandler = null;
++    if (old) this.onInputDisconnect(old.id);
++  }
++  refresh() {
++    if (!this.access) return;
++    const wasOutConnected = this.outputConnected;
++    this.inputs = [...this.access.inputs.values()];
++    this.outputs = [...this.access.outputs.values()];
++    if (!this.cfg.inputId && !this.cfg.inputChosen) {
++      const candidates = this.inputs.filter(p => this._isFm1(p) && p.state !== 'disconnected');
++      if (candidates.length === 1) { this.cfg.inputId = String(candidates[0].id); this.save(); }
++    }
++    const selected = this.inputs.find(p => String(p.id) === this.cfg.inputId && p.state !== 'disconnected') || null;
++    if (this.input !== selected) this._detachInput();
++    if (selected && !this.input) {
++      this.input = selected;
++      this.inputHandler = event => this._handle(event, selected.id);
++      selected.onmidimessage = this.inputHandler;
++    }
++    const selectedOut = this.outputs.find(p => String(p.id) === this.cfg.outputId && p.state !== 'disconnected');
++    this.outputConnected = Boolean(selectedOut);
++    if (wasOutConnected && !this.outputConnected) {
++      this.onOutputDisconnect(this.cfg.outputId);
++      for (const [token, route] of this.outputNotes) if (route.portId === this.cfg.outputId) this.outputNotes.delete(token);
++    }
++    if (!wasOutConnected && this.outputConnected) this.onOutputReconnect(this.cfg.outputId);
++    this.onChange();
++  }
++  selectInput(id) {
++    id = String(id ?? '');
++    if (id && !this.inputs.some(p => String(p.id) === id && p.state !== 'disconnected')) return false;
++    this.cfg.inputId = id; this.cfg.inputChosen = true; this.save(); this.refresh(); return true;
++  }
++  selectOutput(id) {
++    id = String(id ?? '');
++    if (id && !this.outputs.some(p => String(p.id) === id && p.state !== 'disconnected')) return false;
++    this.cfg.outputId = id; this.outputConnected = Boolean(this._output()); this.save(); this.onChange(); return true;
++  }
++  setProfile(profile) {
++    if (!['stock', 'remotefm1'].includes(profile)) return false;
++    this.cfg.profile = profile; this.save(); this.onChange(); return true;
++  }
++  setMode(mode) {
++    if (!MODES.has(mode)) return false;
++    this.cfg.mode = mode; this.save(); this.onChange(); return true;
++  }
++  learn(target) {
++    if (target == null) { this.learnTarget = null; this.onChange(); return true; }
++    const name = canonicalTarget(target);
++    if (!name) return false;
++    this.learnTarget = name; this.onChange(); return true;
++  }
++  clearLearned() { this.cfg.learned = []; this.learnTarget = null; this.save(); this.onChange(); }
++  _handle(event, portId) {
++    const data = event?.data;
++    if (!data || data.length < 3) return;
++    if (this.learnTarget) {
++      const status = data[0] & 0xf0, ch = (data[0] & 15) + 1;
++      const src = status === 0xb0 ? 'cc' : (status === 0x90 && data[2] > 0) ? 'note' : null;
++      const target = this.learnTarget;
++      if (src) {
++        const entry = { src, ch, num: data[1], name: target,
++          ...(src === 'cc' ? { mode: this.cfg.profile === 'remotefm1' ? this.cfg.mode : this.cfg.learnMode } : {}) };
++        this.cfg.learned = this.cfg.learned.filter(m => !(m.src === src && m.ch === ch && m.num === entry.num) && m.name !== target).concat(entry);
++        this.learnTarget = null; this.save(); this.onChange(); return;
++      }
++    }
++    const decoded = decodeFm1Message(data, this.cfg, this.decodeState);
++    this.onEvent(decoded, data, portId);
++  }
++  _output(id = this.cfg.outputId) {
++    return this.outputs.find(p => String(p.id) === String(id) && p.state !== 'disconnected') || null;
++  }
++  sendNoteOn(channel, note, velocity = 100, owner = 'ui') {
++    const port = this._output();
++    if (!port || !safeInt(channel, 1, 16) || !safeInt(note, 0, 127)) return null;
++    try {
++      port.send([0x90 | (channel - 1), note, Math.max(1, Math.min(127, velocity))]);
++      const token = owner + ':' + (++this.sequence);
++      this.outputNotes.set(token, { portId: String(port.id), channel, note });
++      return token;
++    } catch { return null; }
++  }
++  sendNoteOff(token) {
++    const route = this.outputNotes.get(token);
++    if (!route) return false;
++    this.outputNotes.delete(token);
++    const port = this._output(route.portId);
++    if (!port) return false;
++    try { port.send([0x80 | (route.channel - 1), route.note, 0]); return true; } catch { return false; }
++  }
++  sendCC(channel, number, value) {
++    const port = this._output();
++    if (!port || !safeInt(channel, 1, 16) || !safeInt(number, 0, 127)) return false;
++    try { port.send([0xb0 | (channel - 1), number, Math.max(0, Math.min(127, Math.round(value)))]); return true; }
++    catch { return false; }
++  }
++  sendKeyLed(index, on, outputId = this.cfg.outputId) {
++    if (this.cfg.profile !== 'stock' || !safeInt(index, 0, 26)) return false;
++    const port = this._output(outputId);
++    if (!port) return false;
++    try { port.send([0x90 | (this.cfg.keyLedChannel - 1), index, on ? 127 : 0]); return true; }
++    catch { return false; }
++  }
++  allNotesOff(channel = this.cfg.noteChannel) {
++    const port = this._output();
++    if (!port || !safeInt(channel, 1, 16)) return false;
++    try { port.send([0xb0 | (channel - 1), 123, 0]); return true; } catch { return false; }
++  }
++  disconnect() {
++    this._detachInput();
++    if (this.access) this.access.onstatechange = null;
++    this.access = null; this.inputs = []; this.outputs = [];
++    this.outputNotes.clear();
++    this.onChange();
++  }
++}
+diff --git a/web-player/index.html b/web-player/index.html
+index f498a05..7e3f05a 100644
+--- a/web-player/index.html
++++ b/web-player/index.html
+@@ -62,7 +62,7 @@
+         <label class="media-field file-field"><span>FILE</span><input id="audio-file" type="file" accept="audio/*"></label>
+         <label class="media-field compact"><span>KEY</span><select id="root"><option value="0">C</option><option value="1">C♯</option><option value="2">D</option><option value="3">D♯</option><option value="4">E</option><option value="5">F</option><option value="6">F♯</option><option value="7">G</option><option value="8">G♯</option><option value="9">A</option><option value="10">A♯</option><option value="11">B</option></select></label>
+         <label class="media-field compact"><span>SCALE</span><select id="scale"><option value="0">MAJOR</option><option value="1">MINOR</option><option value="2">CHROMATIC</option></select></label>
+-        <button id="midi-connect" class="hardware-button" type="button">MIDI</button><button id="midi-port-toggle" class="hardware-button" type="button" aria-expanded="false">PORTS</button><div class="midi-port-panel" id="midi-port-panel" hidden><label>MIDI INPUT<select id="midi-input-port"><option value="">SELECT INPUT</option></select></label><label>MIDI OUTPUT<select id="midi-output-port"><option value="">SELECT OUTPUT</option></select></label><p id="midi-port-hint">Choose the FM-1 input and output explicitly.</p></div>
++        <button id="midi-connect" class="hardware-button" type="button">MIDI</button><button id="midi-port-toggle" class="hardware-button" type="button" aria-expanded="false">PORTS</button><div class="midi-port-panel" id="midi-port-panel" hidden><label>MIDI INPUT<select id="midi-input-port"><option value="">SELECT INPUT</option></select></label><label>MIDI OUTPUT<select id="midi-output-port"><option value="">SELECT OUTPUT</option></select></label><label>PROFILE<select id="midi-profile"><option value="stock">STOCK (ch1)</option><option value="remotefm1">REMOTE FM1 (ch15/16)</option></select></label><p id="midi-port-hint">Choose the FM-1 input and output explicitly.</p></div>
+         <button id="bypass-button" class="hardware-button" aria-pressed="false">BYPASS</button>
+         <button id="monitor-button" class="hardware-button" aria-pressed="false">MON OFF</button>
+         <button id="feedback-button" class="hardware-button" aria-pressed="false">FB OFF</button>
+diff --git a/web-player/tests/fm1-midi-adapter.test.mjs b/web-player/tests/fm1-midi-adapter.test.mjs
+new file mode 100644
+index 0000000..459b388
+--- /dev/null
++++ b/web-player/tests/fm1-midi-adapter.test.mjs
+@@ -0,0 +1,124 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { Fm1MidiAdapter, decodeFm1Message, platformInfo } from '../fm1-midi-adapter.mjs';
++
++function port(id, name, type='input') {
++  return { id, name, type, state:'connected', onmidimessage:null, sent:[], send(bytes){this.sent.push(bytes);} };
++}
++function midiAccess(inputs=[], outputs=[]) {
++  return {
++    inputs:new Map(inputs.map(p=>[p.id,p])),
++    outputs:new Map(outputs.map(p=>[p.id,p])),
++    onstatechange:null
++  };
++}
++function storage(seed={}) {
++  const values=new Map([['fm1une.fm1link.v1', JSON.stringify(seed)]]);
++  return { getItem:k=>values.get(k)||null, setItem:(k,v)=>values.set(k,v) };
++}
++
++test('stock profile keeps channel 15/16 notes as ordinary MIDI notes', () => {
++  const a=decodeFm1Message([0x9f,60,100], {profile:'stock'});
++  assert.deepEqual(a,{type:'note',on:true,note:60,vel:100,ch:16});
++  const b=decodeFm1Message([0x9e,12,100], {profile:'stock'});
++  assert.equal(b.type,'note'); assert.equal(b.ch,15);
++});
++test('RemoteFM1 profile decodes 27 keys, buttons, relative encoders and master', () => {
++  const cfg={profile:'remotefm1',mode:'rel64',encoders:['select','algorithm','presets','k1','k2','k3','k4']};
++  assert.deepEqual(decodeFm1Message([0x9f,53,90],cfg),{type:'key',on:true,note:53,vel:90,k:0,ch:16});
++  assert.equal(decodeFm1Message([0x9e,13,127],cfg).name,'REC');
++  assert.equal(decodeFm1Message([0xbe,16,66],cfg).delta,2);
++  const state={};
++  decodeFm1Message([0xbe,7,64],cfg,state);
++  assert.equal(decodeFm1Message([0xbe,39,0],cfg,state).value,8192/16383);
++});
++test('MIDI learn maps stock absolute CC to encoder deltas', () => {
++  const cfg={profile:'stock',learned:[{src:'cc',ch:1,num:74,name:'k2',mode:'abs'}]};
++  const state={};
++  assert.equal(decodeFm1Message([0xb0,74,40],cfg,state).delta,0);
++  assert.equal(decodeFm1Message([0xb0,74,47],cfg,state).delta,7);
++});
++test('input auto-selects only a single FM-1 and never silently switches after choice', async () => {
++  const i1=port('usb-1','M-VAVE FM-1'), i2=port('ble-1','FM-1 BLE');
++  const access=midiAccess([i1],[ ]);
++  const nav={requestMIDIAccess:async()=>access,userAgent:'Chrome/120',maxTouchPoints:0};
++  const a=new Fm1MidiAdapter({navigator:nav,storage:storage()});
++  await a.connect();
++  assert.equal(a.cfg.inputId,'usb-1');
++  access.inputs.set(i2.id,i2); a.refresh();
++  assert.equal(a.input,i1);
++  a.selectInput('ble-1');
++  assert.equal(a.input,i2);
++  a.selectInput('');
++  access.inputs.set('usb-2',port('usb-2','M-VAVE FM-1')); a.refresh();
++  assert.equal(a.input,null);
++  assert.equal(a.cfg.inputChosen,true);
++});
++test('input disconnect callback is scoped to the selected port and exact ID rebinds', async () => {
++  const i=port('usb-1','M-VAVE FM-1'); const access=midiAccess([i],[]);
++  const disconnected=[];
++  const a=new Fm1MidiAdapter({navigator:{requestMIDIAccess:async()=>access},storage:storage(),onInputDisconnect:id=>disconnected.push(id)});
++  await a.connect();
++  i.state='disconnected'; a.refresh();
++  assert.equal(a.input,null); assert.deepEqual(disconnected,['usb-1']);
++  i.state='connected'; a.refresh();
++  assert.equal(a.input,i); assert.equal(disconnected.length,1);
++});
++test('output Note Off uses the port and channel captured at Note On', async () => {
++  const out1=port('out-1','FM-1 USB','output'), out2=port('out-2','FM-1 BLE','output');
++  const access=midiAccess([],[out1,out2]);
++  const a=new Fm1MidiAdapter({navigator:{requestMIDIAccess:async()=>access},storage:storage()});
++  await a.connect(); assert.equal(a.selectOutput('out-1'),true);
++  const token=a.sendNoteOn(4,67,100,'test');
++  assert.ok(token);
++  a.selectOutput('out-2');
++  assert.equal(a.sendNoteOff(token),true);
++  assert.deepEqual(out1.sent,[[0x93,67,100],[0x83,67,0]]);
++  assert.deepEqual(out2.sent,[]);
++});
++test('iOS platform hints do not claim a rendering engine or Web MIDI support',()=>{
++  assert.deepEqual(platformInfo('Mozilla/5.0 (iPhone) Safari/605.1',1),{os:'ios',browser:'safari-ios',engine:'unknown'});
++});
++
++test('selected output disconnect is detected and clears only its captured routes', async () => {
++  const out=port('fm1-out','M-VAVE FM-1','output'), access=midiAccess([],[out]), disconnected=[];
++  const a=new Fm1MidiAdapter({navigator:{requestMIDIAccess:async()=>access},storage:storage(),onOutputDisconnect:id=>disconnected.push(id)});
++  await a.connect(); a.selectOutput('fm1-out');
++  const token=a.sendNoteOn(1,60,100,'test'); assert.ok(token);
++  out.state='disconnected'; a.refresh();
++  assert.deepEqual(disconnected,['fm1-out']);
++  assert.equal(a.sendNoteOff(token),false);
++  assert.equal(a.outputNotes.size,0);
++});
++
++
++test('iOS Web MIDI host bridge is accepted when requestMIDIAccess is injected', async () => {
++  const output = port('fm1-ios-out', 'M-VAVE FM-1', 'output');
++  const access = midiAccess([], [output]);
++  const nav = {
++    userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 27_3 like Mac OS X) AppleWebKit/605.1.15 Version/27.3 Mobile/15E148 Safari/604.1',
++    maxTouchPoints: 5,
++    requestMIDIAccess: async () => access
++  };
++  const a = new Fm1MidiAdapter({ navigator: nav, storage: storage() });
++  const result = await a.connect();
++  assert.equal(result.ok, true, 'the adapter uses the host-provided MIDI API rather than rejecting iOS by user-agent');
++  assert.equal(a.selectOutput('fm1-ios-out'), true);
++  const token = a.sendNoteOn(1, 60, 100, 'ios-host-test');
++  assert.ok(token);
++  assert.equal(a.sendNoteOff(token), true);
++  assert.deepEqual(output.sent, [[0x90, 60, 100], [0x80, 60, 0]]);
++});
++
++
++test('RemoteFM1 MASTER CC pair is channel-15 scoped', () => {
++  const cfg = { profile: 'remotefm1', mode: 'rel64' };
++  const state = {};
++  const wrongChannel = decodeFm1Message([0xb0, 7, 64], cfg, state);
++  assert.deepEqual(wrongChannel, { type: 'other', status: 0xb0 });
++  decodeFm1Message([0xbe, 7, 64], cfg, state);
++  const master = decodeFm1Message([0xbe, 39, 0], cfg, state);
++  assert.equal(master.type, 'master');
++  assert.equal(master.ch, 15);
++  assert.equal(master.value, 8192 / 16383);
++});
+-- 
+2.43.0
+
