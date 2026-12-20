@@ -1,0 +1,65 @@
+{
+  "schema_version": "1.0.0",
+  "algorithms": [
+    "yin_stride1",
+    "yin_decimated_antialias",
+    "yin_lag_bounded"
+  ],
+  "configurations": [
+    {
+      "sample_rate_hz": 48000,
+      "window_samples": 1024,
+      "hop_samples": 240
+    },
+    {
+      "sample_rate_hz": 48000,
+      "window_samples": 2048,
+      "hop_samples": 480
+    },
+    {
+      "sample_rate_hz": 48000,
+      "window_samples": 4096,
+      "hop_samples": 480
+    },
+    {
+      "sample_rate_hz": 44100,
+      "window_samples": 2048,
+      "hop_samples": 441
+    },
+    {
+      "sample_rate_hz": 44100,
+      "window_samples": 4096,
+      "hop_samples": 441
+    }
+  ],
+  "compiler": {
+    "standard": "c11",
+    "optimization": "-O2",
+    "warnings": [
+      "-Wall",
+      "-Wextra",
+      "-Wpedantic",
+      "-Werror"
+    ],
+    "base_flags": [
+      "-std=c11",
+      "-O2",
+      "-Wall",
+      "-Wextra",
+      "-Wpedantic",
+      "-Werror"
+    ],
+    "sanitizer_profiles": [
+      "address",
+      "undefined"
+    ]
+  },
+  "runtime_constraints": {
+    "firmware_runtime_max_window_samples": 2048,
+    "windows_above_runtime_limit": "Call the lower-level detector with caller-owned scratch arrays sized at least window_samples/2; mark execution_path as lower_level_detector.",
+    "workspace_bytes_per_two_float_arrays": "2 * (window_samples / 2) * sizeof(float)"
+  },
+  "repetitions": 5,
+  "timing": "Use a monotonic high-resolution clock; report per-frame/block DSP duration and aggregate p99. Keep fixture decode and file I/O outside timed region.",
+  "deterministic_seed": "0xFM1 (replace with numeric fixed seed in runner)"
+}
