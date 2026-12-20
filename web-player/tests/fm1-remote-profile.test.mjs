@@ -18,7 +18,10 @@ test('RemoteFM1 exposes exactly 27 musical key notes with Note On and Note Off',
 });
 
 test('RemoteFM1 button map has 13 defined controls and handles press/release', () => {
-  assert.equal(REMOTEFM1_BUTTONS.length, 13);\n  assert.deepEqual(REMOTEFM1_BUTTON_ACTIONS, {\n    'OCT-':'octave-down','OCT+':'octave-up',FX:'FX',SEL:'NOTES',ENV:'ENV',LFO:'VIBE',EDIT:'FORM',GLO:'GLO',HOME:'HOME',SAVE:'save',ARP:'HARM',SEQ:'SEQ','PLAY/STOP':'transport'\n  });
+  assert.equal(REMOTEFM1_BUTTONS.length, 13);
+  assert.deepEqual(REMOTEFM1_BUTTON_ACTIONS, {
+    'OCT-':'octave-down','OCT+':'octave-up',FX:'FX',SEL:'NOTES',ENV:'ENV',LFO:'VIBE',EDIT:'FORM',GLO:'GLO',HOME:'HOME',SAVE:'save',ARP:'HARM',SEQ:'SEQ','PLAY/STOP':'transport'
+  });
   for (let index = 0; index < REMOTEFM1_BUTTONS.length; index++) {
     const name = REMOTEFM1_BUTTONS[index];
     assert.deepEqual(decodeRemoteFm1Message([0x9e, index, 127]),
