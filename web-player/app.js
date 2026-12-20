@@ -3,7 +3,7 @@ import { Fm1LiveVoiceController, inspectAudioInputTrack } from './live-voice-con
 import { sanitizePitchProfileParams, setPitchNoteBypassed, isPitchNoteBypassed } from './pitch-profile-controls.mjs';
 import { buildVoiceHostPlan } from './voice-host-plan.mjs';
 import { decodeFm1Encoder } from './fm1-control-map.mjs';
-import { createRemoteFm1DecoderState, resetRemoteFm1DecoderState, decodeRemoteFm1Message, REMOTEFM1_BUTTON_ACTIONS } from './fm1-remote-profile.mjs';
+import { createRemoteFm1DecoderState, resetRemoteFm1DecoderState, decodeRemoteFm1Message, getRemoteFm1TransportIntent, REMOTEFM1_BUTTON_ACTIONS } from './fm1-remote-profile.mjs';
 import { createFm1NativeMidiAccess, isFm1NativeMidiBridge } from './fm1-native-midi-bridge.mjs';
 const WHITE = [48,50,52,53,55,57,59,60,62,64,65,67,69,71,72,74];
 const BLACK = [[49,6.25,'OP1'],[51,12.5,'OP2'],[54,18.75,'OP3'],[56,31.25,'OP4'],[58,37.5,'OP5'],[61,50,'OP6'],[63,56.25,'PIT'],[66,62.5,'GLD'],[68,75,'MONO'],[70,81.25,'POLY'],[73,93.75,'']];
@@ -93,7 +93,6 @@ function setPage(page){
     $('engine-status').textContent=page==='HARM'?'HARMONY STACK · VOICE '+(state.harmonySelectedVoice+1)+' / 4 · HOST DSP PLAN ONLY':page+' · FM1UNE CONTROL MAP · '+(page==='FORM'?'HOST DSP PLAN · AUDIO PROCESSING NOT YET ACTIVE':'PITCH CONTROL PARAMETERS');
   }else if(page==='SEQ'){
     $('engine-status').textContent='SEQ · '+Math.round(40+state.seqBpm*(200/127))+' BPM · '+Math.round(state.seqSwing*(75/127))+'% SWING · '+(1+Math.round(state.seqLength*15/127))+' STEPS';
-    if(state.running){syncSequence();startSequence();}
   }else{
     if(state.sequencePlaying)stopSequence();
     $('engine-status').textContent=page==='ARP'?'ARP · NOT IMPLEMENTED YET':page+' PAGE · KNOBS 1–4 ASSIGNED';
@@ -395,7 +394,10 @@ function stopSequence(){
   if(state.page==='SEQ')$('start-button').textContent='SEQ PLAY';
 }
 function toggleSequence(){
-  if(!state.running){scheduleInputChain({startMic:true}).catch(error=>{$('engine-status').textContent='AUDIO START FAILED · '+error.message;});return;}
+  if(!state.running){
+    scheduleInputChain({startMic:true}).then(()=>{if(state.running&&workletNode)startSequence();}).catch(error=>{$('engine-status').textContent='AUDIO START FAILED · '+error.message;});
+    return;
+  }
   if(state.sequencePlaying)stopSequence();else startSequence();
 }
 function formatControlValue(id,value){
@@ -699,7 +701,17 @@ function dispatchRemoteFm1Button(name){
   if(action==='octave-down'){adjustControl('voiceTranspose',-1);return;}
   if(action==='octave-up'){adjustControl('voiceTranspose',1);return;}
   if(action==='save'){saveUserPreset();return;}
-  if(action==='transport'){$('start-button').click();return;}
+  if(action==='transport'){
+    const intent=getRemoteFm1TransportIntent({sequencePlaying:state.sequencePlaying,audioRunning:state.running,workletAvailable:Boolean(workletNode)});
+    if(intent==='stop'){stopSequence();return;}
+    if(intent==='needs-audio'){
+      setPage('SEQ');
+      $('engine-status').textContent='SEQ READY · START AUDIO IN WEBPLAYER BEFORE PLAY/STOP';
+      return;
+    }
+    startSequence();
+    return;
+  }
   if(action)setPage(action);
 }
 function dispatchRemoteFm1Encoder(event){
