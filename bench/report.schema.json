@@ -73,7 +73,12 @@
           "dsp_p99_ms",
           "latency_ms",
           "vibrato_retention",
-          "git_sha"
+          "git_sha",
+          "entry_path",
+          "build_profile",
+          "sanitizer",
+          "tolerance_cents",
+          "voiced_ref_source"
         ],
         "properties": {
           "fixture_id": {
@@ -208,6 +213,69 @@
           },
           "notes": {
             "type": "string"
+          },
+          "entry_path": {
+            "enum": [
+              "runtime_2048",
+              "direct_yin_workspace"
+            ]
+          },
+          "build_profile": {
+            "enum": [
+              "o2_release",
+              "asan",
+              "ubsan"
+            ]
+          },
+          "sanitizer": {
+            "enum": [
+              "none",
+              "address",
+              "undefined"
+            ]
+          },
+          "tolerance_cents": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 200
+          },
+          "voiced_ref_source": {
+            "const": "reference_window"
+          },
+          "cpu_us": {
+            "type": "object",
+            "required": [
+              "avg",
+              "p99"
+            ],
+            "properties": {
+              "avg": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "p99": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false
+          },
+          "sanitizer_timing_excluded": {
+            "type": "boolean",
+            "description": "Must be true for ASan/UBSan runs; sanitizer timings are not O2 performance data."
+          },
+          "metrics_status": {
+            "enum": [
+              "measured",
+              "not_measured",
+              "sanitizer_only"
+            ]
           }
         },
         "additionalProperties": true
