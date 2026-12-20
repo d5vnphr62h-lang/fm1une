@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FM Tune PR25 – updated Gemini review packet</title><style>body{margin:0;background:#17191c;color:#f1f3f5;font:15px/1.5 system-ui}main{max-width:1000px;margin:auto;padding:24px}section,.brief{background:#24282d;border:1px solid #454c54;border-radius:10px;padding:16px;margin:18px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#101215;padding:14px;border-radius:8px;max-height:70vh;overflow:auto}code{font:12px/1.45 ui-monospace,monospace}button{padding:9px 13px;border:0;border-radius:7px;background:#e1e6eb;color:#17191c;font-weight:700;cursor:pointer}h1,h2{line-height:1.25}h2{font-size:17px}li{margin:6px 0}.muted{color:#c1c8cf}</style></head><body><main><h1>FM Tune — PR #25 updated technical review packet</h1><p class="muted">Branch: firmware/multi-source-live-audio-ingress-2026-12-21<br>Source snapshot fetched from GitHub after latest edits. Draft PR only; no merge or firmware flash.</p><div class="brief"><h2>Review focus</h2><ol><li>Check YIN CMND normalization and its threshold behavior against canonical YIN and edge-case signals.</li><li>Review caller-owned 8 KiB pitch workspace: confirm it is not embedded in Fm1FirmwareRuntime and can be placed in static/BSS or a dedicated arena.</li><li>Review audio session lifecycle: configure is rejected while streaming; FM1_USB_HOST is rejected until hardware support is proven.</li><li>Check immutable Fm1AudioInputSnapshot semantics. The mutable control struct remains externally synchronized; snapshot creation must happen while control mutations are serialized. Do not mistake this copy API for a lock-free publication primitive.</li><li>Identify missing tests, CPU/RAM concerns, concurrency hazards and API inconsistencies. Do not assume tests passed: no CI result is confirmed.</li></ol><button onclick="copyAll()">Copy all source files</button><span id="status" class="muted"></span></div><section><h2>firmware/portable/fm1_audio_input.h</h2><button onclick="copyCode(this)">Copy this file</button><pre><code>#ifndef FM1_AUDIO_INPUT_H
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FM Tune PR25 – independent review packet 2</title><style>body{margin:0;background:#17191c;color:#f1f3f5;font:15px/1.5 system-ui}main{max-width:1000px;margin:auto;padding:24px}section,.brief{background:#24282d;border:1px solid #454c54;border-radius:10px;padding:16px;margin:18px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#101215;padding:14px;border-radius:8px;max-height:70vh;overflow:auto}code{font:12px/1.45 ui-monospace,monospace}button{padding:9px 13px;border:0;border-radius:7px;background:#e1e6eb;color:#17191c;font-weight:700;cursor:pointer}h1,h2{line-height:1.25}h2{font-size:17px}.muted{color:#c1c8cf}</style></head><body><main><h1>FM Tune — PR #25 updated technical review packet</h1><p class="muted">Branch: firmware/multi-source-live-audio-ingress-2026-12-21<br>Source snapshot fetched from GitHub after the 00:45 CET independent review. Draft PR only; no merge or firmware flash.</p><div class="brief"><h2>Review focus</h2><ol><li>YIN stride-1 difference calculation: verify frequency accuracy, CPU budget and robustness against vibrato, transients, noise and octave errors.</li><li>Runtime pitch workspace is 8 KiB and limited to 2048-frame calls; lower-level detector supports up to 8192 only with larger caller scratch arrays.</li><li>Check runtime EQ/dynamics finite input/output guards.</li><li>Check audio session failure atomicity, stop/source retention, discontinuity generation and snapshot semantics.</li><li>Check race-safety: snapshot copy requires external serialization; no lock-free publication, TSan or race result is claimed.</li><li>No CI, sanitizer or hardware test result is asserted.</li></ol><button onclick="copyAll()">Copy all source files</button><span id="status" class="muted"></span></div><section><h2>firmware/portable/fm1_audio_input.h</h2><button onclick="copyCode(this)">Copy this file</button><pre><code>#ifndef FM1_AUDIO_INPUT_H
 #define FM1_AUDIO_INPUT_H
 
 #include &lt;stdint.h&gt;
@@ -250,7 +250,9 @@ float fm1_fw_runtime_dynamics_process(Fm1FirmwareRuntime *runtime,
                                       float input);
 
 /* Caller owns this workspace. Place it in static/BSS or a dedicated audio
- * arena, never on a small realtime callback stack. Supports up to 2048 samples. */
+ * arena, never on a small realtime callback stack. Runtime detection accepts
+ * blocks up to 2048 samples; the lower-level detector supports larger frames
+ * when supplied with correspondingly larger scratch arrays. */
 typedef struct {
     float difference[1024];
     float cmnd[1024];
@@ -448,8 +450,10 @@ int fm1_fw_runtime_eq_configure(Fm1FirmwareRuntime *runtime,
 float fm1_fw_runtime_eq_process(Fm1FirmwareRuntime *runtime,
                                 float input)
 {
-    if (runtime == NULL) return isfinite(input) ? input : 0.0f;
-    return fm1_eq_process(&amp;runtime-&gt;eq, input);
+    if (!isfinite(input)) input = 0.0f;
+    if (runtime == NULL) return input;
+    const float output = fm1_eq_process(&amp;runtime-&gt;eq, input);
+    return isfinite(output) ? output : 0.0f;
 }
 
 int fm1_fw_runtime_dynamics_configure(Fm1FirmwareRuntime *runtime,
@@ -474,8 +478,10 @@ int fm1_fw_runtime_dynamics_configure(Fm1FirmwareRuntime *runtime,
 float fm1_fw_runtime_dynamics_process(Fm1FirmwareRuntime *runtime,
                                       float input)
 {
-    if (runtime == NULL) return isfinite(input) ? input : 0.0f;
-    return fm1_dynamics_process(&amp;runtime-&gt;dynamics, input);
+    if (!isfinite(input)) input = 0.0f;
+    if (runtime == NULL) return input;
+    const float output = fm1_dynamics_process(&amp;runtime-&gt;dynamics, input);
+    return isfinite(output) ? output : 0.0f;
 }
 
 int fm1_fw_runtime_detect_pitch(Fm1FirmwareRuntime *runtime,
@@ -485,7 +491,8 @@ int fm1_fw_runtime_detect_pitch(Fm1FirmwareRuntime *runtime,
                                 uint32_t sample_rate,
                                 Fm1PitchEstimate *estimate)
 {
-    if (runtime == NULL || workspace == NULL || estimate == NULL) return 0;
+    if (runtime == NULL || workspace == NULL || estimate == NULL ||
+        sample_count &gt; 2048u) return 0;
     return fm1_pitch_detect_yin(samples, sample_count, sample_rate,
                                 workspace-&gt;difference,
                                 workspace-&gt;cmnd, 1024u, estimate);
@@ -561,6 +568,10 @@ int main(void)
                                       &amp;(Fm1AudioFormat){0u, 1u, 128u, 1u}));
     assert(!fm1_audio_input_configure(&amp;input, FM1_AUDIO_SOURCE_PHONE_INPUT,
                                       &amp;(Fm1AudioFormat){48000u, 3u, 128u, 1u}));
+    /* Failed reconfiguration must leave the last committed session untouched. */
+    assert(input.source == FM1_AUDIO_SOURCE_NONE);
+    assert(input.generation == 0u);
+    assert(input.format.sample_rate_hz == 0u);
 
     /* The phone microphone is a first-class source; no interface is required. */
     /* Direct FM-1 USB-host capture is reserved until hardware support is proven. */
@@ -600,7 +611,20 @@ int main(void)
     assert(input.state == FM1_AUDIO_STATE_STOPPED);
     assert(input.generation == generation + 1u);
 
+    const uint32_t stopped_generation = input.generation;
+    const uint32_t stopped_discontinuities = input.discontinuities;
     fm1_audio_input_mark_discontinuity(&amp;input);
+    assert(input.state == FM1_AUDIO_STATE_STOPPED);
+    assert(input.generation == stopped_generation + 1u);
+    assert(input.discontinuities == stopped_discontinuities + 1u);
+
+    assert(fm1_audio_input_start(&amp;input));
+    const uint32_t live_generation = input.generation;
+    const uint32_t live_discontinuities = input.discontinuities;
+    fm1_audio_input_mark_discontinuity(&amp;input);
+    assert(input.state == FM1_AUDIO_STATE_STREAMING);
+    assert(input.generation == live_generation + 1u);
+    assert(input.discontinuities == live_discontinuities + 1u);
     fm1_audio_input_mark_drop(&amp;input);
     assert(input.discontinuities &gt;= 3u);
     assert(input.dropped_blocks == 1u);
@@ -707,6 +731,10 @@ int main(void)
     assert(estimate.voiced == 1u);
     assert(fabsf(estimate.frequency_hz - 220.0f) &lt; 2.0f);
     assert(estimate.confidence &gt; 0.85f);
+    /* Runtime workspace is intentionally limited to 2048-frame blocks. */
+    assert(fm1_fw_runtime_detect_pitch(&amp;runtime, &amp;pitch_workspace,
+                                       detector_frame, 4096u, 48000u,
+                                       &amp;estimate) == 0);
 
     assert(fm1_fw_runtime_filter_pitch(&amp;runtime, 440.0f, 0.95f, &amp;guarded_hz) == 1);
     assert(fabsf(guarded_hz - 220.0f) &lt; 0.001f);
@@ -731,11 +759,15 @@ int main(void)
                                                 127u, 0u, 127u,
                                                 0u, 0u, 1u) == 1);
     assert(isfinite(fm1_fw_runtime_dynamics_process(&amp;runtime, 0.25f)));
+    assert(fm1_fw_runtime_dynamics_process(&amp;runtime, NAN) == 0.0f);
+    assert(fm1_fw_runtime_dynamics_process(&amp;runtime, INFINITY) == 0.0f);
 
     assert(fm1_fw_runtime_eq_configure(&amp;runtime, 48000u,
                                           90u, 100u, 80u, 100u) == 1);
     assert(isfinite(fm1_fw_runtime_eq_process(&amp;runtime, 0.25f)));
     assert(isfinite(fm1_fw_runtime_eq_process(&amp;runtime, NAN)));
+    assert(fm1_fw_runtime_eq_process(&amp;runtime, NAN) == 0.0f);
+    assert(fm1_fw_runtime_eq_process(&amp;runtime, INFINITY) == 0.0f);
 
     float ratio = 1.0f;
     for (unsigned i = 0u; i &lt; 300u; ++i) {
@@ -746,6 +778,40 @@ int main(void)
 
     return 0;
 }
+</code></pre></section>
+<section><h2>dsp-core/include/fm1_pitch_detect.h</h2><button onclick="copyCode(this)">Copy this file</button><pre><code>#ifndef FM1_PITCH_DETECT_H
+#define FM1_PITCH_DETECT_H
+
+#include &lt;stddef.h&gt;
+#include &lt;stdint.h&gt;
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct {
+    float frequency_hz;
+    float confidence;
+    float rms;
+    uint8_t voiced;
+} Fm1PitchEstimate;
+
+/* Allocation-free YIN-style detector. Caller provides difference and CMND
+ * scratch arrays, each with at least sample_count/2 float elements.
+ * Input is mono float PCM. Returns 1 for a valid voiced estimate, 0 otherwise. */
+int fm1_pitch_detect_yin(const float *samples,
+                         size_t sample_count,
+                         uint32_t sample_rate,
+                         float *difference,
+                         float *cmnd,
+                         size_t scratch_count,
+                         Fm1PitchEstimate *estimate);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif
 </code></pre></section>
 <section><h2>dsp-core/src/fm1_pitch_detect.c</h2><button onclick="copyCode(this)">Copy this file</button><pre><code>#include "fm1_pitch_detect.h"
 #include &lt;math.h&gt;
@@ -789,12 +855,11 @@ int fm1_pitch_detect_yin(const float *samples, size_t sample_count,
         cmnd[lag] = 1.0f;
     }
 
-    /* Stride-4 remains a bounded-cost approximation. Compute all lags from
-     * one so the CMND denominator covers the full interval [1, tau]. */
-    const size_t stride = 4u;
+    /* Use every sample in the difference function. A coarse fixed stride can
+     * alias higher-frequency waveforms and bias the selected period. */
     for (size_t lag = 1u; lag &lt;= max_lag; ++lag) {
         double sum = 0.0;
-        for (size_t i = 0; i &lt; sample_count - max_lag; i += stride) {
+        for (size_t i = 0; i &lt; sample_count - max_lag; ++i) {
             const double delta = (double)samples[i] - (double)samples[i + lag];
             sum += delta * delta;
         }
@@ -895,8 +960,32 @@ int main(void) {
     {
         float ss[256], sd[128], sc[128];
         make_tone(ss,256u,8000u,220.0f,0.5f);
-        (void)fm1_pitch_detect_yin(ss,256u,8000u,sd,sc,128u,&amp;e);
-        assert(e.voiced&lt;=1u);
+        assert(fm1_pitch_detect_yin(ss,256u,8000u,sd,sc,128u,&amp;e));
+        assert(fabsf(e.frequency_hz-220.0f)&lt;8.0f);
+    }
+    {
+        /* RMS boundary: a sine's RMS is amplitude/sqrt(2). */
+        float low[N], high[N];
+        make_tone(low,N,48000u,220.0f,0.0110f);
+        make_tone(high,N,48000u,220.0f,0.0115f);
+        assert(!fm1_pitch_detect_yin(low,N,48000u,diff,cmnd,S,&amp;e));
+        assert(e.rms &lt; 0.008f);
+        assert(fm1_pitch_detect_yin(high,N,48000u,diff,cmnd,S,&amp;e));
+        assert(e.rms &gt;= 0.008f);
+    }
+    {
+        /* DC offset must not become a false pitch estimate. */
+        for (size_t i=0;i&lt;N;++i) samples[i]=0.25f;
+        assert(!fm1_pitch_detect_yin(samples,N,48000u,diff,cmnd,S,&amp;e));
+    }
+    {
+        /* Second harmonic is present, but the fundamental remains detectable. */
+        for (size_t i=0;i&lt;N;++i) {
+            const float phase=(float)(2.0*PI)*110.0f*(float)i/48000.0f;
+            samples[i]=0.35f*sinf(phase)+0.20f*sinf(2.0f*phase);
+        }
+        assert(fm1_pitch_detect_yin(samples,N,48000u,diff,cmnd,S,&amp;e));
+        assert(fabsf(e.frequency_hz-110.0f)&lt;5.0f);
     }
     puts("FM1 YIN pitch detector tests passed");
     return 0;
@@ -921,4 +1010,32 @@ Date: 2026-12-21
 
 ## Validation
 Source update only. No make test, ASan/UBSan, target MCU benchmark, iPhone test or physical FM-1 test is claimed. PR remains Draft and unmerged.
-</code></pre></section></main><script>function copyCode(b){const s=b.nextElementSibling.innerText;navigator.clipboard.writeText(s).then(()=>{b.textContent='Copied';setTimeout(()=>b.textContent='Copy this file',1200)})}function copyAll(){const s=[...document.querySelectorAll('section pre code')].map(x=>x.innerText).join('\n\n/* ===== NEXT FILE ===== */\n\n');navigator.clipboard.writeText(s).then(()=>document.getElementById('status').textContent=' — all source copied to clipboard')}</script></body></html>
+
+## Follow-up hardening (same Draft PR)
+
+- F-03: documented that Fm1AudioInput is a control-plane object and is not thread-safe. Mutations must be serialized; the realtime callback must not read the mutable control object. Added Fm1AudioInputSnapshot and a copy helper so the adapter can hand the audio thread an immutable per-session value at a block boundary. This helper is not itself a lock-free publication mechanism; caller serialization is still required.
+- F-03: configure() now rejects reconfiguration while STREAMING, preventing format/source mutation underneath an active callback.
+- FM1_USB_HOST: configure() rejects this reserved source until exact FM-1 USB-host audio-in support is demonstrated.
+- F-05: removed the two 1024-float arrays from Fm1FirmwareRuntime. Added caller-owned Fm1PitchDetectWorkspace (8 KiB) and passed it explicitly to runtime pitch detection. The platform integrator must place this workspace in static/BSS or a dedicated audio arena, not on a small callback stack.
+- Tests now cover live-reconfiguration rejection, generation increments across stop/source-change, reserved USB-host rejection and immutable snapshot content.
+
+## Remaining lifecycle limitation
+The portable layer intentionally does not implement a cross-thread atomic/double-buffer publication primitive. The eventual platform adapter must choose a target-appropriate publication strategy (e.g. critical-section-protected pointer swap or lock-free double buffer with explicit ownership) and test it under concurrent load. Do not call the snapshot-copy helper concurrently with mutation.
+
+## Independent review follow-up — 2026-12-21 00:45 CET
+
+The second independent review identified additional edge cases. Changes made in response:
+
+- YIN difference calculation now uses stride 1 rather than stride 4. This removes the fixed decimation/aliasing approximation in the lag function. CPU cost increases; no target-MCU benchmark is available, so performance must be measured before selecting production block sizes.
+- Runtime pitch detection now explicitly rejects blocks larger than 2048 samples because its caller-owned workspace contains 1024 entries per scratch array. The lower-level YIN function remains capable of up to 8192 samples with a suitably sized caller workspace. Header comments now distinguish these limits.
+- Runtime EQ and dynamics wrappers explicitly sanitize non-finite inputs and outputs, rather than relying solely on DSP implementation details.
+- Audio-input tests now assert failed configuration leaves the initial session unchanged, and test mark_discontinuity() while STOPPED and STREAMING.
+- YIN tests now assert a short 256-sample/8 kHz 220 Hz frame, RMS just below/above 0.008, DC-only input rejection, and a 110 Hz fundamental with a second harmonic.
+- Runtime tests cover the 2048-frame workspace ceiling and NaN/Inf input sanitization for EQ/dynamics.
+
+Review dispositions / remaining points:
+- Stop retains the selected source and format while state becomes STOPPED. This is intentional session-selection state, not an active stream; a subsequent configure may replace it. A future adapter must stop/discard old queued PCM by generation.
+- Fm1AudioInputSnapshot is a control/session snapshot, not an audit snapshot: it intentionally omits cumulative discontinuities and dropped-block counters. Diagnostics should read those counters through the serialized control/telemetry path, not assume the callback snapshot is complete.
+- The portable snapshot copy still requires external serialization. No TSan or race test is claimed.
+- Still outstanding: vibrato, transient/noisy voiced segments, octave-error rejection, sample-rate transitions, concurrency tests, and CPU benchmark on the actual target MCU. No CI, ASan, UBSan, TSan or hardware result is asserted.
+</code></pre></section></main><script>function copyCode(b){navigator.clipboard.writeText(b.nextElementSibling.innerText).then(()=>{b.textContent='Copied';setTimeout(()=>b.textContent='Copy this file',1200)})}function copyAll(){const s=[...document.querySelectorAll('section pre code')].map(x=>x.innerText).join('\n\n/* ===== NEXT FILE ===== */\n\n');navigator.clipboard.writeText(s).then(()=>document.getElementById('status').textContent=' — all source copied to clipboard')}</script></body></html>
