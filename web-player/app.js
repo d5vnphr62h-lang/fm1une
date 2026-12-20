@@ -395,7 +395,7 @@ function stopSequence(){
 }
 function toggleSequence(){
   if(!state.running){
-    scheduleInputChain({startMic:true}).then(()=>{if(state.running&&workletNode)startSequence();}).catch(error=>{$('engine-status').textContent='AUDIO START FAILED · '+error.message;});
+    scheduleInputChain({startMic:true}).then(()=>{if(state.running&&workletNode&&!state.sequencePlaying)startSequence();}).catch(error=>{$('engine-status').textContent='AUDIO START FAILED · '+error.message;});
     return;
   }
   if(state.sequencePlaying)stopSequence();else startSequence();
