@@ -3,7 +3,7 @@ import { Fm1LiveVoiceController, inspectAudioInputTrack } from './live-voice-con
 import { sanitizePitchProfileParams, setPitchNoteBypassed, isPitchNoteBypassed } from './pitch-profile-controls.mjs';
 import { buildVoiceHostPlan } from './voice-host-plan.mjs';
 import { decodeFm1Encoder } from './fm1-control-map.mjs';
-import { decodeRemoteFm1Message, REMOTEFM1_BUTTON_ACTIONS } from './fm1-remote-profile.mjs';
+import { createRemoteFm1DecoderState, resetRemoteFm1DecoderState, decodeRemoteFm1Message, REMOTEFM1_BUTTON_ACTIONS } from './fm1-remote-profile.mjs';
 import { createFm1NativeMidiAccess, isFm1NativeMidiBridge } from './fm1-native-midi-bridge.mjs';
 const WHITE = [48,50,52,53,55,57,59,60,62,64,65,67,69,71,72,74];
 const BLACK = [[49,6.25,'OP1'],[51,12.5,'OP2'],[54,18.75,'OP3'],[56,31.25,'OP4'],[58,37.5,'OP5'],[61,50,'OP6'],[63,56.25,'PIT'],[66,62.5,'GLD'],[68,75,'MONO'],[70,81.25,'POLY'],[73,93.75,'']];
@@ -667,7 +667,7 @@ function refreshMidi(){
   outputSelect.value=outputs.some(port=>port.id===selectedMidiOutputId)?selectedMidiOutputId:'';
   midiInput=midiInputs.find(port=>port.id===selectedMidiInputId)||null;
   midiOutput=outputs.find(port=>port.id===selectedMidiOutputId)||null;
-  if(oldInput&&oldInput!==midiInput)releaseMidiNotes();
+  if(oldInput&&oldInput!==midiInput){releaseMidiNotes();resetRemoteFm1DecoderState(remoteFm1DecoderState);}
   if(oldOutput&&oldOutput!==midiOutput){try{oldOutput.send([0xB0|MIDI_CHANNEL,123,0]);}catch{}}
   if(midiInput)midiInput.onmidimessage=onMidiMessage;
   if(midiOutput&&oldOutput!==midiOutput)sendMidi([0xB0|MIDI_CHANNEL,123,0]);
@@ -679,6 +679,7 @@ function refreshMidi(){
 }
 let midiRxLogged=0;
 let remoteFm1Profile='stock';
+const remoteFm1DecoderState=createRemoteFm1DecoderState();
 try {
   const savedProfile=localStorage.getItem('fm1une.remoteFm1Profile.v1');
   if(savedProfile==='remotefm1')remoteFm1Profile=savedProfile;
@@ -686,6 +687,7 @@ try {
 function setRemoteFm1Profile(profile){
   remoteFm1Profile=profile==='remotefm1'?'remotefm1':'stock';
   try{localStorage.setItem('fm1une.remoteFm1Profile.v1',remoteFm1Profile);}catch{}
+  resetRemoteFm1DecoderState(remoteFm1DecoderState);
   releaseMidiNotes();
   $('midi-port-hint').textContent=remoteFm1Profile==='remotefm1'
     ?'REMOTE FM1 · proposed map: ch15 controls, ch16 27 musical keys. Hardware mapping still requires validation.'
@@ -731,7 +733,7 @@ function dispatchRemoteFm1Encoder(event){
   adjustControl(ids[index],delta);
 }
 function handleRemoteFm1Message(data){
-  const decoded=decodeRemoteFm1Message(data);
+  const decoded=decodeRemoteFm1Message(data,remoteFm1DecoderState);
   if(!decoded)return false;
   if(decoded.type==='key'){
     const id='remotefm1:'+decoded.note;
