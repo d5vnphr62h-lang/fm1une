@@ -2,7 +2,7 @@ name: FM1U WebPlayer CI
 
 on:
   pull_request:
-    branches: [main, feat/live-input-gate-compressor, feat/portable-sequencer-core, feat/fm1-chain-orchestrator-2026-12-19, feat/autotune-ext-controls-2026-12-19]
+    branches: [main, feat/live-input-gate-compressor, feat/portable-sequencer-core, feat/fm1-chain-orchestrator-2026-12-19, feat/autotune-ext-controls-2026-12-19, integrate/remote-fm1-pr16-audit-2026-12-20]
   push:
     branches: [main, feat/portable-sequencer-core, feat/shared-dsp-web-firmware, feat/fm1-chain-orchestrator-2026-12-19, feat/autotune-ext-controls-2026-12-19, integrate/remote-fm1-pr16-audit-2026-12-20]
 
