@@ -24,3 +24,5 @@ PR #16 bevat inhoudelijk patch 0001–0003 (eigen herimplementatie); patch 0004 
 |---|---|---|
 | `pr16/0001-…` MONITOR-uit-status, MIDI-RX-monitor, noten op elk kanaal (toepassen op PR #16) | F7 geen geluid uit, F8/F9 knoppen/MIDI | 🟢 syntax + 7 testbestanden; ⬜ toestel, ⬜ eigen test voor nieuwe logica |
 | `pr16/0002-…` opt-in RemoteFM1-profiel (adapter uit PR #11 + dispatch + CI) — bouwt voort op 0001; ook als branch `claude/pr16-remotefm1-profile` | F8 knoppen/toetsen | 🟢 syntax + 8 testbestanden; ⬜ toestel, ⬜ eigen test dispatch |
+| `pr20/0001-…`, `pr20/0002-…` MONITOR-uit-status + RX-monitor; dBFS-meter, gestapeld op PR #20 — branch `claude/pr20-monitor-status-rx-meter` | F5/F7 | 🟢 syntax, make test, 9 JS-bestanden; ⬜ toestel |
+Opmerking 2026-12-20 17:xx: `pr16/0002` (RemoteFM1) is vervangen door PR #17–#20; niet gebruiken.

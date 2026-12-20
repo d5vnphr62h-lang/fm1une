@@ -1,0 +1,30 @@
+From 59aa0549d2368bd185de626f1d18eb4c1c29a261 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 19 Dec 2026 18:39:35 +0100
+Subject: [PATCH 2/2] fix(ui): dBFS input meter so quiet lavalier signals are
+ visible
+
+Finding F5.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Wq7amFmA7Nr1EAmkXTWzz9
+---
+ web-player/app.js | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/web-player/app.js b/web-player/app.js
+index 966845f..189fac7 100644
+--- a/web-player/app.js
++++ b/web-player/app.js
+@@ -240,7 +240,7 @@ function drawTft(){
+   x.fillStyle='#aab4bf';x.font='8px ui-monospace,monospace';x.fillText(state.status+'  '+(state.sourceMode==='file'?'FILE':'MIC'),14,38);
+   x.fillText('INPUT RMS',14,56);
+   x.strokeStyle='#546c86';x.strokeRect(14,62,210,12);
+-  x.fillStyle=state.clipped?'#c44840':'#c47a42';x.fillRect(15,63,Math.min(208,state.rms*620),10);
++  x.fillStyle=state.clipped?'#c44840':'#c47a42';x.fillRect(15,63,208*Math.max(0,Math.min(1,(20*Math.log10(Math.max(state.rms,1e-6))+60)/60)),10); /* dBFS-schaal: -60 dB = leeg, 0 dB = vol */
+   x.fillStyle='#aab4bf';x.fillText('PEAK',14,88);
+   x.fillStyle='#eceef0';x.fillText((state.peak*100).toFixed(1)+'%',52,88);
+   x.fillStyle='#aab4bf';x.fillText('PITCH TRACKING',14,108);
+-- 
+2.43.0
+
