@@ -1,0 +1,48 @@
+{
+  "run_id": "2026-12-21T00:56:00Z-d370fec",
+  "git_sha": "d370fecc489f3bd15f9834807db2c27cca5dbaf3",
+  "build_profile": "o2_release",
+  "sanitizer": "none",
+  "matrix_config": {
+    "sample_rate_hz": 48000,
+    "window_n": 2048,
+    "hop": 480,
+    "algorithm": "yin_stride_1",
+    "entry_path": "runtime_2048"
+  },
+  "scoring_rules": {
+    "tolerance_cents": 50,
+    "octave_tolerance_cents": 50,
+    "harmonic_tolerance_cents": 50,
+    "voiced_ref_source": "reference_window",
+    "exclude_octave_and_harmonic_from_cents_stats": true
+  },
+  "metrics": {
+    "cents_mean": null,
+    "cents_max": null,
+    "dropout_pct_voiced_only": null,
+    "octave_err_pct": null,
+    "harmonic_702_err_count": null,
+    "octave_1200_err_count": null,
+    "vibrato_retention": null,
+    "latency": {
+      "window_ms": 42.667,
+      "hop_ms": 10,
+      "dsp_p99_ms": null
+    },
+    "cpu_us": {
+      "avg": null,
+      "p99": null
+    }
+  },
+  "execution": {
+    "repetitions": 5,
+    "fixture_id": null,
+    "frame_count": null,
+    "voiced_reference_frame_count": null,
+    "dropout_frame_count": null,
+    "octave_error_frame_count": null,
+    "harmonic_error_frame_count": null
+  },
+  "notes": "Template only. Null metrics are intentionally unmeasured."
+}
