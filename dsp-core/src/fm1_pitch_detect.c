@@ -78,6 +78,11 @@ int fm1_pitch_detect_yin(const float *samples, size_t sample_count,
         }
     }
     if (best > 0.35f) return 0;
+    /* Very long-period minima supported by fewer than 3.5 observed cycles
+     * are too vulnerable to isolated transients and frame-edge coincidences.
+     * Reject rather than emit a potentially severe subharmonic error. Longer
+     * analysis windows are required for low bass notes at high sample rates. */
+    if ((double)sample_count / (double)best_lag < 3.5) return 0;
 
     size_t candidate = best_lag;
     const float candidate_tolerance = 0.02f;
