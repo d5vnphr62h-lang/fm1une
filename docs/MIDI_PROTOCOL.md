@@ -15,6 +15,7 @@ This mapping is a software proposal only. The physical FM-1 firmware's exact mes
 - MIDI carries note/control data, not microphone audio.
 - STOCK MIDI uses channel 1 only (status nibble 0). REMOTE FM1 is a separate, manually selected profile using the proposed channel 15/16 mapping above.
 - MIDI IN and MIDI OUT are selected independently in the PORTS panel. The browser does not automatically select the first device.
+- The SEQ button only opens the sequencer page; PLAY/STOP starts or stops the sequencer transport. Audio capture must first be started from the WebPlayer UI so microphone permission is requested inside a real user gesture. MIDI input must not synthesize a browser click or attempt microphone startup.
 - MIDI Target is enabled by default. Incoming Note On/Off from the selected input controls the pitch target. Disable MIDI Target on the NOTES page to ignore incoming note targets.
 
 ## Project CC map
