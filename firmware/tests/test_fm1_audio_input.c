@@ -39,12 +39,11 @@ int main(void)
 
     uint32_t generation = input.generation;
     fm1_audio_input_stop(&input);
-    assert(fm1_audio_input_configure(&input, FM1_AUDIO_SOURCE_USB_C_MIC,
-                                     &format));
     assert(input.generation == generation + 1u);
     assert(input.state == FM1_AUDIO_STATE_STOPPED);
     assert(fm1_audio_input_configure(&input, FM1_AUDIO_SOURCE_USB_C_MIC,
                                      &format));
+    assert(input.generation == generation + 2u);
     assert(input.state == FM1_AUDIO_STATE_READY);
     assert(!fm1_audio_input_is_live(&input));
 
