@@ -89,6 +89,48 @@ int main(void) {
         assert(fm1_pitch_detect_yin(samples,N,48000u,diff,cmnd,S,&e));
         assert(fabsf(e.frequency_hz-110.0f)<3.0f);
     }
+    {
+        /* A 5 Hz vibrato around 220 Hz must remain in the correct register. */
+        const float vibrato_rate = 5.0f;
+        const float depth_hz = 5.0f;
+        for (size_t i=0;i<N;++i) {
+            const float time=(float)i/48000.0f;
+            const float phase=(float)(2.0*PI)*220.0f*time +
+                (depth_hz/vibrato_rate)*
+                (1.0f-cosf((float)(2.0*PI)*vibrato_rate*time));
+            samples[i]=0.4f*sinf(phase);
+        }
+        assert(fm1_pitch_detect_yin(samples,N,48000u,diff,cmnd,S,&e));
+        assert(e.frequency_hz>210.0f && e.frequency_hz<230.0f);
+    }
+    {
+        /* Deterministic moderate broadband noise over a voiced tone. */
+        uint32_t state=0x12345678u;
+        for (size_t i=0;i<N;++i) {
+            const float phase=(float)(2.0*PI)*220.0f*(float)i/48000.0f;
+            state^=state<<13; state^=state>>17; state^=state<<5;
+            const float noise=((float)(state & 0x00FFFFFFu)/8388607.5f)-1.0f;
+            samples[i]=0.4f*sinf(phase)+0.05f*noise;
+        }
+        assert(fm1_pitch_detect_yin(samples,N,48000u,diff,cmnd,S,&e));
+        assert(fabsf(e.frequency_hz-220.0f)<8.0f);
+    }
+    {
+        /* A short broadband transient must not create a false low subharmonic. */
+        make_tone(samples,N,48000u,220.0f,0.4f);
+        for (size_t i=500u;i<510u;++i) samples[i]+=1.0f;
+        assert(!fm1_pitch_detect_yin(samples,N,48000u,diff,cmnd,S,&e));
+        assert(e.voiced==0u);
+    }
+    {
+        /* The detector is stateless across host sample-rate changes. */
+        make_tone(samples,N,44100u,220.0f,0.4f);
+        assert(fm1_pitch_detect_yin(samples,N,44100u,diff,cmnd,S,&e));
+        assert(fabsf(e.frequency_hz-220.0f)<3.0f);
+        make_tone(samples,N,48000u,220.0f,0.4f);
+        assert(fm1_pitch_detect_yin(samples,N,48000u,diff,cmnd,S,&e));
+        assert(fabsf(e.frequency_hz-220.0f)<3.0f);
+    }
     puts("FM1 YIN pitch detector tests passed");
     return 0;
 }
