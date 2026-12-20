@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { decodeRemoteFm1Message, REMOTEFM1_BUTTONS, REMOTEFM1_BUTTON_ACTIONS, REMOTEFM1_ENCODERS } from '../fm1-remote-profile.mjs';
+import { createRemoteFm1DecoderState, resetRemoteFm1DecoderState, decodeRemoteFm1Message, REMOTEFM1_BUTTONS, REMOTEFM1_BUTTON_ACTIONS, REMOTEFM1_ENCODERS } from '../fm1-remote-profile.mjs';
 
 test('RemoteFM1 exposes exactly 27 musical key notes with Note On and Note Off', () => {
   const state = {};
@@ -55,4 +55,17 @@ test('unrelated stock MIDI channels and malformed data are not consumed', () => 
   assert.equal(decodeRemoteFm1Message([0x90, 60, 100]), null);
   assert.equal(decodeRemoteFm1Message([0x9f, 60]), null);
   assert.equal(decodeRemoteFm1Message([0x9f, 128, 100]), null);
+});
+
+
+test('persistent app decoder state accumulates MASTER frames and resets on lifecycle changes', () => {
+  const state = createRemoteFm1DecoderState();
+  const first = decodeRemoteFm1Message([0xbe, 7, 64], state);
+  const second = decodeRemoteFm1Message([0xbe, 39, 0], state);
+  assert.equal(first.value, 8192 / 16383);
+  assert.equal(second.value, 8192 / 16383);
+  resetRemoteFm1DecoderState(state);
+  assert.deepEqual(state.master, [0, 0]);
+  const afterReset = decodeRemoteFm1Message([0xbe, 39, 127], state);
+  assert.equal(afterReset.value, 127 / 16383);
 });
