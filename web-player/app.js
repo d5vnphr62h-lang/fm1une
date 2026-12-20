@@ -291,6 +291,12 @@ async function startAudio(){
   if(!window.isSecureContext){setStatus('HTTPS REQUIRED');return;}
   const Ctx=window.AudioContext||window.webkitAudioContext;
   if(!Ctx){setStatus('WEB AUDIO UNAVAILABLE');return;}
+  if(state.sourceMode==='mic'&&typeof navigator.mediaDevices?.getUserMedia!=='function'){
+    setStatus('MIC API UNAVAILABLE IN THIS BROWSER');
+    $('audio-status').textContent='MIC CAPTURE NOT EXPOSED BY HOST';
+    $('engine-status').textContent='OPEN THIS PAGE IN A BROWSER WITH MICROPHONE ACCESS';
+    return;
+  }
   try{
     audioContext=new Ctx({latencyHint:'interactive'});
     const sharedDspModule=await loadSharedDspModule();
