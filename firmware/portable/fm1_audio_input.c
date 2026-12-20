@@ -92,3 +92,14 @@ int fm1_audio_input_is_live(const Fm1AudioInput *input)
            input->state == FM1_AUDIO_STATE_STREAMING &&
            input->source != FM1_AUDIO_SOURCE_NONE;
 }
+
+int fm1_audio_input_make_snapshot(const Fm1AudioInput *input,
+                                  Fm1AudioInputSnapshot *snapshot)
+{
+    if (input == NULL || snapshot == NULL) return 0;
+    snapshot->source = input->source;
+    snapshot->state = input->state;
+    snapshot->format = input->format;
+    snapshot->generation = input->generation;
+    return 1;
+}
