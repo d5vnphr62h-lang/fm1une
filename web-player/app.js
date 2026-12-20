@@ -841,12 +841,12 @@ function bindUi(){
     setPage(b.dataset.page);
   }));
   $('save-button').addEventListener('click',saveUserPreset);
-  window.addEventListener('blur',releaseAllNotes);
+  window.addEventListener('blur',()=>{releaseAllNotes();resetRemoteFm1DecoderState(remoteFm1DecoderState);});
   document.addEventListener('visibilitychange',()=>{
-    if(document.hidden){releaseAllNotes();return;}
+    if(document.hidden){releaseAllNotes();resetRemoteFm1DecoderState(remoteFm1DecoderState);return;}
     if(state.running&&audioContext?.state==='suspended')audioContext.resume().catch(()=>{});
   });
-  window.addEventListener('pagehide',()=>{releaseAllNotes();stopAudio();});
+  window.addEventListener('pagehide',()=>{releaseAllNotes();resetRemoteFm1DecoderState(remoteFm1DecoderState);stopAudio();});
 }
 applyPlatformCapabilities();buildKeybed();bindKnobs();bindUtilityKnobs();bindUi();syncControls();setPage('HOME');loadPreset(0);fit();drawTft();
 addEventListener('resize',fit);addEventListener('orientationchange',fit);
