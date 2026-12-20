@@ -30,7 +30,7 @@ typedef struct {
     int16_t active_note;
     int16_t last_note;
     int16_t midi_target_note;
-    int16_t pending_bypass_note;
+    int16_t pending_bypass_note[FM1_MIDI_SOURCE_COUNT];
     uint8_t midi_held_notes[16];
     uint8_t midi_held_sources[16];
     uint8_t midi_held_count;
