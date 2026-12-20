@@ -16,6 +16,16 @@ export const REMOTEFM1_ENCODERS = Object.freeze([
   'select', 'algorithm', 'presets', 'k1', 'k2', 'k3', 'k4'
 ]);
 
+export function createRemoteFm1DecoderState() {
+  return { master: [0, 0] };
+}
+
+export function resetRemoteFm1DecoderState(state) {
+  if (!state || !Array.isArray(state.master)) return;
+  state.master[0] = 0;
+  state.master[1] = 0;
+}
+
 const integer7 = value => Number.isInteger(value) && value >= 0 && value <= 127;
 
 /** Decode only the proposed RemoteFM1 channels; return null for unrelated MIDI. */
