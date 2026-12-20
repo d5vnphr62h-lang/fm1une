@@ -61,5 +61,5 @@
   },
   "repetitions": 5,
   "timing": "Use a monotonic high-resolution clock; report per-frame/block DSP duration and aggregate p99. Keep fixture decode and file I/O outside timed region.",
-  "deterministic_seed": "0xFM1 (replace with numeric fixed seed in runner)"
+  "deterministic_seed": "0x00F001"
 }
