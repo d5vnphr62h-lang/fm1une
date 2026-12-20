@@ -22,8 +22,6 @@ typedef struct {
     Fm1PitchShifter pitch_shifter;
     Fm1DynamicsState dynamics;
     Fm1EqState eq;
-    float pitch_difference[1024];
-    float pitch_cmnd[1024];
     uint64_t step_elapsed_samples;
     uint8_t step_index;
     uint8_t running;
@@ -67,7 +65,15 @@ int fm1_fw_runtime_dynamics_configure(Fm1FirmwareRuntime *runtime,
 float fm1_fw_runtime_dynamics_process(Fm1FirmwareRuntime *runtime,
                                       float input);
 
+/* Caller owns this workspace. Place it in static/BSS or a dedicated audio
+ * arena, never on a small realtime callback stack. Supports up to 2048 samples. */
+typedef struct {
+    float difference[1024];
+    float cmnd[1024];
+} Fm1PitchDetectWorkspace;
+
 int fm1_fw_runtime_detect_pitch(Fm1FirmwareRuntime *runtime,
+                                Fm1PitchDetectWorkspace *workspace,
                                 const float *samples,
                                 uint32_t sample_count,
                                 uint32_t sample_rate,
