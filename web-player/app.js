@@ -178,6 +178,10 @@ let midiAccess=null,midiOutput=null,midiInput=null,midiInputs=[],meterFrame=0,st
 const recentMidiTx=new Map();
 let midiTxLogged=0;
 let selectedMidiInputId='',selectedMidiOutputId='';
+try{
+  selectedMidiInputId=localStorage.getItem('fm1une.midi.input.v1')||'';
+  selectedMidiOutputId=localStorage.getItem('fm1une.midi.output.v1')||'';
+}catch{}
 const keyElements=new Map();
 const heldNotes=new Map();
 
@@ -657,9 +661,10 @@ function refreshMidi(){
   midiInputs.forEach((port,index)=>inputSelect.add(new Option(port.name||'MIDI INPUT '+(index+1),port.id)));
   outputSelect.replaceChildren(new Option('SELECT OUTPUT',''));
   outputs.forEach((port,index)=>outputSelect.add(new Option(port.name||'MIDI OUTPUT '+(index+1),port.id)));
-  selectedMidiInputId=midiInputs.some(port=>port.id===previousInput)?previousInput:'';
-  selectedMidiOutputId=outputs.some(port=>port.id===previousOutput)?previousOutput:'';
-  inputSelect.value=selectedMidiInputId;outputSelect.value=selectedMidiOutputId;
+  selectedMidiInputId=previousInput;
+  selectedMidiOutputId=previousOutput;
+  inputSelect.value=midiInputs.some(port=>port.id===selectedMidiInputId)?selectedMidiInputId:'';
+  outputSelect.value=outputs.some(port=>port.id===selectedMidiOutputId)?selectedMidiOutputId:'';
   midiInput=midiInputs.find(port=>port.id===selectedMidiInputId)||null;
   midiOutput=outputs.find(port=>port.id===selectedMidiOutputId)||null;
   if(oldInput&&oldInput!==midiInput)releaseMidiNotes();
@@ -825,8 +830,8 @@ function bindUi(){
   $('midi-profile').addEventListener('change',e=>setRemoteFm1Profile(e.target.value));
   $('midi-profile').value=remoteFm1Profile;
   setRemoteFm1Profile(remoteFm1Profile);
-  $('midi-input-port').addEventListener('change',e=>{selectedMidiInputId=e.target.value;refreshMidi();});
-  $('midi-output-port').addEventListener('change',e=>{selectedMidiOutputId=e.target.value;refreshMidi();});
+  $('midi-input-port').addEventListener('change',e=>{selectedMidiInputId=e.target.value;try{localStorage.setItem('fm1une.midi.input.v1',selectedMidiInputId);}catch{}refreshMidi();});
+  $('midi-output-port').addEventListener('change',e=>{selectedMidiOutputId=e.target.value;try{localStorage.setItem('fm1une.midi.output.v1',selectedMidiOutputId);}catch{}refreshMidi();});
   ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup','seqBpm','seqSwing','seqLength','seqLoop',...EXT_CONTROL_IDS].forEach(id=>$(id).addEventListener('input',()=>{syncControls();sendCc(id,$(id).value);}));
   $('oct-down').addEventListener('click',()=>{state.voiceTranspose=Math.max(-12,state.voiceTranspose-1);$('voiceTranspose').value=String(state.voiceTranspose);syncControls();updateTarget();});
   $('oct-up').addEventListener('click',()=>{state.voiceTranspose=Math.min(12,state.voiceTranspose+1);$('voiceTranspose').value=String(state.voiceTranspose);syncControls();updateTarget();});
