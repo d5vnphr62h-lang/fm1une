@@ -83,6 +83,19 @@ int main(void)
     assert(guarded_hz == 0.0f);
     assert(fm1_fw_runtime_filter_pitch(&runtime, 220.0f, 0.80f, &guarded_hz) == 1);
     assert(fabsf(guarded_hz - 220.0f) < 0.001f);
+
+    float detector_frame[2048];
+    for (unsigned i = 0u; i < 2048u; ++i) {
+        detector_frame[i] = 0.5f * sinf(2.0f * 3.14159265358979323846f *
+                                        220.0f * (float)i / 48000.0f);
+    }
+    Fm1PitchEstimate estimate;
+    assert(fm1_fw_runtime_detect_pitch(&runtime, detector_frame, 2048u,
+                                       48000u, &estimate) == 1);
+    assert(estimate.voiced == 1u);
+    assert(fabsf(estimate.frequency_hz - 220.0f) < 2.0f);
+    assert(estimate.confidence > 0.85f);
+
     assert(fm1_fw_runtime_filter_pitch(&runtime, 440.0f, 0.95f, &guarded_hz) == 1);
     assert(fabsf(guarded_hz - 220.0f) < 0.001f);
 
