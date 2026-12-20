@@ -549,7 +549,7 @@ function startAudio({forceRestart=false,deviceId=state.deviceId}={}){
       state.running=true;state.starting=false;
       $('start-button').setAttribute('aria-pressed','true');$('start-button').textContent=state.page==='SEQ'?'SEQ STOP':'STOP';
       $('audio-led').classList.add('on');
-      $('audio-status').textContent=state.sourceMode==='file'?'FILE INPUT ACTIVE':'MIC INPUT ACTIVE';
+      $('audio-status').textContent=state.sourceMode==='file'?'FILE INPUT ACTIVE':'MIC INPUT ACTIVE'+(state.monitorEnabled?'':' · MONITOR OFF = NO SOUND OUT');
       setStatus(state.sourceMode==='file'?'FILE INPUT':'MIC INPUT');
       if(state.sourceMode==='mic'){
         const track=state.inputTrackDiagnostics||{};
@@ -604,6 +604,7 @@ function setMonitor(on){
     $('engine-status').textContent='MONITOR BLOCKED · CONFIRM WIRED HEADPHONES FIRST';
   }
   state.monitorEnabled=requested;
+  if(state.running&&state.sourceMode==='mic')$('audio-status').textContent='MIC INPUT ACTIVE'+(requested?'':' · MONITOR OFF = NO SOUND OUT');
   $('monitor-button').setAttribute('aria-pressed',String(state.monitorEnabled));
   $('monitor-button').textContent=state.monitorEnabled?'MONITOR ON':'MONITOR OFF';
   syncWorkletParams();drawTft();
@@ -647,10 +648,22 @@ function refreshMidi(){
   $('midi-connect').textContent='MIDI READY';
   $('midi-port-hint').textContent=midiInput&&midiOutput?'FM-1 IN/OUT selected · channel 1':'Select the FM-1 input and output explicitly.';
 }
+let midiRxCount=0,midiRxLast=0;
+/* Ruwe ontvangstmonitor, vóór elke filtering: toont of de FM-1 überhaupt iets stuurt en op welk kanaal. */
+function noteMidiActivity(status,data1,data2){
+  if(status>=0xF8)return; /* klok/active-sensing negeren */
+  midiRxCount++;
+  const now=performance.now();if(now-midiRxLast<80)return;midiRxLast=now;
+  const kinds={0x80:'OFF',0x90:'ON',0xA0:'AT',0xB0:'CC',0xC0:'PC',0xD0:'CP',0xE0:'PB'};
+  $('midi-port-hint').textContent='RX #'+midiRxCount+' CH'+((status&0x0F)+1)+' '+(kinds[status&0xF0]||'0x'+status.toString(16))+' '+data1+(data2===undefined?'':' '+data2);
+}
 function onMidiMessage(event){
   if(!midiInput)return;
   const [status,data1,data2]=event.data,kind=status&0xF0,channel=status&0x0F;
-  if(channel!==MIDI_CHANNEL)return;
+  noteMidiActivity(status,data1,data2);
+  const isNote=kind===0x80||kind===0x90;
+  /* CC blijft op kanaal 1 (app-eigen CC-tabel); noten van elk kanaal: de FM-1 kan toetsen op kanaal 15/16 sturen. */
+  if(channel!==MIDI_CHANNEL&&!isNote)return;
   if(midiInput.id===midiOutput?.id){const sent=recentMidiTx.get([status,data1,data2].join(','));if(sent&&Date.now()-sent<100)return;}
   if(kind===0x90&&data2>0){if(state.pitchMidiTarget)holdNote('midi:'+channel+':'+data1,data1,'midi');return;}
   if(kind===0x80||(kind===0x90&&data2===0)){releaseNote('midi:'+channel+':'+data1);return;}
