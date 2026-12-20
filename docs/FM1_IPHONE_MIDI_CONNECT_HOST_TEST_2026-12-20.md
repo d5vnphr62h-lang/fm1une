@@ -6,46 +6,44 @@ Owner-reported and screenshot-supported test of the FM1UNE/M55 webplayer hosted 
 
 The physical FM-1 remains on official stock V16. No firmware was flashed or changed.
 
-## Observations
+## Confirmed observations
 
-- Owner installed MIDI Connect on the iPhone and opened the webplayer in its browser/host environment.
-- The MIDI I/O panel reports `devices: 2 IN / 2 OUT`.
-- The screenshot shows incoming Bluetooth log entries including `80 00 64` and `90 00 00`, displayed by the webplayer as note 0.
-- Owner confirms physical FM-1 piano keys send notes to the iPhone and the webplayer generates audible sound on the iPhone.
-- Owner reports the webplayer itself otherwise operates, but physical encoders/knobs and preset selection do not control it.
-- Owner reports webplayer-side changes do not control or update the physical FM-1.
-- The panel visibly says **`MIDI OUT: UIT`**, meaning MIDI output is disabled in this configuration.
+- MIDI I/O panel showed `devices: 2 IN / 2 OUT`.
+- Physical FM-1 piano keys sent notes to the iPhone and the webplayer generated audio.
+- Initially the panel showed **`MIDI OUT: UIT`**. With MIDI OUT disabled, the setup behaved as one-way.
+- After the owner enabled MIDI OUT and routed it to the FM-1, the owner confirmed bidirectional operation:
+  - Physical FM-1 keys triggered both the FM-1's internal sound and the iPhone webplayer sound.
+  - Webplayer on-screen keys triggered both the webplayer sound and the FM-1 sound.
+- The FM-1 MASTER knob controls the FM-1's internal audio path; the webplayer audio path is independent.
+- Physical encoder/knob and preset/program mapping remains unresolved. No raw capture of those control messages was supplied.
 
-## Interpretation
+## Interpretation and product implications
 
-1. This is evidence that the physical FM-1 → BLE-MIDI → MIDI Connect iPhone host → webplayer note/audio path works for musical keys.
-2. The screenshot is from MIDI Connect's own browser/host environment. It must not be used as proof that ordinary iOS Safari or Chrome exposes Web MIDI; treat the app's host/browser bridge as a separate platform adapter.
-3. `devices: 2 IN / 2 OUT` means ports are enumerated, not that the correct FM-1 output is selected or enabled.
-4. With MIDI OUT explicitly disabled, the current observation cannot establish that host-to-FM-1 MIDI is broken. Enable MIDI OUT and verify the selected output endpoint before testing return messages.
-5. The byte pairs shown resemble MIDI Note Off and Note On with velocity zero, but the screenshot alone does not validate BLE-MIDI packet framing or the decoder. The UI labels the events as note 0; compare a raw capture against one known physical key.
-6. No raw MIDI capture exists for encoders, buttons, MASTER, or preset selector. Their lack of visible effect remains unresolved; distinguish device non-transmission from host decoder/profile mapping with a raw event monitor.
-7. Do not make manual MIDI Learn for every control the default product workflow. Keep it as an optional fallback only. Default mappings must be known, versioned, and enabled only for a matching firmware profile.
+1. The MIDI Connect iPhone host path supports owner-confirmed bidirectional MIDI/audio triggering when both MIDI IN and MIDI OUT are enabled and correctly routed.
+2. A connected MIDI input alone is not a bidirectional connection. IN and OUT must be independently enabled and assigned to the physical FM-1 endpoints.
+3. This result applies to MIDI Connect's embedded browser/host environment. It does not prove ordinary iOS Safari or Chrome exposes Web MIDI directly.
+4. This does not prove stock V16 emits encoder, button, MASTER, or preset-selector messages. Those still require raw event capture and mapping validation.
+5. Manual MIDI Learn should remain an optional fallback, not the default requirement for every control.
+6. Do not transfer M55-specific panel/StateSync protocol assignments into FM1UNE without its own protocol audit and profile gating.
 
-## Follow-up validation
+## Recommended FM1UNE host behavior
 
-- Enable MIDI OUT in the host panel.
-- Select the actual `FM-1_BLE` output endpoint, not a virtual/loopback or unrelated port.
-- Send only a harmless, documented MIDI test message; do not send undocumented SysEx or firmware commands.
-- Capture raw input bytes while testing one encoder, MASTER, each relevant function button, and preset selector separately.
-- Validate the iPhone MIDI Connect adapter separately from ordinary Safari/Chrome.
-- Test MIDI IN and MIDI OUT independently, then verify actual bidirectional parameter feedback.
+- Represent MIDI IN and MIDI OUT as independent states.
+- Show a clear warning when IN is connected but OUT is disabled: the connection is receive-only.
+- Display the selected OUT endpoint and verify it is the intended physical FM-1 BLE/USB endpoint.
+- Revalidate both directions after reconnect or port changes.
+- Test inbound and outbound MIDI independently before claiming bidirectional operation.
 
 ## Acceptance status
 
 | Capability | Status |
 |---|---|
 | Physical stock V16 keys → iPhone MIDI Connect | Owner-tested, working |
-| iPhone webplayer audio | Owner-tested, working |
-| MIDI ports enumerated | Screenshot: 2 IN / 2 OUT |
-| MIDI OUT enabled | No; UI shows UIT |
-| Correct FM-1 MIDI OUT endpoint | Not confirmed |
-| Encoder/button/preset MIDI traffic | Not captured |
-| Host → FM-1 MIDI | Not demonstrated |
-| Bidirectional control | Not demonstrated |
+| iPhone webplayer audio from physical keys | Owner-tested, working |
+| MIDI OUT disabled produced one-way behavior | Owner-observed |
+| Enable MIDI OUT → bidirectional MIDI/audio triggering | Owner-tested, working |
+| Independent FM-1 and webplayer audio paths | Owner-tested, working |
+| Encoder/button/preset MIDI mapping | Not captured; unresolved |
+| Full parameter synchronization/panel feedback | Not validated by this test |
 | Ordinary iOS Safari/Chrome Web MIDI | Not tested |
 | Firmware flash/recovery | Not tested; no flash authorized |
