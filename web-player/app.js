@@ -3,6 +3,7 @@ import { Fm1LiveVoiceController, inspectAudioInputTrack } from './live-voice-con
 import { sanitizePitchProfileParams, setPitchNoteBypassed, isPitchNoteBypassed } from './pitch-profile-controls.mjs';
 import { buildVoiceHostPlan } from './voice-host-plan.mjs';
 import { decodeFm1Encoder } from './fm1-control-map.mjs';
+import { listOutputDevices, resolveOutputId, sinkSupport, applySink } from './output-device-select.mjs';
 import { createRemoteFm1DecoderState, resetRemoteFm1DecoderState, decodeRemoteFm1Message, getRemoteFm1TransportIntent, REMOTEFM1_BUTTON_ACTIONS } from './fm1-remote-profile.mjs';
 import { createFm1NativeMidiAccess, isFm1NativeMidiBridge } from './fm1-native-midi-bridge.mjs';
 const WHITE = [48,50,52,53,55,57,59,60,62,64,65,67,69,71,72,74];
@@ -430,6 +431,31 @@ function syncControls(){
   document.querySelectorAll('.right-knob-row [data-knob]').forEach(knob=>{const id=knob.dataset.control||knob.dataset.knob;const output=knob.closest('.knob-unit')?.querySelector('output');if(output&&$(id))output.textContent=formatControlValue(id,$(id).value);});
   updatePitchModeLabel();drawTft();syncWorkletParams();if(state.page==='SEQ')syncSequence();
 }
+let outputDeviceId='';
+async function applyOutputDevice(){
+  if(!audioContext)return;
+  const r=await applySink(audioContext,outputDeviceId);
+  const sel=$('out-device');
+  if(r.ok){diagEvent('OUTPUT_SINK',true,outputDeviceId?'device selected':'system default');return;}
+  diagEvent('OUTPUT_SINK',false,r.reason+(r.message?': '+r.message:''));
+  if(sel&&outputDeviceId){outputDeviceId='';sel.value='';}
+  $('audio-status').textContent='OUTPUT '+(r.reason==='unsupported'?'SELECT N/A · OS ROUTE':'FAILED ('+r.reason+') · SYSTEM DEFAULT');
+}
+function refreshOutputDevices(){
+  const select=$('out-device');if(!select)return Promise.resolve();
+  const supported=typeof AudioContext!=='undefined'&&'setSinkId' in AudioContext.prototype;
+  select.disabled=!supported;
+  select.title=supported?'Kies de audio-uitgang (bijv. FM-1 als het toestel hem als audioapparaat ziet).':'Deze browser kan de uitgang niet kiezen; gebruik de systeemroute (iOS/Android-instellingen).';
+  if(!supported||!navigator.mediaDevices?.enumerateDevices){select.replaceChildren(new Option(supported?'SYSTEM DEFAULT':'OS ROUTE',''));return Promise.resolve();}
+  return navigator.mediaDevices.enumerateDevices().then(devices=>{
+    const opts=listOutputDevices(devices);
+    select.replaceChildren(new Option('SYSTEM DEFAULT',''));
+    opts.forEach(o=>select.add(new Option((o.fm1?'FM-1 · ':'')+o.label,o.id)));
+    const keep=resolveOutputId(outputDeviceId,opts);
+    if(keep!==outputDeviceId){outputDeviceId=keep;applyOutputDevice();}
+    select.value=outputDeviceId;
+  }).catch(()=>{});
+}
 function refreshInputDevices(){
   if(!navigator.mediaDevices?.enumerateDevices)return Promise.resolve();
   return navigator.mediaDevices.enumerateDevices().then(devices=>{
@@ -500,6 +526,7 @@ function startAudio({forceRestart=false,deviceId=state.deviceId}={}){
       try{if(navigator.audioSession&&'type' in navigator.audioSession)navigator.audioSession.type='play-and-record';}catch{}
       // These two operations are deliberately started before any await.
       const resumePromise=audioContext.resume().catch(()=>{});
+      if(outputDeviceId)applyOutputDevice();
       if(state.sourceMode==='mic'){
         const constraints={audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:1,
           ...(state.deviceId?{deviceId:{exact:state.deviceId}}:{})}};
@@ -576,7 +603,7 @@ function startAudio({forceRestart=false,deviceId=state.deviceId}={}){
       if(state.sourceMode==='mic'){
         const track=state.inputTrackDiagnostics||{};
         $('engine-status').textContent='MIC TRACK · '+(track.sampleRate?track.sampleRate+' HZ':'RATE N/A')+' · '+(track.channelCount?track.channelCount+' CH':'CHANNELS N/A');
-        await refreshInputDevices();
+        await refreshInputDevices();await refreshOutputDevices();
       }
       if(!sharedDspModule)$('engine-status').textContent='PITCH DSP OFF · METER ONLY · '+dspFallbackReason;
       return true;
@@ -825,6 +852,8 @@ function bindKnobs(){
 }
 function bindUi(){
   $('source-mode').addEventListener('change',e=>{state.sourceMode=e.target.value;if(state.running)startAudio({forceRestart:true});});
+  $('out-device').addEventListener('change',e=>{outputDeviceId=e.target.value;applyOutputDevice();});
+  navigator.mediaDevices?.addEventListener?.('devicechange',()=>{refreshOutputDevices();});
   $('mic-device').addEventListener('change',e=>{state.deviceId=e.target.value;if(state.running)startAudio({forceRestart:true});});
   $('fm-control-source')?.addEventListener('change',e=>{
     state.fmControlSource=e.target.value;
@@ -872,6 +901,7 @@ function bindUi(){
   window.addEventListener('pagehide',()=>{releaseAllNotes();resetRemoteFm1DecoderState(remoteFm1DecoderState);stopAudio();});
 }
 applyPlatformCapabilities();buildKeybed();bindKnobs();bindUtilityKnobs();bindUi();syncControls();setPage('HOME');loadPreset(0);fit();drawTft();
+refreshOutputDevices();
 addEventListener('resize',fit);addEventListener('orientationchange',fit);
 
 // Compact diagnostics are available on every platform; opening the panel is user-controlled.
@@ -898,7 +928,7 @@ addEventListener('resize',fit);addEventListener('orientationchange',fit);
           monitorEnabled:state.monitorEnabled,
           bypass:state.bypass,
           rms:state.rms,
-          outputRoute:'system / OS controlled',
+          outputRoute:outputDeviceId?'selected sink (setSinkId)':(sinkSupport(audioContext)?'system default (setSinkId available)':'system / OS controlled'),
           inputTrack:state.inputTrackDiagnostics,
           audioSessionType:navigator.audioSession?.type||'unavailable'
         })
