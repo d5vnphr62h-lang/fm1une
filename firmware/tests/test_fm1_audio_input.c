@@ -21,16 +21,30 @@ int main(void)
                                       &(Fm1AudioFormat){48000u, 3u, 128u, 1u}));
 
     /* The phone microphone is a first-class source; no interface is required. */
+    /* Direct FM-1 USB-host capture is reserved until hardware support is proven. */
+    assert(!fm1_audio_input_configure(&input, FM1_AUDIO_SOURCE_FM1_USB_HOST,
+                                      &format));
+
     assert(fm1_audio_input_configure(&input, FM1_AUDIO_SOURCE_PHONE_INPUT,
                                      &format));
     assert(input.state == FM1_AUDIO_STATE_READY);
     assert(fm1_audio_input_start(&input));
     assert(fm1_audio_input_is_live(&input));
 
+    /* Reconfiguration while the stream is live is rejected; the callback's
+     * session format cannot be changed underneath it. */
+    assert(!fm1_audio_input_configure(&input, FM1_AUDIO_SOURCE_USB_C_MIC,
+                                      &format));
+    assert(fm1_audio_input_is_live(&input));
+
     uint32_t generation = input.generation;
+    fm1_audio_input_stop(&input);
     assert(fm1_audio_input_configure(&input, FM1_AUDIO_SOURCE_USB_C_MIC,
                                      &format));
     assert(input.generation == generation + 1u);
+    assert(input.state == FM1_AUDIO_STATE_STOPPED);
+    assert(fm1_audio_input_configure(&input, FM1_AUDIO_SOURCE_USB_C_MIC,
+                                     &format));
     assert(input.state == FM1_AUDIO_STATE_READY);
     assert(!fm1_audio_input_is_live(&input));
 
