@@ -1,0 +1,55 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { decodeRemoteFm1Message, REMOTEFM1_BUTTONS, REMOTEFM1_ENCODERS } from '../fm1-remote-profile.mjs';
+
+test('RemoteFM1 exposes exactly 27 musical key notes with Note On and Note Off', () => {
+  const state = {};
+  for (let index = 0; index < 27; index++) {
+    const note = 53 + index;
+    assert.deepEqual(decodeRemoteFm1Message([0x9f, note, 96], state),
+      { type: 'key', on: true, note, velocity: 96, key: index, channel: 16 });
+    assert.deepEqual(decodeRemoteFm1Message([0x8f, note, 0], state),
+      { type: 'key', on: false, note, velocity: 0, key: index, channel: 16 });
+    assert.deepEqual(decodeRemoteFm1Message([0x9f, note, 0], state),
+      { type: 'key', on: false, note, velocity: 0, key: index, channel: 16 });
+  }
+  assert.equal(decodeRemoteFm1Message([0x9f, 52, 100], state), null);
+  assert.equal(decodeRemoteFm1Message([0x9f, 80, 100], state), null);
+});
+
+test('RemoteFM1 button map has 13 defined controls and handles press/release', () => {
+  assert.equal(REMOTEFM1_BUTTONS.length, 13);
+  for (let index = 0; index < REMOTEFM1_BUTTONS.length; index++) {
+    const name = REMOTEFM1_BUTTONS[index];
+    assert.deepEqual(decodeRemoteFm1Message([0x9e, index, 127]),
+      { type: 'button', on: true, button: name, index, channel: 15 });
+    assert.deepEqual(decodeRemoteFm1Message([0x8e, index, 0]),
+      { type: 'button', on: false, button: name, index, channel: 15 });
+  }
+  assert.equal(decodeRemoteFm1Message([0x9e, 13, 127]), null, 'REC is not part of the defined physical button map');
+});
+
+test('all seven encoder CCs preserve signed multi-detent relative deltas', () => {
+  assert.equal(REMOTEFM1_ENCODERS.length, 7);
+  for (let index = 0; index < 7; index++) {
+    const positive = decodeRemoteFm1Message([0xbe, 16 + index, 67]);
+    assert.equal(positive.encoder, REMOTEFM1_ENCODERS[index]);
+    assert.equal(positive.delta, 3);
+    const negative = decodeRemoteFm1Message([0xbe, 16 + index, 60]);
+    assert.equal(negative.delta, -4);
+  }
+  assert.equal(decodeRemoteFm1Message([0xbe, 16, 64]).delta, 0);
+});
+
+test('MASTER high/low CC pair is channel-15 scoped and accumulates 14-bit value', () => {
+  const state = {};
+  assert.equal(decodeRemoteFm1Message([0xbe, 7, 64], state).value, 8192 / 16383);
+  assert.equal(decodeRemoteFm1Message([0xbe, 39, 0], state).value, 8192 / 16383);
+  assert.equal(decodeRemoteFm1Message([0xb0, 7, 64], state), null);
+});
+
+test('unrelated stock MIDI channels and malformed data are not consumed', () => {
+  assert.equal(decodeRemoteFm1Message([0x90, 60, 100]), null);
+  assert.equal(decodeRemoteFm1Message([0x9f, 60]), null);
+  assert.equal(decodeRemoteFm1Message([0x9f, 128, 100]), null);
+});
