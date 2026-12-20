@@ -159,8 +159,10 @@ int fm1_fw_runtime_eq_configure(Fm1FirmwareRuntime *runtime,
 float fm1_fw_runtime_eq_process(Fm1FirmwareRuntime *runtime,
                                 float input)
 {
-    if (runtime == NULL) return isfinite(input) ? input : 0.0f;
-    return fm1_eq_process(&runtime->eq, input);
+    if (!isfinite(input)) input = 0.0f;
+    if (runtime == NULL) return input;
+    const float output = fm1_eq_process(&runtime->eq, input);
+    return isfinite(output) ? output : 0.0f;
 }
 
 int fm1_fw_runtime_dynamics_configure(Fm1FirmwareRuntime *runtime,
@@ -185,8 +187,10 @@ int fm1_fw_runtime_dynamics_configure(Fm1FirmwareRuntime *runtime,
 float fm1_fw_runtime_dynamics_process(Fm1FirmwareRuntime *runtime,
                                       float input)
 {
-    if (runtime == NULL) return isfinite(input) ? input : 0.0f;
-    return fm1_dynamics_process(&runtime->dynamics, input);
+    if (!isfinite(input)) input = 0.0f;
+    if (runtime == NULL) return input;
+    const float output = fm1_dynamics_process(&runtime->dynamics, input);
+    return isfinite(output) ? output : 0.0f;
 }
 
 int fm1_fw_runtime_detect_pitch(Fm1FirmwareRuntime *runtime,
@@ -196,7 +200,8 @@ int fm1_fw_runtime_detect_pitch(Fm1FirmwareRuntime *runtime,
                                 uint32_t sample_rate,
                                 Fm1PitchEstimate *estimate)
 {
-    if (runtime == NULL || workspace == NULL || estimate == NULL) return 0;
+    if (runtime == NULL || workspace == NULL || estimate == NULL ||
+        sample_count > 2048u) return 0;
     return fm1_pitch_detect_yin(samples, sample_count, sample_rate,
                                 workspace->difference,
                                 workspace->cmnd, 1024u, estimate);
