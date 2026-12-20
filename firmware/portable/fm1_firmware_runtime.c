@@ -189,6 +189,18 @@ float fm1_fw_runtime_dynamics_process(Fm1FirmwareRuntime *runtime,
     return fm1_dynamics_process(&runtime->dynamics, input);
 }
 
+int fm1_fw_runtime_detect_pitch(Fm1FirmwareRuntime *runtime,
+                                const float *samples,
+                                uint32_t sample_count,
+                                uint32_t sample_rate,
+                                Fm1PitchEstimate *estimate)
+{
+    if (runtime == NULL || estimate == NULL) return 0;
+    return fm1_pitch_detect_yin(samples, sample_count, sample_rate,
+                                runtime->pitch_difference,
+                                runtime->pitch_cmnd, 1024u, estimate);
+}
+
 int fm1_fw_runtime_filter_pitch(Fm1FirmwareRuntime *runtime,
                                float hz,
                                float confidence,
