@@ -16,6 +16,12 @@ export const REMOTEFM1_ENCODERS = Object.freeze([
   'select', 'algorithm', 'presets', 'k1', 'k2', 'k3', 'k4'
 ]);
 
+export function getRemoteFm1TransportIntent({ sequencePlaying = false, audioRunning = false, workletAvailable = false } = {}) {
+  if (sequencePlaying) return 'stop';
+  if (!audioRunning || !workletAvailable) return 'needs-audio';
+  return 'start';
+}
+
 export function createRemoteFm1DecoderState() {
   return { master: [0, 0] };
 }
