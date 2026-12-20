@@ -36,6 +36,13 @@ typedef struct {
     Fm1AudioState state;
     Fm1AudioFormat format;
     uint32_t generation;
+} Fm1AudioInputSnapshot;
+
+typedef struct {
+    Fm1AudioSource source;
+    Fm1AudioState state;
+    Fm1AudioFormat format;
+    uint32_t generation;
     uint32_t discontinuities;
     uint32_t dropped_blocks;
 } Fm1AudioInput;
@@ -57,6 +64,11 @@ void fm1_audio_input_stop(Fm1AudioInput *input);
 void fm1_audio_input_mark_discontinuity(Fm1AudioInput *input);
 void fm1_audio_input_mark_drop(Fm1AudioInput *input);
 int fm1_audio_input_is_live(const Fm1AudioInput *input);
+/* Copy a stable control-plane snapshot while the caller serializes mutations.
+ * The realtime callback receives/owns the immutable snapshot; it must not read
+ * the mutable Fm1AudioInput control object directly. */
+int fm1_audio_input_make_snapshot(const Fm1AudioInput *input,
+                                  Fm1AudioInputSnapshot *snapshot);
 
 #ifdef __cplusplus
 }
