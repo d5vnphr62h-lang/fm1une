@@ -404,7 +404,7 @@ async function setMidiCapabilityStatus(kind,detail){
   $('midi-connect').setAttribute('aria-label',detail);
   $('midi-led').classList.toggle('on',kind==='MIDI READY');
 }
-function connectMidi(){
+async function connectMidi(){
   if(!navigator.requestMIDIAccess){
     midiAccess=null;midiOutput=null;
     midiInputs.forEach(port=>{port.onmidimessage=null;});
