@@ -63,22 +63,32 @@ int fm1_pitch_detect_yin(const float *samples, size_t sample_count,
             : 1.0f;
     }
 
-    size_t candidate = 0u;
-    int found = 0;
-    for (size_t lag = min_lag + 1u; lag < max_lag; ++lag) {
-        if (cmnd[lag] < 0.15f) {
-            while (lag + 1u <= max_lag && cmnd[lag + 1u] < cmnd[lag]) ++lag;
-            candidate = lag;
-            found = 1;
-            break;
+    /* Select the strongest periodicity first, then choose the earliest
+     * local minimum close to that global minimum. A first-threshold-crossing
+     * rule can lock to a strong upper harmonic (half/double-period error)
+     * when the fundamental is weaker. The small tolerance preserves the
+     * shortest equivalent period for clean tones while preferring a clearly
+     * stronger longer-period fundamental when harmonics dominate. */
+    size_t best_lag = min_lag;
+    float best = cmnd[min_lag];
+    for (size_t lag = min_lag + 1u; lag <= max_lag; ++lag) {
+        if (cmnd[lag] < best) {
+            best = cmnd[lag];
+            best_lag = lag;
         }
     }
-    if (!found) {
-        float best = 1.0f;
-        for (size_t lag = min_lag; lag <= max_lag; ++lag) {
-            if (cmnd[lag] < best) { best = cmnd[lag]; candidate = lag; }
+    if (best > 0.35f) return 0;
+
+    size_t candidate = best_lag;
+    const float candidate_tolerance = 0.02f;
+    for (size_t lag = min_lag + 1u; lag < max_lag; ++lag) {
+        const int is_local_minimum =
+            cmnd[lag] <= cmnd[lag - 1u] &&
+            cmnd[lag] < cmnd[lag + 1u];
+        if (is_local_minimum && cmnd[lag] <= best + candidate_tolerance) {
+            candidate = lag;
+            break;
         }
-        if (best > 0.35f) return 0;
     }
 
     const float left = cmnd[candidate > min_lag ? candidate - 1u : min_lag];
