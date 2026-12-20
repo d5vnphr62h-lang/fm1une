@@ -5,7 +5,8 @@
 static int source_is_valid(Fm1AudioSource source)
 {
     return source >= FM1_AUDIO_SOURCE_PHONE_INPUT &&
-           source <= FM1_AUDIO_SOURCE_FILE_TEST;
+           source <= FM1_AUDIO_SOURCE_FILE_TEST &&
+           source != FM1_AUDIO_SOURCE_FM1_USB_HOST;
 }
 
 static int format_is_valid(const Fm1AudioFormat *format)
@@ -28,8 +29,8 @@ int fm1_audio_input_configure(Fm1AudioInput *input,
                               Fm1AudioSource source,
                               const Fm1AudioFormat *format)
 {
-    if (input == NULL || !source_is_valid(source) ||
-        !format_is_valid(format)) {
+    if (input == NULL || input->state == FM1_AUDIO_STATE_STREAMING ||
+        !source_is_valid(source) || !format_is_valid(format)) {
         return 0;
     }
 
