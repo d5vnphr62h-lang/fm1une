@@ -1,4 +1,4 @@
-const WHITE = [48,50,52,53,55,57,59,60,62,64,65,67,69,71,72,74];
+import { collectMidiPorts } from './midi-port-collection.mjs';\nconst WHITE = [48,50,52,53,55,57,59,60,62,64,65,67,69,71,72,74];
 const BLACK = [[49,6.25,'OP1'],[51,12.5,'OP2'],[54,18.75,'OP3'],[56,31.25,'OP4'],[58,37.5,'OP5'],[61,50,'OP6'],[63,56.25,'PIT'],[66,62.5,'GLD'],[68,75,'MONO'],[70,81.25,'POLY'],[73,93.75,'']];
 
 const FACTORY_PRESETS = [
@@ -383,13 +383,17 @@ async function connectMidi(){
   try{
     midiAccess=await navigator.requestMIDIAccess({sysex:false});refreshMidi();
     midiAccess.onstatechange=refreshMidi;
-  }catch(e){$('midi-status').textContent=e.name==='NotAllowedError'?'MIDI PERMISSION DENIED':'MIDI ERROR';}
+  }catch(e){
+    $('midi-status').textContent=e.name==='NotAllowedError'?'MIDI PERMISSION DENIED':'MIDI ERROR · '+e.name;
+    $('midi-led').classList.remove('on');
+  }
 }
 function refreshMidi(){
   if(!midiAccess)return;
-  midiInputs.forEach(i=>{i.onmidimessage=null;});midiInputs=[...midiAccess.inputs.values()];
+  midiInputs.forEach(i=>{i.onmidimessage=null;});
+  midiInputs=collectMidiPorts(midiAccess.inputs);
   midiInputs.forEach(i=>i.onmidimessage=onMidiMessage);
-  const outputs=[...midiAccess.outputs.values()];midiOutput=outputs[0]||null;
+  const outputs=collectMidiPorts(midiAccess.outputs);midiOutput=outputs[0]||null;
   $('midi-led').classList.toggle('on',midiInputs.length+outputs.length>0);
   $('midi-status').textContent=midiInputs.length+' IN / '+outputs.length+' OUT · CH 1';
   $('midi-connect').textContent=outputs.length?'MIDI CONNECTED':'NO MIDI OUTPUT';
