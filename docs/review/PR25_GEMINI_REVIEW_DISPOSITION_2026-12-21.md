@@ -45,3 +45,22 @@ Review dispositions / remaining points:
 - Fm1AudioInputSnapshot is a control/session snapshot, not an audit snapshot: it intentionally omits cumulative discontinuities and dropped-block counters. Diagnostics should read those counters through the serialized control/telemetry path, not assume the callback snapshot is complete.
 - The portable snapshot copy still requires external serialization. No TSan or race test is claimed.
 - Still outstanding: vibrato, transient/noisy voiced segments, octave-error rejection, sample-rate transitions, concurrency tests, and CPU benchmark on the actual target MCU. No CI, ASan, UBSan, TSan or hardware result is asserted.
+
+## Third review pass — self-audit and pitch robustness work
+
+A fresh source-level reread of the current detector/runtime found two further issues and one important algorithmic trade-off:
+
+- The previous first-threshold-crossing YIN candidate rule could report an upper harmonic when the fundamental was weaker. Candidate selection now finds the global CMND minimum, then chooses the earliest local minimum within 0.02 CMND of it. Added adversarial tests with dominant second and third harmonics.
+- Global-minimum selection can itself be pulled toward a spurious long-period minimum when a transient contaminates a short frame. The detector now rejects a selected period represented by fewer than 3.5 cycles in the analysis frame. This is deliberately conservative: at 48 kHz with 2048 samples, the effective lower pitch boundary is about 82 Hz, even though the hard accepted range still says 65–1000 Hz. Reliable detection near 65 Hz needs a longer analysis window; do not treat 65 Hz as guaranteed with the current runtime workspace.
+- The runtime wrapper previously returned failure for a null runtime/workspace or oversized frame without clearing the caller's prior estimate. It now clears all estimate fields before validation; a regression test checks the 4096-frame rejection path.
+
+Added synthetic tests for 5 Hz vibrato around 220 Hz, deterministic moderate broadband noise over a voiced tone, transient rejection, sequential 44.1/48 kHz calls, and dominant second/third harmonics.
+
+## Self-audit status and remaining limitations
+
+- The detector remains a frame-based F0 estimator, not a complete autotune system. It does not yet implement voiced/unvoiced hysteresis, temporal median smoothing, note/key selection, correction-speed control, vibrato preservation, formant-preserving shifting, or a full live PCM callback pipeline.
+- The global-minimum/near-minimum rule and 3.5-cycle guard are heuristic. Synthetic tests are necessary but not sufficient; real vocal recordings and a labelled corpus are required before tuning thresholds.
+- DC offset cancels in the difference function, but no explicit high-pass/pre-emphasis stage is present.
+- The 2048-sample runtime workspace and 3.5-cycle guard constrain low-note tracking. A longer frame increases latency and RAM; decide this from measured voice range, MCU RAM and latency budget.
+- Stride-1 computation is O((N - max_lag) * max_lag). No target-MCU cycle benchmark has been run.
+- C compilation, make test, ASan/UBSan, TSan and physical hardware validation remain unverified. A container attempt to clone GitHub failed because network DNS was unavailable; this is not a test result.
