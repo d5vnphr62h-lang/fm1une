@@ -571,7 +571,7 @@ function startAudio({forceRestart=false,deviceId=state.deviceId}={}){
       diagEvent('AUDIO_STARTED',true,'context='+audioContext.state+' sampleRate='+audioContext.sampleRate+' source='+state.sourceMode);
       $('start-button').setAttribute('aria-pressed','true');$('start-button').textContent=state.page==='SEQ'?'SEQ STOP':'STOP';
       $('audio-led').classList.add('on');
-      $('audio-status').textContent=state.sourceMode==='file'?'FILE INPUT ACTIVE':'MIC INPUT ACTIVE';
+      $('audio-status').textContent=state.sourceMode==='file'?'FILE INPUT ACTIVE':'MIC INPUT ACTIVE'+(state.monitorEnabled?'':' · MONITOR OFF = NO SOUND OUT');
       setStatus(state.sourceMode==='file'?'FILE INPUT':'MIC INPUT');
       if(state.sourceMode==='mic'){
         const track=state.inputTrackDiagnostics||{};
@@ -628,6 +628,7 @@ function setMonitor(on){
   }
   state.monitorEnabled=requested;
   diagEvent('MONITOR',true,requested?'monitor enabled':'monitor disabled; pitch analysis may continue without audible monitoring');
+  if(state.running&&state.sourceMode==='mic')$('audio-status').textContent='MIC INPUT ACTIVE'+(requested?'':' · MONITOR OFF = NO SOUND OUT');
   $('monitor-button').setAttribute('aria-pressed',String(state.monitorEnabled));
   $('monitor-button').textContent=state.monitorEnabled?'MONITOR ON':'MONITOR OFF';
   syncWorkletParams();drawTft();
@@ -764,10 +765,20 @@ function handleRemoteFm1Message(data){
   }
   return false;
 }
+let midiRxCount=0,midiRxLast=0;
+/* Ruwe ontvangstmonitor, vóór elke filtering: toont of de FM-1 überhaupt iets stuurt en op welk kanaal. */
+function noteMidiActivity(status,data1,data2){
+  if(status>=0xF8)return; /* klok/active-sensing negeren */
+  midiRxCount++;
+  const now=performance.now();if(now-midiRxLast<80)return;midiRxLast=now;
+  const kinds={0x80:'OFF',0x90:'ON',0xA0:'AT',0xB0:'CC',0xC0:'PC',0xD0:'CP',0xE0:'PB'};
+  $('midi-port-hint').textContent='RX #'+midiRxCount+' CH'+((status&0x0F)+1)+' '+(kinds[status&0xF0]||'0x'+status.toString(16))+' '+data1+(data2===undefined?'':' '+data2);
+}
 function onMidiMessage(event){
   if(!midiInput)return;
   if(midiRxLogged<20){midiRxLogged++;const statusByte=event.data?.[0]||0;const kindByte=statusByte&0xF0;diagEvent('MIDI_RX',true,'kind='+({144:'note-on',128:'note-off',176:'cc'}[kindByte]||'other')+' channel='+(statusByte&15));}
   const [status,data1,data2]=event.data,kind=status&0xF0,channel=status&0x0F;
+  noteMidiActivity(status,data1,data2);
   if(midiInput.id===midiOutput?.id){const sent=recentMidiTx.get([status,data1,data2].join(','));if(sent&&Date.now()-sent<100)return;}
   if(remoteFm1Profile==='remotefm1'){
     if(handleRemoteFm1Message(event.data))return;
