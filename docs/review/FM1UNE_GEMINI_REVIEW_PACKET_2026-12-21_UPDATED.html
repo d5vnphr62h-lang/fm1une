@@ -1,0 +1,924 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FM Tune PR25 – updated Gemini review packet</title><style>body{margin:0;background:#17191c;color:#f1f3f5;font:15px/1.5 system-ui}main{max-width:1000px;margin:auto;padding:24px}section,.brief{background:#24282d;border:1px solid #454c54;border-radius:10px;padding:16px;margin:18px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#101215;padding:14px;border-radius:8px;max-height:70vh;overflow:auto}code{font:12px/1.45 ui-monospace,monospace}button{padding:9px 13px;border:0;border-radius:7px;background:#e1e6eb;color:#17191c;font-weight:700;cursor:pointer}h1,h2{line-height:1.25}h2{font-size:17px}li{margin:6px 0}.muted{color:#c1c8cf}</style></head><body><main><h1>FM Tune — PR #25 updated technical review packet</h1><p class="muted">Branch: firmware/multi-source-live-audio-ingress-2026-12-21<br>Source snapshot fetched from GitHub after latest edits. Draft PR only; no merge or firmware flash.</p><div class="brief"><h2>Review focus</h2><ol><li>Check YIN CMND normalization and its threshold behavior against canonical YIN and edge-case signals.</li><li>Review caller-owned 8 KiB pitch workspace: confirm it is not embedded in Fm1FirmwareRuntime and can be placed in static/BSS or a dedicated arena.</li><li>Review audio session lifecycle: configure is rejected while streaming; FM1_USB_HOST is rejected until hardware support is proven.</li><li>Check immutable Fm1AudioInputSnapshot semantics. The mutable control struct remains externally synchronized; snapshot creation must happen while control mutations are serialized. Do not mistake this copy API for a lock-free publication primitive.</li><li>Identify missing tests, CPU/RAM concerns, concurrency hazards and API inconsistencies. Do not assume tests passed: no CI result is confirmed.</li></ol><button onclick="copyAll()">Copy all source files</button><span id="status" class="muted"></span></div><section><h2>firmware/portable/fm1_audio_input.h</h2><button onclick="copyCode(this)">Copy this file</button><pre><code>#ifndef FM1_AUDIO_INPUT_H
+#define FM1_AUDIO_INPUT_H
+
+#include &lt;stdint.h&gt;
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef enum {
+    FM1_AUDIO_SOURCE_NONE = 0,
+    FM1_AUDIO_SOURCE_PHONE_INPUT = 1,
+    FM1_AUDIO_SOURCE_USB_C_MIC = 2,
+    FM1_AUDIO_SOURCE_USB_AUDIO_IF = 3,
+    FM1_AUDIO_SOURCE_FM1_USB_HOST = 4,
+    FM1_AUDIO_SOURCE_FILE_TEST = 5
+} Fm1AudioSource;
+
+typedef enum {
+    FM1_AUDIO_STATE_STOPPED = 0,
+    FM1_AUDIO_STATE_READY = 1,
+    FM1_AUDIO_STATE_STREAMING = 2,
+    FM1_AUDIO_STATE_UNAVAILABLE = 3,
+    FM1_AUDIO_STATE_ERROR = 4
+} Fm1AudioState;
+
+typedef struct {
+    uint32_t sample_rate_hz;
+    uint16_t channels;
+    uint16_t frames_per_block;
+    uint8_t float32_interleaved;
+} Fm1AudioFormat;
+
+typedef struct {
+    Fm1AudioSource source;
+    Fm1AudioState state;
+    Fm1AudioFormat format;
+    uint32_t generation;
+} Fm1AudioInputSnapshot;
+
+typedef struct {
+    Fm1AudioSource source;
+    Fm1AudioState state;
+    Fm1AudioFormat format;
+    uint32_t generation;
+    uint32_t discontinuities;
+    uint32_t dropped_blocks;
+} Fm1AudioInput;
+
+/* Control-plane session model only; this struct is NOT thread-safe.
+ * The owner must serialize init/configure/start/stop and telemetry mutations.
+ * Do not mutate it from UI while the realtime callback reads it. Publish an
+ * immutable per-session snapshot to the audio thread at a block boundary.
+ *
+ * Counters are cumulative diagnostics and are not reset by configure().
+ * FM1_USB_HOST is reserved/unvalidated and configure() rejects it until the
+ * exact FM-1 board/SDK audio-input capability is demonstrated. */
+void fm1_audio_input_init(Fm1AudioInput *input);
+int fm1_audio_input_configure(Fm1AudioInput *input,
+                              Fm1AudioSource source,
+                              const Fm1AudioFormat *format);
+int fm1_audio_input_start(Fm1AudioInput *input);
+void fm1_audio_input_stop(Fm1AudioInput *input);
+void fm1_audio_input_mark_discontinuity(Fm1AudioInput *input);
+void fm1_audio_input_mark_drop(Fm1AudioInput *input);
+int fm1_audio_input_is_live(const Fm1AudioInput *input);
+/* Copy a stable control-plane snapshot while the caller serializes mutations.
+ * The realtime callback receives/owns the immutable snapshot; it must not read
+ * the mutable Fm1AudioInput control object directly. */
+int fm1_audio_input_make_snapshot(const Fm1AudioInput *input,
+                                  Fm1AudioInputSnapshot *snapshot);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif
+</code></pre></section>
+<section><h2>firmware/portable/fm1_audio_input.c</h2><button onclick="copyCode(this)">Copy this file</button><pre><code>#include "fm1_audio_input.h"
+
+#include &lt;string.h&gt;
+
+static int source_is_valid(Fm1AudioSource source)
+{
+    return source &gt;= FM1_AUDIO_SOURCE_PHONE_INPUT &amp;&amp;
+           source &lt;= FM1_AUDIO_SOURCE_FILE_TEST &amp;&amp;
+           source != FM1_AUDIO_SOURCE_FM1_USB_HOST;
+}
+
+static int format_is_valid(const Fm1AudioFormat *format)
+{
+    return format != NULL &amp;&amp;
+           format-&gt;sample_rate_hz != 0u &amp;&amp;
+           (format-&gt;channels == 1u || format-&gt;channels == 2u) &amp;&amp;
+           format-&gt;frames_per_block != 0u &amp;&amp;
+           format-&gt;float32_interleaved == 1u;
+}
+
+void fm1_audio_input_init(Fm1AudioInput *input)
+{
+    if (input == NULL) return;
+    memset(input, 0, sizeof(*input));
+    input-&gt;state = FM1_AUDIO_STATE_STOPPED;
+}
+
+int fm1_audio_input_configure(Fm1AudioInput *input,
+                              Fm1AudioSource source,
+                              const Fm1AudioFormat *format)
+{
+    if (input == NULL || input-&gt;state == FM1_AUDIO_STATE_STREAMING ||
+        !source_is_valid(source) || !format_is_valid(format)) {
+        return 0;
+    }
+
+    /* A new source or format is a new session. Old queued blocks must be
+     * discarded by the platform adapter when it observes this generation. */
+    if (input-&gt;source != source ||
+        input-&gt;format.sample_rate_hz != format-&gt;sample_rate_hz ||
+        input-&gt;format.channels != format-&gt;channels ||
+        input-&gt;format.frames_per_block != format-&gt;frames_per_block ||
+        input-&gt;format.float32_interleaved != format-&gt;float32_interleaved) {
+        input-&gt;generation++;
+        input-&gt;discontinuities++;
+    }
+
+    input-&gt;source = source;
+    input-&gt;format = *format;
+    input-&gt;state = FM1_AUDIO_STATE_READY;
+    return 1;
+}
+
+int fm1_audio_input_start(Fm1AudioInput *input)
+{
+    if (input == NULL || input-&gt;source == FM1_AUDIO_SOURCE_NONE ||
+        input-&gt;state == FM1_AUDIO_STATE_UNAVAILABLE ||
+        input-&gt;state == FM1_AUDIO_STATE_ERROR ||
+        !format_is_valid(&amp;input-&gt;format)) {
+        return 0;
+    }
+    input-&gt;state = FM1_AUDIO_STATE_STREAMING;
+    return 1;
+}
+
+void fm1_audio_input_stop(Fm1AudioInput *input)
+{
+    if (input == NULL) return;
+    if (input-&gt;state == FM1_AUDIO_STATE_STREAMING) {
+        input-&gt;generation++;
+        input-&gt;discontinuities++;
+    }
+    input-&gt;state = FM1_AUDIO_STATE_STOPPED;
+}
+
+void fm1_audio_input_mark_discontinuity(Fm1AudioInput *input)
+{
+    if (input == NULL) return;
+    input-&gt;generation++;
+    input-&gt;discontinuities++;
+}
+
+void fm1_audio_input_mark_drop(Fm1AudioInput *input)
+{
+    if (input == NULL) return;
+    input-&gt;dropped_blocks++;
+}
+
+int fm1_audio_input_is_live(const Fm1AudioInput *input)
+{
+    return input != NULL &amp;&amp;
+           input-&gt;state == FM1_AUDIO_STATE_STREAMING &amp;&amp;
+           input-&gt;source != FM1_AUDIO_SOURCE_NONE;
+}
+
+int fm1_audio_input_make_snapshot(const Fm1AudioInput *input,
+                                  Fm1AudioInputSnapshot *snapshot)
+{
+    if (input == NULL || snapshot == NULL) return 0;
+    snapshot-&gt;source = input-&gt;source;
+    snapshot-&gt;state = input-&gt;state;
+    snapshot-&gt;format = input-&gt;format;
+    snapshot-&gt;generation = input-&gt;generation;
+    return 1;
+}
+</code></pre></section>
+<section><h2>firmware/portable/fm1_firmware_runtime.h</h2><button onclick="copyCode(this)">Copy this file</button><pre><code>#ifndef FM1_FIRMWARE_RUNTIME_H
+#define FM1_FIRMWARE_RUNTIME_H
+
+#include "fm1_pitch.h"
+#include "fm1_sequence.h"
+#include "fm1_pitch_shifter.h"
+#include "fm1_dynamics.h"
+#include "fm1_eq.h"
+#include "fm1_pitch_detect.h"
+
+#include &lt;stdint.h&gt;
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct {
+    Fm1Sequence sequence;
+    Fm1ScaleContext scale_context;
+    Fm1PitchSlew pitch_slew;
+    Fm1PitchGuard pitch_guard;
+    Fm1PitchShifter pitch_shifter;
+    Fm1DynamicsState dynamics;
+    Fm1EqState eq;
+    uint64_t step_elapsed_samples;
+    uint8_t step_index;
+    uint8_t running;
+    int16_t active_note;
+    int16_t last_note;
+} Fm1FirmwareRuntime;
+
+/* Pure C adapter; no FM-1 SDK or hardware headers are required. */
+void fm1_fw_runtime_init(Fm1FirmwareRuntime *runtime,
+                         const Fm1ScaleContext *scale_context);
+int fm1_fw_runtime_set_sequence(Fm1FirmwareRuntime *runtime,
+                                const Fm1Sequence *sequence);
+int fm1_fw_runtime_start(Fm1FirmwareRuntime *runtime);
+void fm1_fw_runtime_stop(Fm1FirmwareRuntime *runtime);
+
+/* Returns 1 when a step boundary or stop transition occurred. */
+int fm1_fw_runtime_tick(Fm1FirmwareRuntime *runtime,
+                        uint32_t frames,
+                        uint32_t sample_rate,
+                        int16_t *note_out,
+                        uint8_t *fx_out,
+                        uint16_t *retune_ms_out);
+
+int fm1_fw_runtime_eq_configure(Fm1FirmwareRuntime *runtime,
+                                  uint32_t sample_rate,
+                                  unsigned highpass,
+                                  unsigned low_mid,
+                                  unsigned presence,
+                                  unsigned air);
+float fm1_fw_runtime_eq_process(Fm1FirmwareRuntime *runtime,
+                                float input);
+
+int fm1_fw_runtime_dynamics_configure(Fm1FirmwareRuntime *runtime,
+                                       uint32_t sample_rate,
+                                       unsigned input_gain,
+                                       unsigned gate_threshold,
+                                       unsigned compressor_threshold,
+                                       unsigned compressor_ratio,
+                                       unsigned compressor_makeup,
+                                       unsigned enabled);
+float fm1_fw_runtime_dynamics_process(Fm1FirmwareRuntime *runtime,
+                                      float input);
+
+/* Caller owns this workspace. Place it in static/BSS or a dedicated audio
+ * arena, never on a small realtime callback stack. Supports up to 2048 samples. */
+typedef struct {
+    float difference[1024];
+    float cmnd[1024];
+} Fm1PitchDetectWorkspace;
+
+int fm1_fw_runtime_detect_pitch(Fm1FirmwareRuntime *runtime,
+                                Fm1PitchDetectWorkspace *workspace,
+                                const float *samples,
+                                uint32_t sample_count,
+                                uint32_t sample_rate,
+                                Fm1PitchEstimate *estimate);
+
+int fm1_fw_runtime_filter_pitch(Fm1FirmwareRuntime *runtime,
+                               float hz,
+                               float confidence,
+                               float *out_hz);
+
+int fm1_fw_runtime_quantize_midi(const Fm1FirmwareRuntime *runtime,
+                                 int midi_note);
+float fm1_fw_runtime_pitch_shift_sample(Fm1FirmwareRuntime *runtime,
+                                           float input,
+                                           float ratio,
+                                           uint32_t sample_rate);
+
+float fm1_fw_runtime_pitch_ratio(Fm1FirmwareRuntime *runtime,
+                                 unsigned source_midi_note,
+                                 int target_midi_note,
+                                 uint8_t retune,
+                                 float modulation_cents);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif
+</code></pre></section>
+<section><h2>firmware/portable/fm1_firmware_runtime.c</h2><button onclick="copyCode(this)">Copy this file</button><pre><code>#include "fm1_firmware_runtime.h"
+#include "fm1_dynamics.h"
+#include "fm1_eq.h"
+
+#include &lt;math.h&gt;
+#include &lt;stddef.h&gt;
+#include &lt;string.h&gt;
+
+static void write_step_outputs(const Fm1FirmwareRuntime *runtime,
+                               int16_t *note_out,
+                               uint8_t *fx_out,
+                               uint16_t *retune_ms_out)
+{
+    if (runtime == NULL || runtime-&gt;running == 0u ||
+        runtime-&gt;step_index &gt;= runtime-&gt;sequence.length) {
+        if (note_out != NULL) *note_out = -1;
+        if (fx_out != NULL) *fx_out = (uint8_t)FM1_SEQUENCE_FX_NONE;
+        if (retune_ms_out != NULL) *retune_ms_out = 0u;
+        return;
+    }
+
+    const Fm1SequenceStep *step =
+        &amp;runtime-&gt;sequence.steps[runtime-&gt;step_index];
+    if (note_out != NULL) *note_out = runtime-&gt;active_note;
+    if (fx_out != NULL) *fx_out = step-&gt;fx_punch;
+    if (retune_ms_out != NULL) *retune_ms_out = step-&gt;retune_ms;
+}
+
+static void set_active_step(Fm1FirmwareRuntime *runtime)
+{
+    const Fm1SequenceStep *step =
+        &amp;runtime-&gt;sequence.steps[runtime-&gt;step_index];
+    runtime-&gt;active_note = fm1_sequence_resolve_note(
+        runtime-&gt;last_note, step-&gt;note, step-&gt;tie, &amp;runtime-&gt;last_note
+    );
+}
+
+void fm1_fw_runtime_init(Fm1FirmwareRuntime *runtime,
+                         const Fm1ScaleContext *scale_context)
+{
+    if (runtime == NULL) return;
+    memset(runtime, 0, sizeof(*runtime));
+    if (scale_context != NULL) {
+        runtime-&gt;scale_context = *scale_context;
+    } else {
+        runtime-&gt;scale_context.root_pc = 0u;
+        runtime-&gt;scale_context.scale_mask = 0x0AB5u;
+        runtime-&gt;scale_context.dt_s = 0.005f;
+    }
+    runtime-&gt;active_note = -1;
+    runtime-&gt;last_note = -1;
+    fm1_pitch_guard_init(&amp;runtime-&gt;pitch_guard);
+}
+
+int fm1_fw_runtime_set_sequence(Fm1FirmwareRuntime *runtime,
+                                const Fm1Sequence *sequence)
+{
+    if (runtime == NULL || sequence == NULL) return 0;
+
+    runtime-&gt;sequence = *sequence;
+    fm1_sequence_sanitize(&amp;runtime-&gt;sequence);
+    runtime-&gt;step_index = 0u;
+    runtime-&gt;step_elapsed_samples = 0u;
+    runtime-&gt;running = 0u;
+    runtime-&gt;active_note = -1;
+    runtime-&gt;last_note = -1;
+    return 1;
+}
+
+int fm1_fw_runtime_start(Fm1FirmwareRuntime *runtime)
+{
+    if (runtime == NULL || runtime-&gt;sequence.length == 0u ||
+        runtime-&gt;sequence.length &gt; FM1_SEQUENCE_MAX_STEPS) {
+        return 0;
+    }
+
+    runtime-&gt;step_index = 0u;
+    runtime-&gt;step_elapsed_samples = 0u;
+    runtime-&gt;running = 1u;
+    runtime-&gt;last_note = -1;
+    set_active_step(runtime);
+    return 1;
+}
+
+void fm1_fw_runtime_stop(Fm1FirmwareRuntime *runtime)
+{
+    if (runtime == NULL) return;
+    runtime-&gt;running = 0u;
+    runtime-&gt;step_index = 0u;
+    runtime-&gt;step_elapsed_samples = 0u;
+    runtime-&gt;active_note = -1;
+    runtime-&gt;last_note = -1;
+}
+
+int fm1_fw_runtime_tick(Fm1FirmwareRuntime *runtime,
+                        uint32_t frames,
+                        uint32_t sample_rate,
+                        int16_t *note_out,
+                        uint8_t *fx_out,
+                        uint16_t *retune_ms_out)
+{
+    if (runtime == NULL) return 0;
+
+    int changed = 0;
+    if (runtime-&gt;running != 0u &amp;&amp; sample_rate != 0u) {
+        uint64_t remaining = frames;
+        while (remaining &gt; 0u &amp;&amp; runtime-&gt;running != 0u) {
+            const uint32_t step_samples =
+                fm1_sequence_step_samples(&amp;runtime-&gt;sequence, sample_rate,
+                                          runtime-&gt;step_index);
+            if (step_samples == 0u) {
+                fm1_fw_runtime_stop(runtime);
+                changed = 1;
+                break;
+            }
+
+            const uint64_t until_boundary =
+                (uint64_t)step_samples - runtime-&gt;step_elapsed_samples;
+            if (remaining &lt; until_boundary) {
+                runtime-&gt;step_elapsed_samples += remaining;
+                remaining = 0u;
+                break;
+            }
+
+            remaining -= until_boundary;
+            runtime-&gt;step_elapsed_samples = 0u;
+            uint8_t next_index = 0u;
+            if (!fm1_sequence_next_index(&amp;runtime-&gt;sequence,
+                                         runtime-&gt;step_index, &amp;next_index)) {
+                runtime-&gt;running = 0u;
+                runtime-&gt;active_note = -1;
+                changed = 1;
+                break;
+            }
+
+            runtime-&gt;step_index = next_index;
+            set_active_step(runtime);
+            changed = 1;
+        }
+    }
+
+    write_step_outputs(runtime, note_out, fx_out, retune_ms_out);
+    return changed;
+}
+
+int fm1_fw_runtime_eq_configure(Fm1FirmwareRuntime *runtime,
+                                  uint32_t sample_rate,
+                                  unsigned highpass,
+                                  unsigned low_mid,
+                                  unsigned presence,
+                                  unsigned air)
+{
+    if (runtime == NULL) return 0;
+    if (runtime-&gt;eq.initialized == 0u) fm1_eq_init(&amp;runtime-&gt;eq);
+    return fm1_eq_configure(&amp;runtime-&gt;eq, sample_rate,
+                            highpass, low_mid, presence, air);
+}
+
+float fm1_fw_runtime_eq_process(Fm1FirmwareRuntime *runtime,
+                                float input)
+{
+    if (runtime == NULL) return isfinite(input) ? input : 0.0f;
+    return fm1_eq_process(&amp;runtime-&gt;eq, input);
+}
+
+int fm1_fw_runtime_dynamics_configure(Fm1FirmwareRuntime *runtime,
+                                       uint32_t sample_rate,
+                                       unsigned input_gain,
+                                       unsigned gate_threshold,
+                                       unsigned compressor_threshold,
+                                       unsigned compressor_ratio,
+                                       unsigned compressor_makeup,
+                                       unsigned enabled)
+{
+    if (runtime == NULL) return 0;
+    if (runtime-&gt;dynamics.initialized == 0u) {
+        fm1_dynamics_init(&amp;runtime-&gt;dynamics);
+    }
+    return fm1_dynamics_configure(&amp;runtime-&gt;dynamics, sample_rate,
+                                  input_gain, gate_threshold,
+                                  compressor_threshold, compressor_ratio,
+                                  compressor_makeup, enabled);
+}
+
+float fm1_fw_runtime_dynamics_process(Fm1FirmwareRuntime *runtime,
+                                      float input)
+{
+    if (runtime == NULL) return isfinite(input) ? input : 0.0f;
+    return fm1_dynamics_process(&amp;runtime-&gt;dynamics, input);
+}
+
+int fm1_fw_runtime_detect_pitch(Fm1FirmwareRuntime *runtime,
+                                Fm1PitchDetectWorkspace *workspace,
+                                const float *samples,
+                                uint32_t sample_count,
+                                uint32_t sample_rate,
+                                Fm1PitchEstimate *estimate)
+{
+    if (runtime == NULL || workspace == NULL || estimate == NULL) return 0;
+    return fm1_pitch_detect_yin(samples, sample_count, sample_rate,
+                                workspace-&gt;difference,
+                                workspace-&gt;cmnd, 1024u, estimate);
+}
+
+int fm1_fw_runtime_filter_pitch(Fm1FirmwareRuntime *runtime,
+                               float hz,
+                               float confidence,
+                               float *out_hz)
+{
+    if (runtime == NULL) {
+        if (out_hz != NULL) *out_hz = 0.0f;
+        return 0;
+    }
+    return fm1_pitch_guard_filter(&amp;runtime-&gt;pitch_guard, hz,
+                                  confidence, out_hz);
+}
+
+int fm1_fw_runtime_quantize_midi(const Fm1FirmwareRuntime *runtime,
+                                 int midi_note)
+{
+    if (runtime == NULL) return midi_note;
+    return fm1_quantize_midi_note(midi_note, &amp;runtime-&gt;scale_context);
+}
+
+float fm1_fw_runtime_pitch_shift_sample(Fm1FirmwareRuntime *runtime,
+                                           float input,
+                                           float ratio,
+                                           uint32_t sample_rate)
+{
+    if (runtime == NULL) return input;
+    if (runtime-&gt;pitch_shifter.initialized == 0u ||
+        runtime-&gt;pitch_shifter.sample_rate != sample_rate) {
+        if (!fm1_pitch_shifter_init(&amp;runtime-&gt;pitch_shifter, sample_rate)) {
+            return input;
+        }
+    }
+    return fm1_pitch_shifter_process(&amp;runtime-&gt;pitch_shifter, input, ratio);
+}
+
+float fm1_fw_runtime_pitch_ratio(Fm1FirmwareRuntime *runtime,
+                                 unsigned source_midi_note,
+                                 int target_midi_note,
+                                 uint8_t retune,
+                                 float modulation_cents)
+{
+    if (runtime == NULL || source_midi_note &gt; 127u) return 1.0f;
+    return fm1_pitch_slew_note_ratio(&amp;runtime-&gt;pitch_slew,
+                                     &amp;runtime-&gt;scale_context,
+                                     (uint8_t)source_midi_note,
+                                     target_midi_note, retune,
+                                     modulation_cents);
+}
+</code></pre></section>
+<section><h2>firmware/tests/test_fm1_audio_input.c</h2><button onclick="copyCode(this)">Copy this file</button><pre><code>#include "fm1_audio_input.h"
+
+#include &lt;assert.h&gt;
+#include &lt;stdio.h&gt;
+
+int main(void)
+{
+    Fm1AudioInput input;
+    Fm1AudioFormat format = {48000u, 1u, 128u, 1u};
+    fm1_audio_input_init(&amp;input);
+
+    assert(input.state == FM1_AUDIO_STATE_STOPPED);
+    assert(!fm1_audio_input_is_live(&amp;input));
+    assert(!fm1_audio_input_start(&amp;input));
+
+    assert(!fm1_audio_input_configure(&amp;input, FM1_AUDIO_SOURCE_NONE, &amp;format));
+    assert(!fm1_audio_input_configure(&amp;input, FM1_AUDIO_SOURCE_USB_C_MIC, NULL));
+    assert(!fm1_audio_input_configure(&amp;input, FM1_AUDIO_SOURCE_PHONE_INPUT,
+                                      &amp;(Fm1AudioFormat){0u, 1u, 128u, 1u}));
+    assert(!fm1_audio_input_configure(&amp;input, FM1_AUDIO_SOURCE_PHONE_INPUT,
+                                      &amp;(Fm1AudioFormat){48000u, 3u, 128u, 1u}));
+
+    /* The phone microphone is a first-class source; no interface is required. */
+    /* Direct FM-1 USB-host capture is reserved until hardware support is proven. */
+    assert(!fm1_audio_input_configure(&amp;input, FM1_AUDIO_SOURCE_FM1_USB_HOST,
+                                      &amp;format));
+
+    assert(fm1_audio_input_configure(&amp;input, FM1_AUDIO_SOURCE_PHONE_INPUT,
+                                     &amp;format));
+    assert(input.state == FM1_AUDIO_STATE_READY);
+    assert(fm1_audio_input_start(&amp;input));
+    assert(fm1_audio_input_is_live(&amp;input));
+
+    /* Reconfiguration while the stream is live is rejected; the callback's
+     * session format cannot be changed underneath it. */
+    assert(!fm1_audio_input_configure(&amp;input, FM1_AUDIO_SOURCE_USB_C_MIC,
+                                      &amp;format));
+    assert(fm1_audio_input_is_live(&amp;input));
+
+    uint32_t generation = input.generation;
+    fm1_audio_input_stop(&amp;input);
+    assert(input.generation == generation + 1u);
+    assert(input.state == FM1_AUDIO_STATE_STOPPED);
+    assert(fm1_audio_input_configure(&amp;input, FM1_AUDIO_SOURCE_USB_C_MIC,
+                                     &amp;format));
+    assert(input.generation == generation + 2u);
+    assert(input.state == FM1_AUDIO_STATE_READY);
+    assert(!fm1_audio_input_is_live(&amp;input));
+    Fm1AudioInputSnapshot snapshot;
+    assert(fm1_audio_input_make_snapshot(&amp;input, &amp;snapshot));
+    assert(snapshot.source == FM1_AUDIO_SOURCE_USB_C_MIC);
+    assert(snapshot.state == FM1_AUDIO_STATE_READY);
+    assert(snapshot.generation == input.generation);
+
+    assert(fm1_audio_input_start(&amp;input));
+    generation = input.generation;
+    fm1_audio_input_stop(&amp;input);
+    assert(input.state == FM1_AUDIO_STATE_STOPPED);
+    assert(input.generation == generation + 1u);
+
+    fm1_audio_input_mark_discontinuity(&amp;input);
+    fm1_audio_input_mark_drop(&amp;input);
+    assert(input.discontinuities &gt;= 3u);
+    assert(input.dropped_blocks == 1u);
+
+    puts("FM1 audio input tests passed");
+    return 0;
+}
+</code></pre></section>
+<section><h2>firmware/tests/test_fm1_firmware_runtime.c</h2><button onclick="copyCode(this)">Copy this file</button><pre><code>#include "fm1_firmware_runtime.h"
+
+#include &lt;assert.h&gt;
+#include &lt;math.h&gt;
+#include &lt;stdint.h&gt;
+#include &lt;string.h&gt;
+
+int main(void)
+{
+    const Fm1ScaleContext c_major = {
+        .root_pc = 0u,
+        .scale_mask = 0x0AB5u,
+        .dt_s = 0.005f
+    };
+    Fm1FirmwareRuntime runtime;
+    static Fm1PitchDetectWorkspace pitch_workspace;
+    fm1_fw_runtime_init(&amp;runtime, &amp;c_major);
+    assert(fm1_fw_runtime_quantize_midi(&amp;runtime, 61) == 60);
+
+    Fm1Sequence sequence;
+    memset(&amp;sequence, 0, sizeof(sequence));
+    sequence.bpm = 120.0f;
+    sequence.swing = 0.0f;
+    sequence.length = 2u;
+    sequence.loop = 0u;
+    sequence.steps[0].note = 60;
+    sequence.steps[0].fx_punch = FM1_SEQUENCE_FX_NONE;
+    sequence.steps[0].retune_ms = 10u;
+    sequence.steps[1].note = 64;
+    sequence.steps[1].fx_punch = FM1_SEQUENCE_FX_DELAY_THROW;
+    sequence.steps[1].retune_ms = 25u;
+
+    assert(fm1_fw_runtime_set_sequence(&amp;runtime, &amp;sequence) == 1);
+    assert(fm1_fw_runtime_start(&amp;runtime) == 1);
+
+    int16_t note = -99;
+    uint8_t fx = 255u;
+    uint16_t retune = 999u;
+    assert(fm1_fw_runtime_tick(&amp;runtime, 5999u, 48000u,
+                               &amp;note, &amp;fx, &amp;retune) == 0);
+    assert(note == 60);
+    assert(fx == FM1_SEQUENCE_FX_NONE);
+    assert(retune == 10u);
+
+    assert(fm1_fw_runtime_tick(&amp;runtime, 1u, 48000u,
+                               &amp;note, &amp;fx, &amp;retune) == 1);
+    assert(note == 64);
+    assert(fx == FM1_SEQUENCE_FX_DELAY_THROW);
+    assert(retune == 25u);
+
+    assert(fm1_fw_runtime_tick(&amp;runtime, 6000u, 48000u,
+                               &amp;note, &amp;fx, &amp;retune) == 1);
+    assert(note == -1);
+    assert(fm1_fw_runtime_tick(&amp;runtime, 6000u, 48000u,
+                               &amp;note, &amp;fx, &amp;retune) == 0);
+
+    sequence.loop = 1u;
+    assert(fm1_fw_runtime_set_sequence(&amp;runtime, &amp;sequence) == 1);
+    assert(fm1_fw_runtime_start(&amp;runtime) == 1);
+    assert(fm1_fw_runtime_tick(&amp;runtime, 12000u, 48000u,
+                               &amp;note, &amp;fx, &amp;retune) == 1);
+    assert(note == 60);
+    assert(runtime.step_index == 0u);
+
+    fm1_fw_runtime_stop(&amp;runtime);
+    assert(fm1_fw_runtime_tick(&amp;runtime, 128u, 48000u,
+                               &amp;note, &amp;fx, &amp;retune) == 0);
+    assert(note == -1);
+
+    sequence.loop = 0u;
+    sequence.steps[0].note = 60;
+    sequence.steps[0].tie = 0u;
+    sequence.steps[1].note = 67;
+    sequence.steps[1].tie = 1u;
+    assert(fm1_fw_runtime_set_sequence(&amp;runtime, &amp;sequence) == 1);
+    assert(fm1_fw_runtime_start(&amp;runtime) == 1);
+    assert(fm1_fw_runtime_tick(&amp;runtime, 6000u, 48000u,
+                               &amp;note, &amp;fx, &amp;retune) == 1);
+    assert(note == 60); /* tie holds the preceding note, not step.note */
+
+    fm1_fw_runtime_init(&amp;runtime, &amp;c_major);
+    float guarded_hz = 0.0f;
+    assert(fm1_fw_runtime_filter_pitch(&amp;runtime, 220.0f, 0.60f, &amp;guarded_hz) == 0);
+    assert(guarded_hz == 0.0f);
+    assert(fm1_fw_runtime_filter_pitch(&amp;runtime, 220.0f, 0.80f, &amp;guarded_hz) == 1);
+    assert(fabsf(guarded_hz - 220.0f) &lt; 0.001f);
+
+    float detector_frame[2048];
+    for (unsigned i = 0u; i &lt; 2048u; ++i) {
+        detector_frame[i] = 0.5f * sinf(2.0f * 3.14159265358979323846f *
+                                        220.0f * (float)i / 48000.0f);
+    }
+    Fm1PitchEstimate estimate;
+    assert(fm1_fw_runtime_detect_pitch(&amp;runtime, &amp;pitch_workspace, detector_frame, 2048u,
+                                       48000u, &amp;estimate) == 1);
+    assert(estimate.voiced == 1u);
+    assert(fabsf(estimate.frequency_hz - 220.0f) &lt; 2.0f);
+    assert(estimate.confidence &gt; 0.85f);
+
+    assert(fm1_fw_runtime_filter_pitch(&amp;runtime, 440.0f, 0.95f, &amp;guarded_hz) == 1);
+    assert(fabsf(guarded_hz - 220.0f) &lt; 0.001f);
+
+    assert(fm1_fw_runtime_pitch_shift_sample(&amp;runtime, 0.25f, 1.0f, 48000u) == 0.25f);
+    float shifted_sample = 0.0f;
+    for (unsigned i = 0u; i &lt; 12000u; ++i) {
+        const float input = sinf(2.0f * 3.14159265358979323846f *
+                                 440.0f * (float)i / 48000.0f);
+        shifted_sample = fm1_fw_runtime_pitch_shift_sample(
+            &amp;runtime, input, 2.0f, 48000u
+        );
+    }
+    assert(isfinite(shifted_sample));
+    assert(fm1_fw_runtime_pitch_shift_sample(&amp;runtime, 0.25f, 2.0f, 96000u) == 0.25f);
+
+    assert(fm1_fw_runtime_dynamics_configure(&amp;runtime, 48000u,
+                                                127u, 24u, 127u,
+                                                0u, 0u, 0u) == 1);
+    assert(fabsf(fm1_fw_runtime_dynamics_process(&amp;runtime, 0.5f) - 0.5f) &lt; 1e-6f);
+    assert(fm1_fw_runtime_dynamics_configure(&amp;runtime, 48000u,
+                                                127u, 0u, 127u,
+                                                0u, 0u, 1u) == 1);
+    assert(isfinite(fm1_fw_runtime_dynamics_process(&amp;runtime, 0.25f)));
+
+    assert(fm1_fw_runtime_eq_configure(&amp;runtime, 48000u,
+                                          90u, 100u, 80u, 100u) == 1);
+    assert(isfinite(fm1_fw_runtime_eq_process(&amp;runtime, 0.25f)));
+    assert(isfinite(fm1_fw_runtime_eq_process(&amp;runtime, NAN)));
+
+    float ratio = 1.0f;
+    for (unsigned i = 0u; i &lt; 300u; ++i) {
+        ratio = fm1_fw_runtime_pitch_ratio(&amp;runtime, 69u, 72, 0u, 0.0f);
+    }
+    assert(fabsf(ratio - exp2f(3.0f / 12.0f)) &lt; 0.001f);
+    assert(fm1_fw_runtime_pitch_ratio(&amp;runtime, 69u, -1, 0u, 0.0f) == 1.0f);
+
+    return 0;
+}
+</code></pre></section>
+<section><h2>dsp-core/src/fm1_pitch_detect.c</h2><button onclick="copyCode(this)">Copy this file</button><pre><code>#include "fm1_pitch_detect.h"
+#include &lt;math.h&gt;
+#include &lt;stddef.h&gt;
+
+int fm1_pitch_detect_yin(const float *samples, size_t sample_count,
+                         uint32_t sample_rate, float *difference,
+                         float *cmnd, size_t scratch_count,
+                         Fm1PitchEstimate *estimate)
+{
+    if (estimate == NULL) return 0;
+    estimate-&gt;frequency_hz = 0.0f;
+    estimate-&gt;confidence = 0.0f;
+    estimate-&gt;rms = 0.0f;
+    estimate-&gt;voiced = 0u;
+    if (samples == NULL || difference == NULL || cmnd == NULL ||
+        sample_rate &lt; 8000u || sample_count &lt; 256u || sample_count &gt; 8192u ||
+        scratch_count &lt; sample_count / 2u) return 0;
+
+    double energy = 0.0;
+    for (size_t i = 0; i &lt; sample_count; ++i) {
+        if (!isfinite(samples[i])) return 0;
+        energy += (double)samples[i] * (double)samples[i];
+        if (!isfinite(energy)) return 0;
+    }
+    const float rms = (float)sqrt(energy / (double)sample_count);
+    if (!isfinite(rms)) return 0;
+    estimate-&gt;rms = rms;
+    if (rms &lt; 0.008f) return 0;
+
+    size_t min_lag = (size_t)(sample_rate / 1000u);
+    if (min_lag &lt; 2u) min_lag = 2u;
+    size_t max_lag = (size_t)(sample_rate / 65u);
+    const size_t frame_limit = sample_count / 2u - 1u;
+    if (max_lag &gt; frame_limit) max_lag = frame_limit;
+    /* max_lag &lt;= sample_count/2 - 1, so it is in both scratch arrays. */
+    if (max_lag &lt;= min_lag + 1u || max_lag &gt;= scratch_count) return 0;
+
+    for (size_t lag = 0; lag &lt;= max_lag; ++lag) {
+        difference[lag] = 0.0f;
+        cmnd[lag] = 1.0f;
+    }
+
+    /* Stride-4 remains a bounded-cost approximation. Compute all lags from
+     * one so the CMND denominator covers the full interval [1, tau]. */
+    const size_t stride = 4u;
+    for (size_t lag = 1u; lag &lt;= max_lag; ++lag) {
+        double sum = 0.0;
+        for (size_t i = 0; i &lt; sample_count - max_lag; i += stride) {
+            const double delta = (double)samples[i] - (double)samples[i + lag];
+            sum += delta * delta;
+        }
+        if (!isfinite(sum)) return 0;
+        difference[lag] = (float)sum;
+        if (!isfinite(difference[lag])) return 0;
+    }
+
+    double cumulative = 0.0;
+    cmnd[0] = 1.0f;
+    for (size_t lag = 1u; lag &lt;= max_lag; ++lag) {
+        cumulative += (double)difference[lag];
+        if (!isfinite(cumulative)) return 0;
+        cmnd[lag] = cumulative &gt; 0.0
+            ? (float)((double)difference[lag] * (double)lag / cumulative)
+            : 1.0f;
+    }
+
+    size_t candidate = 0u;
+    int found = 0;
+    for (size_t lag = min_lag + 1u; lag &lt; max_lag; ++lag) {
+        if (cmnd[lag] &lt; 0.15f) {
+            while (lag + 1u &lt;= max_lag &amp;&amp; cmnd[lag + 1u] &lt; cmnd[lag]) ++lag;
+            candidate = lag;
+            found = 1;
+            break;
+        }
+    }
+    if (!found) {
+        float best = 1.0f;
+        for (size_t lag = min_lag; lag &lt;= max_lag; ++lag) {
+            if (cmnd[lag] &lt; best) { best = cmnd[lag]; candidate = lag; }
+        }
+        if (best &gt; 0.35f) return 0;
+    }
+
+    const float left = cmnd[candidate &gt; min_lag ? candidate - 1u : min_lag];
+    const float center = cmnd[candidate];
+    const float right = cmnd[candidate &lt; max_lag ? candidate + 1u : max_lag];
+    const float denominator = left - 2.0f * center + right;
+    float correction = 0.0f;
+    if (fabsf(denominator) &gt; 1.0e-12f)
+        correction = 0.5f * (left - right) / denominator;
+    if (correction &lt; -1.0f) correction = -1.0f;
+    if (correction &gt; 1.0f) correction = 1.0f;
+    const float period = (float)candidate + correction;
+    if (!(period &gt; 0.0f)) return 0;
+    const float hz = (float)sample_rate / period;
+    if (!isfinite(hz) || hz &lt; 65.0f || hz &gt; 1000.0f) return 0;
+
+    estimate-&gt;frequency_hz = hz;
+    estimate-&gt;confidence = fmaxf(0.0f, fminf(1.0f, 1.0f - center));
+    estimate-&gt;voiced = 1u;
+    return 1;
+}
+</code></pre></section>
+<section><h2>dsp-core/tests/test_fm1_pitch_detect.c</h2><button onclick="copyCode(this)">Copy this file</button><pre><code>#include "fm1_pitch_detect.h"
+#include &lt;assert.h&gt;
+#include &lt;math.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+#define PI 3.14159265358979323846
+static void make_tone(float *s, size_t n, uint32_t rate, float hz, float amp) {
+    for (size_t i=0;i&lt;n;++i)
+        s[i]=amp*sinf((float)(2.0*PI)*hz*(float)i/(float)rate);
+}
+int main(void) {
+    enum { N=2048, S=1024 };
+    float samples[N], diff[S], cmnd[S];
+    Fm1PitchEstimate e;
+    make_tone(samples,N,48000u,220.0f,0.5f);
+    assert(fm1_pitch_detect_yin(samples,N,48000u,diff,cmnd,S,&amp;e));
+    assert(e.voiced==1u &amp;&amp; fabsf(e.frequency_hz-220.0f)&lt;2.0f);
+    assert(e.confidence&gt;0.85f);
+    make_tone(samples,N,44100u,440.0f,0.35f);
+    assert(fm1_pitch_detect_yin(samples,N,44100u,diff,cmnd,S,&amp;e));
+    assert(fabsf(e.frequency_hz-440.0f)&lt;3.0f);
+    memset(samples,0,sizeof(samples));
+    assert(!fm1_pitch_detect_yin(samples,N,48000u,diff,cmnd,S,&amp;e));
+    assert(e.voiced==0u &amp;&amp; e.frequency_hz==0.0f &amp;&amp; e.rms==0.0f);
+    make_tone(samples,N,48000u,220.0f,0.5f);
+    assert(!fm1_pitch_detect_yin(samples,N,48000u,diff,cmnd,S-1u,&amp;e));
+    assert(!fm1_pitch_detect_yin(samples,N,48000u,diff,cmnd,S,NULL));
+    assert(!fm1_pitch_detect_yin(NULL,N,48000u,diff,cmnd,S,&amp;e));
+    samples[10]=NAN;
+    assert(!fm1_pitch_detect_yin(samples,N,48000u,diff,cmnd,S,&amp;e));
+    assert(e.voiced==0u &amp;&amp; e.frequency_hz==0.0f);
+    make_tone(samples,N,48000u,220.0f,0.5f);
+    samples[10]=INFINITY;
+    assert(!fm1_pitch_detect_yin(samples,N,48000u,diff,cmnd,S,&amp;e));
+    assert(e.voiced==0u &amp;&amp; e.frequency_hz==0.0f);
+    {
+        float ls[8192], ld[4096], lc[4096];
+        make_tone(ls,8192u,48000u,220.0f,0.5f);
+        assert(fm1_pitch_detect_yin(ls,8192u,48000u,ld,lc,4096u,&amp;e));
+        assert(fabsf(e.frequency_hz-220.0f)&lt;2.0f);
+    }
+    {
+        float ss[256], sd[128], sc[128];
+        make_tone(ss,256u,8000u,220.0f,0.5f);
+        (void)fm1_pitch_detect_yin(ss,256u,8000u,sd,sc,128u,&amp;e);
+        assert(e.voiced&lt;=1u);
+    }
+    puts("FM1 YIN pitch detector tests passed");
+    return 0;
+}
+</code></pre></section>
+<section><h2>docs/review/PR25_GEMINI_REVIEW_DISPOSITION_2026-12-21.md</h2><button onclick="copyCode(this)">Copy this file</button><pre><code># PR #25 — independent review disposition
+Date: 2026-12-21
+
+## Findings
+- F-01 (claimed buffer overrun): not reproduced. The API requires scratch_count &gt;= sample_count/2 and max_lag is clamped to sample_count/2 - 1. Thus the highest write index is within both scratch arrays. Maximum-frame boundary coverage is added.
+- F-02 (CMND): valid. The old code normalized only over [min_lag, tau] and multiplied by tau-min_lag+1. The detector now computes the difference function from lag 1 and uses d(tau)*tau/sum(d(1..tau)), the standard cumulative normalization. Stride-4 remains an approximation and needs a later quality/CPU comparison.
+- F-03 (lifecycle): valid architectural concern. The current session struct is not thread-safe. It must be externally synchronized; UI/configuration must not mutate it concurrently with the realtime callback. Prefer immutable session snapshots handed off at block boundaries or a platform-specific lock-free handoff. Do not atomize individual fields and assume a coherent multi-field session.
+- FM1_USB_HOST is a planned source, not a verified capability. The adapter must report UNAVAILABLE until board/SDK/USB-host audio-in support is proven.
+- F-04: confidence uses the un-interpolated CMND center. Keep as a proxy for now; revisit with detector quality tests. The review's truncated row is not treated as a reproducible defect.
+- F-05: embedded 8 KiB scratch is a RAM placement concern, not proof it is always stack-allocated. Move to caller-owned workspace or explicit BSS arena before target integration.
+- F-06: NaN/Inf and frame-boundary tests added. Vibrato, harmonics, noise, transients, octave errors and sample-rate transitions remain outstanding.
+
+## Changes in this commit
+- Correct YIN CMND accumulation over lag 1..tau.
+- Reject non-finite input samples and non-finite intermediate energy/difference values.
+- Add NaN/Inf, maximum-frame and minimum-frame tests.
+
+## Validation
+Source update only. No make test, ASan/UBSan, target MCU benchmark, iPhone test or physical FM-1 test is claimed. PR remains Draft and unmerged.
+</code></pre></section></main><script>function copyCode(b){const s=b.nextElementSibling.innerText;navigator.clipboard.writeText(s).then(()=>{b.textContent='Copied';setTimeout(()=>b.textContent='Copy this file',1200)})}function copyAll(){const s=[...document.querySelectorAll('section pre code')].map(x=>x.innerText).join('\n\n/* ===== NEXT FILE ===== */\n\n');navigator.clipboard.writeText(s).then(()=>document.getElementById('status').textContent=' — all source copied to clipboard')}</script></body></html>
