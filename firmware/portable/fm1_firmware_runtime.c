@@ -50,7 +50,9 @@ void fm1_fw_runtime_init(Fm1FirmwareRuntime *runtime,
     runtime->active_note = -1;
     runtime->last_note = -1;
     runtime->midi_target_note = -1;
-    runtime->pending_bypass_note = -1;
+    for (unsigned source = 0u; source < FM1_MIDI_SOURCE_COUNT; ++source) {
+        runtime->pending_bypass_note[source] = -1;
+    }
     fm1_pitch_guard_init(&runtime->pitch_guard);
     fm1_pitch_profile_defaults(&runtime->pitch_profile);
 }
@@ -99,6 +101,13 @@ int fm1_fw_runtime_apply_midi_event(Fm1FirmwareRuntime *runtime,
     if (runtime == NULL || event == NULL) return 0;
     if (event->type == FM1_MIDI_EVENT_ALL_NOTES_OFF) {
         release_midi_source(runtime, event->source);
+        if (event->source == FM1_MIDI_SOURCE_ALL) {
+            for (unsigned source = 0u; source < FM1_MIDI_SOURCE_COUNT; ++source) {
+                runtime->pending_bypass_note[source] = -1;
+            }
+        } else if (event->source < FM1_MIDI_SOURCE_COUNT) {
+            runtime->pending_bypass_note[event->source] = -1;
+        }
         return 1;
     }
     if (event->type == FM1_MIDI_EVENT_NOTE_ON ||
@@ -154,25 +163,31 @@ int fm1_fw_runtime_apply_midi_event(Fm1FirmwareRuntime *runtime,
         break;
     case 53u:
         profile->midi_target = event->data2 >= 64u ? 1u : 0u;
-        if (profile->midi_target == 0u) release_midi_source(runtime, FM1_MIDI_SOURCE_ALL);
+        if (profile->midi_target == 0u) {
+            release_midi_source(runtime, FM1_MIDI_SOURCE_ALL);
+            for (unsigned source = 0u; source < FM1_MIDI_SOURCE_COUNT; ++source) {
+                runtime->pending_bypass_note[source] = -1;
+            }
+        }
         break;
     case 58u:
         profile->mode = event->data2 >= 64u
             ? FM1_PITCH_PROFILE_EDGE : FM1_PITCH_PROFILE_SMOOTH;
         break;
     case 61u:
-        runtime->pending_bypass_note = (int16_t)event->data2;
+        runtime->pending_bypass_note[event->source] = (int16_t)event->data2;
         break;
     case 62u:
-        if (runtime->pending_bypass_note >= 0) {
+        if (runtime->pending_bypass_note[event->source] >= 0) {
             (void)fm1_pitch_profile_set_note_bypassed(
-                profile, runtime->pending_bypass_note, event->data2 >= 64u);
-            runtime->pending_bypass_note = -1;
+                profile, runtime->pending_bypass_note[event->source], event->data2 >= 64u);
+            runtime->pending_bypass_note[event->source] = -1;
         }
         break;
     case 120u:
     case 123u:
         release_midi_source(runtime, event->source);
+        runtime->pending_bypass_note[event->source] = -1;
         break;
     default:
         return 0;
