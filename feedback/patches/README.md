@@ -26,3 +26,4 @@ PR #16 bevat inhoudelijk patch 0001–0003 (eigen herimplementatie); patch 0004 
 | `pr16/0002-…` opt-in RemoteFM1-profiel (adapter uit PR #11 + dispatch + CI) — bouwt voort op 0001; ook als branch `claude/pr16-remotefm1-profile` | F8 knoppen/toetsen | 🟢 syntax + 8 testbestanden; ⬜ toestel, ⬜ eigen test dispatch |
 | `pr20/0001-…`, `pr20/0002-…` MONITOR-uit-status + RX-monitor; dBFS-meter, gestapeld op PR #20 — branch `claude/pr20-monitor-status-rx-meter` | F5/F7 | 🟢 syntax, make test, 9 JS-bestanden; ⬜ toestel |
 Opmerking 2026-12-20 17:xx: `pr16/0002` (RemoteFM1) is vervangen door PR #17–#20; niet gebruiken.
+| `pr20/0003-…` OUTPUT-keuze via setSinkId — branch `claude/pr20-output-device` (bevat 0001–0002) | uitgangskeuze FM-1 | 🟢 syntax, make test, 10 JS-bestanden; ⬜ toestel |

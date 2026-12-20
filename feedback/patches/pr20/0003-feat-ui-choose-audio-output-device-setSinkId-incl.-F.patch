@@ -1,0 +1,205 @@
+From ba0577ccef3c09f581c775634b66eb53a891723f Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 20 Dec 2026 17:29:41 +0100
+Subject: [PATCH] feat(ui): choose audio output device (setSinkId) incl. FM-1
+ when exposed as audio device
+
+OUTPUT select replaces the static OS ROUTE note; falls back to system default when
+unsupported (iOS) or when the chosen device disappears. FM-1 labels listed first.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Wq7amFmA7Nr1EAmkXTWzz9
+---
+ .github/workflows/ci.yml                      |  3 ++
+ web-player/app.js                             | 34 +++++++++++++++++--
+ web-player/index.html                         |  2 +-
+ web-player/output-device-select.mjs           | 19 +++++++++++
+ .../tests/output-device-select.test.mjs       | 29 ++++++++++++++++
+ 5 files changed, 84 insertions(+), 3 deletions(-)
+ create mode 100644 web-player/output-device-select.mjs
+ create mode 100644 web-player/tests/output-device-select.test.mjs
+
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 71c1706..905c183 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -32,6 +32,7 @@ jobs:
+           node --check web-player/voice-host-plan.mjs
+           node --check web-player/fm1-control-map.mjs
+           node --check web-player/fm1-remote-profile.mjs
++          node --check web-player/output-device-select.mjs
+           node --check web-player/fm1-native-midi-bridge.mjs
+           node --check web-player/worklet/fm1-media-processor.js
+           node --check web-player/worklet/fm1-meter-fallback.js
+@@ -60,6 +61,8 @@ jobs:
+         run: node --test web-player/tests/fm1-chain-planner.test.mjs web-player/tests/live-voice-controller.test.mjs web-player/tests/meter-fallback.test.mjs
+       - name: Test RemoteFM1 profile decoder and hardware mapping
+         run: node --test web-player/tests/fm1-remote-profile.test.mjs
++      - name: Test output device selection
++        run: node --test web-player/tests/output-device-select.test.mjs
+       - name: Test pitch profile controls and FM1 control map
+         run: node --test web-player/tests/pitch-profile-controls.test.mjs web-player/tests/fm1-control-map.test.mjs
+       - name: Syntax-check diagnostic console
+diff --git a/web-player/app.js b/web-player/app.js
+index 189fac7..17fa8aa 100644
+--- a/web-player/app.js
++++ b/web-player/app.js
+@@ -3,6 +3,7 @@ import { Fm1LiveVoiceController, inspectAudioInputTrack } from './live-voice-con
+ import { sanitizePitchProfileParams, setPitchNoteBypassed, isPitchNoteBypassed } from './pitch-profile-controls.mjs';
+ import { buildVoiceHostPlan } from './voice-host-plan.mjs';
+ import { decodeFm1Encoder } from './fm1-control-map.mjs';
++import { listOutputDevices, resolveOutputId, sinkSupport, applySink } from './output-device-select.mjs';
+ import { createRemoteFm1DecoderState, resetRemoteFm1DecoderState, decodeRemoteFm1Message, getRemoteFm1TransportIntent, REMOTEFM1_BUTTON_ACTIONS } from './fm1-remote-profile.mjs';
+ import { createFm1NativeMidiAccess, isFm1NativeMidiBridge } from './fm1-native-midi-bridge.mjs';
+ const WHITE = [48,50,52,53,55,57,59,60,62,64,65,67,69,71,72,74];
+@@ -430,6 +431,31 @@ function syncControls(){
+   document.querySelectorAll('.right-knob-row [data-knob]').forEach(knob=>{const id=knob.dataset.control||knob.dataset.knob;const output=knob.closest('.knob-unit')?.querySelector('output');if(output&&$(id))output.textContent=formatControlValue(id,$(id).value);});
+   updatePitchModeLabel();drawTft();syncWorkletParams();if(state.page==='SEQ')syncSequence();
+ }
++let outputDeviceId='';
++async function applyOutputDevice(){
++  if(!audioContext)return;
++  const r=await applySink(audioContext,outputDeviceId);
++  const sel=$('out-device');
++  if(r.ok){diagEvent('OUTPUT_SINK',true,outputDeviceId?'device selected':'system default');return;}
++  diagEvent('OUTPUT_SINK',false,r.reason+(r.message?': '+r.message:''));
++  if(sel&&outputDeviceId){outputDeviceId='';sel.value='';}
++  $('audio-status').textContent='OUTPUT '+(r.reason==='unsupported'?'SELECT N/A · OS ROUTE':'FAILED ('+r.reason+') · SYSTEM DEFAULT');
++}
++function refreshOutputDevices(){
++  const select=$('out-device');if(!select)return Promise.resolve();
++  const supported=typeof AudioContext!=='undefined'&&'setSinkId' in AudioContext.prototype;
++  select.disabled=!supported;
++  select.title=supported?'Kies de audio-uitgang (bijv. FM-1 als het toestel hem als audioapparaat ziet).':'Deze browser kan de uitgang niet kiezen; gebruik de systeemroute (iOS/Android-instellingen).';
++  if(!supported||!navigator.mediaDevices?.enumerateDevices){select.replaceChildren(new Option(supported?'SYSTEM DEFAULT':'OS ROUTE',''));return Promise.resolve();}
++  return navigator.mediaDevices.enumerateDevices().then(devices=>{
++    const opts=listOutputDevices(devices);
++    select.replaceChildren(new Option('SYSTEM DEFAULT',''));
++    opts.forEach(o=>select.add(new Option((o.fm1?'FM-1 · ':'')+o.label,o.id)));
++    const keep=resolveOutputId(outputDeviceId,opts);
++    if(keep!==outputDeviceId){outputDeviceId=keep;applyOutputDevice();}
++    select.value=outputDeviceId;
++  }).catch(()=>{});
++}
+ function refreshInputDevices(){
+   if(!navigator.mediaDevices?.enumerateDevices)return Promise.resolve();
+   return navigator.mediaDevices.enumerateDevices().then(devices=>{
+@@ -500,6 +526,7 @@ function startAudio({forceRestart=false,deviceId=state.deviceId}={}){
+       try{if(navigator.audioSession&&'type' in navigator.audioSession)navigator.audioSession.type='play-and-record';}catch{}
+       // These two operations are deliberately started before any await.
+       const resumePromise=audioContext.resume().catch(()=>{});
++      if(outputDeviceId)applyOutputDevice();
+       if(state.sourceMode==='mic'){
+         const constraints={audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:1,
+           ...(state.deviceId?{deviceId:{exact:state.deviceId}}:{})}};
+@@ -576,7 +603,7 @@ function startAudio({forceRestart=false,deviceId=state.deviceId}={}){
+       if(state.sourceMode==='mic'){
+         const track=state.inputTrackDiagnostics||{};
+         $('engine-status').textContent='MIC TRACK · '+(track.sampleRate?track.sampleRate+' HZ':'RATE N/A')+' · '+(track.channelCount?track.channelCount+' CH':'CHANNELS N/A');
+-        await refreshInputDevices();
++        await refreshInputDevices();await refreshOutputDevices();
+       }
+       if(!sharedDspModule)$('engine-status').textContent='PITCH DSP OFF · METER ONLY · '+dspFallbackReason;
+       return true;
+@@ -825,6 +852,8 @@ function bindKnobs(){
+ }
+ function bindUi(){
+   $('source-mode').addEventListener('change',e=>{state.sourceMode=e.target.value;if(state.running)startAudio({forceRestart:true});});
++  $('out-device').addEventListener('change',e=>{outputDeviceId=e.target.value;applyOutputDevice();});
++  navigator.mediaDevices?.addEventListener?.('devicechange',()=>{refreshOutputDevices();});
+   $('mic-device').addEventListener('change',e=>{state.deviceId=e.target.value;if(state.running)startAudio({forceRestart:true});});
+   $('fm-control-source')?.addEventListener('change',e=>{
+     state.fmControlSource=e.target.value;
+@@ -872,6 +901,7 @@ function bindUi(){
+   window.addEventListener('pagehide',()=>{releaseAllNotes();resetRemoteFm1DecoderState(remoteFm1DecoderState);stopAudio();});
+ }
+ applyPlatformCapabilities();buildKeybed();bindKnobs();bindUtilityKnobs();bindUi();syncControls();setPage('HOME');loadPreset(0);fit();drawTft();
++refreshOutputDevices();
+ addEventListener('resize',fit);addEventListener('orientationchange',fit);
+ 
+ // Compact diagnostics are available on every platform; opening the panel is user-controlled.
+@@ -898,7 +928,7 @@ addEventListener('resize',fit);addEventListener('orientationchange',fit);
+           monitorEnabled:state.monitorEnabled,
+           bypass:state.bypass,
+           rms:state.rms,
+-          outputRoute:'system / OS controlled',
++          outputRoute:outputDeviceId?'selected sink (setSinkId)':(sinkSupport(audioContext)?'system default (setSinkId available)':'system / OS controlled'),
+           inputTrack:state.inputTrackDiagnostics,
+           audioSessionType:navigator.audioSession?.type||'unavailable'
+         })
+diff --git a/web-player/index.html b/web-player/index.html
+index 3f72ec9..fc893c0 100644
+--- a/web-player/index.html
++++ b/web-player/index.html
+@@ -66,7 +66,7 @@
+         <button id="bypass-button" class="hardware-button" aria-pressed="false">BYPASS</button>
+         <button id="monitor-button" class="hardware-button" aria-pressed="false">MON OFF</button>
+         <button id="feedback-button" class="hardware-button" aria-pressed="false">FB OFF</button>
+-        <span class="media-field output-route-note" title="De browser gebruikt de systeemuitgang; kies speaker of Bluetooth via de instellingen van iOS of Android."><span>OUTPUT</span><strong>OS ROUTE</strong></span>
++        <label class="media-field device-field"><span>OUTPUT</span><select id="out-device"><option value="">SYSTEM DEFAULT</option></select></label>
+         <button id="diag-toggle" class="hardware-button" type="button" aria-controls="fm1-diag-console">DIAG</button>
+         <span class="top-status"><i class="status-lamp" id="audio-led"></i><span id="audio-status">INPUT OFF</span><i class="status-lamp" id="midi-led"></i><span id="midi-status">MIDI OFFLINE</span></span>
+       </section>
+diff --git a/web-player/output-device-select.mjs b/web-player/output-device-select.mjs
+new file mode 100644
+index 0000000..af5e22f
+--- /dev/null
++++ b/web-player/output-device-select.mjs
+@@ -0,0 +1,19 @@
++/* Audio-uitgangskeuze (setSinkId). Puur: geen DOM, geen audio. */
++export const FM1_LABEL = /\bfm[-_ ]?1\b/i;
++export function listOutputDevices(devices = []) {
++  const outs = (Array.isArray(devices) ? devices : [])
++    .filter(d => d && d.kind === 'audiooutput' && typeof d.deviceId === 'string' && d.deviceId !== '' && d.deviceId !== 'default' && d.deviceId !== 'communications')
++    .map((d, i) => ({ id: d.deviceId, label: d.label || 'OUTPUT ' + (i + 1), fm1: FM1_LABEL.test(d.label || '') }));
++  return outs.sort((a, b) => Number(b.fm1) - Number(a.fm1));
++}
++export function resolveOutputId(wanted, options) {
++  return wanted && options.some(o => o.id === wanted) ? wanted : '';
++}
++export function sinkSupport(ctx) {
++  return Boolean(ctx && typeof ctx.setSinkId === 'function');
++}
++export async function applySink(ctx, id) {
++  if (!sinkSupport(ctx)) return { ok: false, reason: 'unsupported' };
++  try { await ctx.setSinkId(id || ''); return { ok: true }; }
++  catch (e) { return { ok: false, reason: e?.name || 'error', message: e?.message || String(e) }; }
++}
+diff --git a/web-player/tests/output-device-select.test.mjs b/web-player/tests/output-device-select.test.mjs
+new file mode 100644
+index 0000000..d608575
+--- /dev/null
++++ b/web-player/tests/output-device-select.test.mjs
+@@ -0,0 +1,29 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { listOutputDevices, resolveOutputId, sinkSupport, applySink } from '../output-device-select.mjs';
++const devs = [
++  { kind: 'audioinput', deviceId: 'i1', label: 'mic' },
++  { kind: 'audiooutput', deviceId: 'default', label: 'Default' },
++  { kind: 'audiooutput', deviceId: 'a', label: 'Speaker' },
++  { kind: 'audiooutput', deviceId: 'b', label: 'FM-1 USB Audio' },
++  { kind: 'audiooutput', deviceId: 'c', label: '' },
++];
++test('lists only real outputs, FM-1 first', () => {
++  const o = listOutputDevices(devs);
++  assert.deepEqual(o.map(x => x.id), ['b', 'a', 'c']);
++  assert.equal(o[0].fm1, true);
++  assert.equal(o[2].label, 'OUTPUT 3');
++  assert.deepEqual(listOutputDevices(null), []);
++});
++test('resolveOutputId falls back to default when device vanished', () => {
++  const o = listOutputDevices(devs);
++  assert.equal(resolveOutputId('b', o), 'b');
++  assert.equal(resolveOutputId('gone', o), '');
++});
++test('applySink reports unsupported, success and failure', async () => {
++  assert.equal(sinkSupport({}), false);
++  assert.deepEqual(await applySink({}, 'a'), { ok: false, reason: 'unsupported' });
++  let got; assert.deepEqual(await applySink({ setSinkId: async id => { got = id; } }, 'a'), { ok: true }); assert.equal(got, 'a');
++  const r = await applySink({ setSinkId: async () => { const e = new Error('x'); e.name = 'NotAllowedError'; throw e; } }, 'a');
++  assert.equal(r.ok, false); assert.equal(r.reason, 'NotAllowedError');
++});
+-- 
+2.43.0
+
