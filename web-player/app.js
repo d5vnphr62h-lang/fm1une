@@ -119,7 +119,18 @@ const state = {
   status:'STOPPED',page:'HOME',master:100
 };
 let audioContext=null,workletNode=null,sourceNode=null,mediaStream=null,fileAudio=null,fileObjectUrl=null,recordDestination=null,mediaRecorder=null,recordChunks=[];
-let midiAccess=null,midiOutput=null,midiInputs=[],meterFrame=0,startGeneration=0;
+let midiAccess=null,midiOutput=null,midiInputs=[],selectedMidiInputId=readStoredMidiPortId('fm1une-midi-in'),selectedMidiOutputId=readStoredMidiPortId('fm1une-midi-out'),meterFrame=0,startGeneration=0;
+function getMicCapability(){
+  const md=typeof navigator!=='undefined'?navigator.mediaDevices:null;
+  const gum=md&&typeof md.getUserMedia==='function'?md.getUserMedia.bind(md):null;
+  return {secureContext:Boolean(typeof window!=='undefined'&&window.isSecureContext),hasMediaDevices:Boolean(md),hasGetUserMedia:Boolean(gum),gum};
+}
+function readStoredMidiPortId(key){
+  try{return localStorage.getItem(key)||'';}catch{return '';}
+}
+function storeMidiPortId(key,value){
+  try{if(value)localStorage.setItem(key,value);else localStorage.removeItem(key);}catch{}
+}
 const keyElements=new Map();
 const heldNotes=new Map();
 
@@ -169,13 +180,13 @@ function updateTarget(){
 }
 function holdNote(id,note,source){
   heldNotes.delete(id);heldNotes.set(id,{note,source});
-  if(source==='ui'&&midiOutput)midiOutput.send([0x90|MIDI_CHANNEL,note,100]);
+  if(source==='ui')sendMidiPacket([0x90|MIDI_CHANNEL,note,100]);
   updateTarget();
 }
 function releaseNote(id){
   const entry=heldNotes.get(id);if(!entry)return;
   heldNotes.delete(id);
-  if(entry.source==='ui'&&midiOutput)midiOutput.send([0x80|MIDI_CHANNEL,entry.note,0]);
+  if(entry.source==='ui')sendMidiPacket([0x80|MIDI_CHANNEL,entry.note,0]);
   updateTarget();
 }
 function releaseAllNotes(){
@@ -292,7 +303,7 @@ async function startAudio(){
   if(!window.isSecureContext){setStatus('HTTPS REQUIRED');return;}
   const Ctx=window.AudioContext||window.webkitAudioContext;
   if(!Ctx){setStatus('WEB AUDIO UNAVAILABLE');return;}
-  if(state.sourceMode==='mic'&&typeof navigator.mediaDevices?.getUserMedia!=='function'){
+  const micCapability=getMicCapability();\n  if(state.sourceMode==='mic'&&!micCapability.hasGetUserMedia){
     setStatus('MIC API UNAVAILABLE IN THIS BROWSER');
     $('audio-status').textContent='MIC CAPTURE NOT EXPOSED BY HOST';
     $('engine-status').textContent='OPEN THIS PAGE IN A BROWSER WITH MICROPHONE ACCESS';
@@ -331,7 +342,7 @@ async function startAudio(){
     }else{
       const constraints={audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:1,
         ...(state.deviceId?{deviceId:{exact:state.deviceId}}:{})}};
-      mediaStream=await navigator.mediaDevices.getUserMedia(constraints);
+      mediaStream=await micCapability.gum(constraints);
       if(generation!==startGeneration)throw new DOMException('Start cancelled','AbortError');
       sourceNode=audioContext.createMediaStreamSource(mediaStream);
     }
@@ -395,15 +406,30 @@ async function connectMidi(){
     $('midi-led').classList.remove('on');
   }
 }
+function updateMidiSelect(select,ports,selectedId,kind){
+  const previous=selectedId;
+  select.replaceChildren(new Option(ports.length?'SELECT '+kind:'NO '+kind,''));
+  ports.forEach((port,index)=>select.add(new Option(port.name||port.id||kind+' '+(index+1),String(port.id??''))));
+  const match=ports.find(port=>String(port.id??'')===previous);
+  select.value=match?previous:'';
+  return select.value;
+}
 function refreshMidi(){
   if(!midiAccess)return;
   midiInputs.forEach(i=>{i.onmidimessage=null;});
-  midiInputs=collectMidiPorts(midiAccess.inputs);
+  const inputs=collectMidiPorts(midiAccess.inputs).filter(p=>p&&p.state!=='disconnected');
+  const outputs=collectMidiPorts(midiAccess.outputs).filter(p=>p&&p.state!=='disconnected');
+  const inSelect=$('midi-input-select'),outSelect=$('midi-output-select');
+  const inputId=updateMidiSelect(inSelect,inputs,selectedMidiInputId,'INPUT');
+  const outputId=updateMidiSelect(outSelect,outputs,selectedMidiOutputId,'OUTPUT');
+  inSelect.disabled=inputs.length===0;outSelect.disabled=outputs.length===0;
+  selectedMidiInputId=inputId;selectedMidiOutputId=outputId;
+  midiInputs=inputs.filter(port=>String(port.id??'')===selectedMidiInputId);
   midiInputs.forEach(i=>i.onmidimessage=onMidiMessage);
-  const outputs=collectMidiPorts(midiAccess.outputs);midiOutput=outputs[0]||null;
-  $('midi-led').classList.toggle('on',midiInputs.length+outputs.length>0);
-  $('midi-status').textContent=midiInputs.length+' IN / '+outputs.length+' OUT · CH 1';
-  $('midi-connect').textContent=outputs.length?'MIDI CONNECTED':'NO MIDI OUTPUT';
+  midiOutput=outputs.find(port=>String(port.id??'')===selectedMidiOutputId)||null;
+  $('midi-led').classList.toggle('on',Boolean(midiInputs.length||midiOutput));
+  $('midi-status').textContent=(midiInputs.length?'IN READY':'NO IN')+' / '+(midiOutput?'OUT READY':'SELECT OUT');
+  $('midi-connect').textContent='MIDI '+(midiInputs.length||midiOutput?'CONNECTED':'OFFLINE');
 }
 function onMidiMessage(event){
   const [status,data1,data2]=event.data,kind=status&0xF0,channel=status&0x0F;
@@ -445,6 +471,12 @@ function bindUi(){
   $('output-route').addEventListener('change',e=>{const route=e.target.value;$('engine-status').textContent=route==='system'?'OUTPUT ROUTED BY IOS / BROWSER':route==='speaker'?'SELECT SPEAKER IN IOS OUTPUT ROUTER':'SELECT BLUETOOTH IN IOS OUTPUT ROUTER';});
   $('bypass-button').addEventListener('click',()=>setBypass(!state.bypass));
   $('midi-connect').addEventListener('click',connectMidi);
+  $('midi-input-select').addEventListener('change',e=>{
+    selectedMidiInputId=e.target.value;storeMidiPortId('fm1une-midi-in',selectedMidiInputId);refreshMidi();
+  });
+  $('midi-output-select').addEventListener('change',e=>{
+    selectedMidiOutputId=e.target.value;storeMidiPortId('fm1une-midi-out',selectedMidiOutputId);refreshMidi();
+  });
   ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup','seqBpm','seqSwing','seqLength','seqLoop'].forEach(id=>$(id).addEventListener('input',()=>{syncControls();sendCc(id,$(id).value);}));
   $('oct-down').addEventListener('click',()=>{state.octaveShift=Math.max(-2,state.octaveShift-1);updateTarget();});
   $('oct-up').addEventListener('click',()=>{state.octaveShift=Math.min(2,state.octaveShift+1);updateTarget();});
