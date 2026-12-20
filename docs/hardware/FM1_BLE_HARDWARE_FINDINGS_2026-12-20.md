@@ -4,60 +4,80 @@
 
 This note records observations supplied by the hardware tester while connecting an M-VAVE FM-1 to a Nubia Z2462N running Android 16 (MyOS 16.0.9, build family EEA_P720F11). It is a hardware-discovery record, not proof of the FM-1's MCU, firmware source, USB descriptors, or bootloader.
 
-No firmware was written, no bootloader mode was entered, and no flash operation was attempted.
+The physical unit was confirmed by the owner to remain on official stock firmware V16. No firmware was written, no bootloader mode was entered, and no flash operation was attempted.
 
-## Confirmed observations
+## Confirmed BLE/GATT observations
 
 - The FM-1 advertises as `FM-1_BLE` and can be bonded and connected to the Nubia over Bluetooth LE.
-- The phone's BLE tool exposes the FM-1 in both client and server views.
-- Discovered services include:
-  - Generic Access: `0x1800`.
-  - An unknown service: `0xAE40`.
-  - The Bluetooth MIDI service: `03b80e5a-ede8-4b33-a751-6ce34ec4c700`.
-- Within the MIDI service, the discovered characteristic is:
-  - `7772e5db-3868-4112-a1a9-f2669d106bf3`
-  - Properties shown by the app: NOTIFY, READ, WRITE, WRITE WITHOUT RESPONSE.
-  - Client Characteristic Configuration descriptor: `0x2902`; notifications were enabled.
-- The tester pressed and released piano keys. One note was held for at least approximately two seconds, followed by several additional key presses. The app displayed successive notifications with changing byte values. This establishes that the FM-1 is sending changing BLE characteristic notifications during the key test; it does not yet establish the exact MIDI decoding or note-event timing.
+- Discovered services include Generic Access (`0x1800`), an unidentified service (`0xAE40`), and the standard Bluetooth MIDI service (`03b80e5a-ede8-4b33-a751-6ce34ec4c700`).
+- The MIDI characteristic is `7772e5db-3868-4112-a1a9-f2669d106bf3`; nRF Connect showed NOTIFY, READ, WRITE and WRITE WITHOUT RESPONSE.
+- The Client Characteristic Configuration descriptor is `0x2902`. Its value was initially `00-00` (notifications disabled); writing `01-00` enabled notifications.
+- With notifications enabled, nRF Connect displayed changing notification payloads while the tester pressed and released physical piano keys.
+- The Nubia acted as BLE central/client and the FM-1 as GATT peripheral/server in this observed connection.
 
-## Interpretation
+## Isolated single-key Note On/Off capture
 
-The service and characteristic UUIDs match the standardized BLE MIDI GATT service/characteristic identifiers. The observed notification path is therefore strong evidence that the FM-1 exposes BLE MIDI, rather than merely a generic proprietary BLE control channel.
+A follow-up nRF Connect screenshot isolated one physical key press, a sustained hold, and release. The two relevant notification records were:
 
-The observed notification byte strings must be decoded as BLE MIDI packets before mapping them to MIDI Note On/Off, velocity, channel, timestamps, or controller events. Do not infer note semantics from individual byte values alone. Capture a complete, timestamped trace containing a known single-key press, a sustained hold, release, and a second key.
+| Android receiver-log time | Notification value | MIDI event |
+|---|---|---|
+| 14:46:43.012 | `82-DC-90-41-5A` | Note On, channel 1, note 65 (`0x41`), velocity 90 (`0x5A`) |
+| 14:46:45.891 | `99-92-80-41-64` | Note Off, channel 1, note 65 (`0x41`), release velocity 100 (`0x64`) |
 
-The Nubia is acting as the BLE central/client in this test, while the FM-1 exposes the GATT server/peripheral. This is compatible with a wireless phone-to-FM-1 MIDI control path. BLE 2M PHY capability on the phone does not by itself prove that this connection negotiated 2M PHY or guarantee a particular end-to-end latency.
+The MIDI status bytes `0x90` and `0x80` identify Note On and Note Off on channel 1. Both records refer to the same note number. The Android receiver-log timestamps are 2.879 seconds apart, consistent with the tester's report of holding the key for roughly two seconds. This is a receiver-log interval, not a calibrated measurement of physical key-down duration or BLE transport latency.
 
-## Audio-path inventory supplied by tester
+The leading bytes belong to BLE-MIDI packet framing/timestamp data. Their timestamp semantics have not yet been independently verified with a reference BLE-MIDI parser. The status, note number, and velocity bytes are directly visible in the capture. The evidence supports one correctly paired outgoing Note On/Off event sequence; it does not yet prove overlapping-note handling or all BLE-MIDI framing edge cases.
 
-- FM-1 has a built-in speaker and a 3.5 mm headphone output.
-- The silver USB-C audio/charging splitter is an audio-output accessory; it is not a validated stereo line-input or MIDI interface. Do not use it as an FM-1 audio capture path.
-- The ZealSound wireless lapel microphone system can provide an acoustic bridge: place its transmitter near the FM-1 speaker and connect its USB-C receiver to the Nubia. This records sound through a microphone, not a direct electrical line-level feed. Disable aggressive noise gating where possible and avoid input clipping.
+## Cross-host physical MIDI observations
+
+Separate owner-reported physical tests are documented in:
+- `docs/FM1_STOCK_V16_ANDROID_BLE_MIDI_TEST_2026-12-20.md`
+- `docs/FM1_IPHONE_MIDI_CONNECT_HOST_TEST_2026-12-20.md`
+- `docs/FM1_BIDIRECTIONAL_MIDI_HOST_REQUIREMENTS.md`
+
+Summary:
+- On Nubia Android 16, stock V16 physical keys were exposed through an Android BLE-MIDI bridge to Chrome Web MIDI. Physical keys drove WebPlayer note input/audio; the FM-1's own sound remained a separate audio path. Encoders/knobs and preset selection did not change WebPlayer state in that test, but no raw control-event capture was made, so their transmission/mapping remains unresolved.
+- On iPhone, the owner reported bidirectional note/audio triggering through the MIDI Connect app's embedded host/browser after independently enabling and routing MIDI IN and MIDI OUT. This does not establish Web MIDI availability in ordinary iOS Safari or Chrome.
+- Successful note exchange does not establish stock V16 encoder, button, MASTER, or preset-selector MIDI mappings.
+
+## Audio-path boundaries
+
 - BLE MIDI carries MIDI/control data, not the FM-1 audio signal.
+- The FM-1 has a built-in speaker and 3.5 mm headphone output. Its internal audio and WebPlayer/phone audio were observed as independent paths in the Android and iPhone host tests.
+- The silver USB-C audio/charging splitter is not a validated stereo line-input or MIDI interface and must not be treated as an FM-1 audio capture path.
+- The ZealSound wireless lapel microphone system can acoustically capture the speaker via its microphone transmitter/USB-C receiver; this is microphone capture, not direct line-level audio.
 
-## Project implementation implications
+## Moog55/FM1UNE implementation boundary
 
-1. Treat BLE MIDI as a supported connection candidate and build a packet-capture/decode test before implementing note mapping.
-2. Keep transport parsing separate from the event router. Preserve source identity, timestamp, MIDI channel, message type, and note ownership.
-3. Test Note On/Off pairing, sustained notes, overlapping notes, disconnect/reconnect, and panic/All Notes Off behaviour.
-4. Keep USB discovery separate. The BLE evidence does not identify the USB device class, VID/PID, MCU, USB-MIDI endpoints, or firmware-update protocol.
-5. Do not attempt firmware flashing until the exact hardware revision, vendor update mechanism, image format, and recovery procedure are established.
+These are shared physical FM-1 transport observations. FM1UNE may use them for its own BLE-MIDI adapter and acceptance tests. Do not copy Moog55-specific panel/StateSync assignments or instrument-engine behavior into FM1UNE. Keep stock V16 as the default profile; custom RemoteFM1 mappings require explicit profile selection and independent protocol validation.
 
-## Next evidence required
+For the transport layer, preserve source identity, timestamp, MIDI channel, message type, and note ownership. Keep BLE packet parsing separate from the event router and DSP/audio engine.
 
-- Export or photograph the complete notification log with timestamps.
-- Repeat with exactly one key: press, hold for 2–3 seconds, release; then repeat with a second key.
-- Capture the raw notification bytes without truncation and identify whether the app displays each notification as one packet or a fragment.
-- Separately inspect USB descriptors when a suitable USB-C/OTG connection is available.
+## Remaining validation
+
+1. Verify BLE-MIDI timestamp/framing semantics with a reference parser.
+2. Test overlapping/simultaneous notes, rapid repetitions, disconnect/reconnect, and All Notes Off.
+3. Capture raw traffic while moving each encoder, MASTER, function button, and preset selector one at a time; distinguish device non-transmission from host decoder/mapping issues.
+4. Test host-to-FM-1 BLE writes independently before claiming general bidirectional panel/control support.
+5. Test USB-MIDI separately when a suitable cable and host are available. BLE evidence does not identify USB descriptors, VID/PID, USB endpoints, MCU, bootloader, flash layout, or update/recovery method.
+6. Do not attempt firmware flashing until hardware revision, vendor update mechanism, image format, and recovery procedure are established.
 
 ## Evidence classification
 
 | Finding | Status |
 |---|---|
-| FM-1 BLE advertising, bonding, and connection | Observed |
-| BLE MIDI service and characteristic UUIDs | Observed |
+| BLE advertising, bonding, GATT discovery | Observed |
+| Standard BLE MIDI service/characteristic UUIDs | Observed |
 | Notifications enabled and changing during key presses | Observed |
-| Exact Note On/Off decoding and timing | Not yet verified |
-| Negotiated BLE PHY and measured latency | Not yet verified |
-| USB descriptors, MCU, bootloader, flash layout | Unknown |
-| Safe firmware update/recovery method | Unknown |
+| One matching Note On/Off pair, same channel/note | Captured and decoded |
+| Receiver-log interval for isolated key event | 2.879 s; not calibrated key-duration/latency |
+| BLE-MIDI timestamp/framing semantics | Needs reference-parser verification |
+| Android stock-V16 BLE-MIDI key input to Chrome WebPlayer | Owner-tested, working |
+| iPhone MIDI Connect IN/OUT note round-trip | Owner-tested, working in that host app |
+| Stock-V16 encoder/button/preset mapping | Not captured; unresolved |
+| Overlapping-note behavior | Pending |
+| General BLE host-to-device panel control | Not established by these tests |
+| Negotiated BLE PHY and measured latency | Unknown |
+| USB identity and firmware update/recovery path | Unknown |
+
+No firmware flash or recovery test is claimed or authorized by this record.
