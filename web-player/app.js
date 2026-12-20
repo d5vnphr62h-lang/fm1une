@@ -652,8 +652,8 @@ function refreshMidi(){
   if(!midiAccess)return;
   const oldInput=midiInput,oldOutput=midiOutput;
   if(oldInput)oldInput.onmidimessage=null;
-  midiInputs=[...midiAccess.inputs.values()];
-  const outputs=[...midiAccess.outputs.values()];
+  midiInputs=[...midiAccess.inputs.values()].filter(port=>port.state!=='disconnected');
+  const outputs=[...midiAccess.outputs.values()].filter(port=>port.state!=='disconnected');
   const inputSelect=$('midi-input-port'),outputSelect=$('midi-output-port');
   const previousInput=selectedMidiInputId||inputSelect.value;
   const previousOutput=selectedMidiOutputId||outputSelect.value;
