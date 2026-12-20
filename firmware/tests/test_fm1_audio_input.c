@@ -1,0 +1,50 @@
+#include "fm1_audio_input.h"
+
+#include <assert.h>
+#include <stdio.h>
+
+int main(void)
+{
+    Fm1AudioInput input;
+    Fm1AudioFormat format = {48000u, 1u, 128u, 1u};
+    fm1_audio_input_init(&input);
+
+    assert(input.state == FM1_AUDIO_STATE_STOPPED);
+    assert(!fm1_audio_input_is_live(&input));
+    assert(!fm1_audio_input_start(&input));
+
+    assert(!fm1_audio_input_configure(&input, FM1_AUDIO_SOURCE_NONE, &format));
+    assert(!fm1_audio_input_configure(&input, FM1_AUDIO_SOURCE_USB_C_MIC, NULL));
+    assert(!fm1_audio_input_configure(&input, FM1_AUDIO_SOURCE_PHONE_INPUT,
+                                      &(Fm1AudioFormat){0u, 1u, 128u, 1u}));
+    assert(!fm1_audio_input_configure(&input, FM1_AUDIO_SOURCE_PHONE_INPUT,
+                                      &(Fm1AudioFormat){48000u, 3u, 128u, 1u}));
+
+    /* The phone microphone is a first-class source; no interface is required. */
+    assert(fm1_audio_input_configure(&input, FM1_AUDIO_SOURCE_PHONE_INPUT,
+                                     &format));
+    assert(input.state == FM1_AUDIO_STATE_READY);
+    assert(fm1_audio_input_start(&input));
+    assert(fm1_audio_input_is_live(&input));
+
+    uint32_t generation = input.generation;
+    assert(fm1_audio_input_configure(&input, FM1_AUDIO_SOURCE_USB_C_MIC,
+                                     &format));
+    assert(input.generation == generation + 1u);
+    assert(input.state == FM1_AUDIO_STATE_READY);
+    assert(!fm1_audio_input_is_live(&input));
+
+    assert(fm1_audio_input_start(&input));
+    generation = input.generation;
+    fm1_audio_input_stop(&input);
+    assert(input.state == FM1_AUDIO_STATE_STOPPED);
+    assert(input.generation == generation + 1u);
+
+    fm1_audio_input_mark_discontinuity(&input);
+    fm1_audio_input_mark_drop(&input);
+    assert(input.discontinuities >= 3u);
+    assert(input.dropped_blocks == 1u);
+
+    puts("FM1 audio input tests passed");
+    return 0;
+}
