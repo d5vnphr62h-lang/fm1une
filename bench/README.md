@@ -39,3 +39,31 @@ The current firmware runtime accepts at most 2048 samples per pitch-detection ca
 ## Reproducibility
 
 Every run records full Git SHA, compiler identity/version/flags, algorithm variant, fixture ID, matrix tuple, execution path, repetition count, timing method and sanitizer profile. Run normal, ASan and UBSan profiles separately; sanitizer timings are not performance-comparable with the optimized non-sanitized profile. No result should be called a target-MCU benchmark until measured on the identified target hardware.
+
+
+## Deterministic pitch-quality benchmark CLI
+
+From the repository root:
+
+\`\`\`sh
+python3 bench/generate_fixtures.py --git-sha "$(git rev-parse HEAD)"
+python3 bench/run_matrix.py --profile asan --git-sha "$(git rev-parse HEAD)" --out bench/report.asan.json
+python3 bench/run_matrix.py --profile ubsan --git-sha "$(git rev-parse HEAD)" --out bench/report.ubsan.json
+python3 bench/run_matrix.py --profile o2_release --git-sha "$(git rev-parse HEAD)" --out bench/report.o2.json
+\`\`\`
+
+The generator writes mono PCM16 WAVs and frame labels under
+\`bench/fixtures/generated/\`, plus a manifest containing SHA-256 digests,
+SplitMix64 seed/provenance, and the pinned source SHA. Both output rates sample
+one shared 192 kHz phase trajectory; no resampling is performed.
+
+The runner uses the firmware runtime entry point for N <= 2048 and the
+allocation-free lower-level detector with caller-owned workspace for N=4096.
+ASan and UBSan are separate full \`make test\` gates; sanitizer records have
+null CPU measurements and are marked \`sanitizer_only\`. O2 reports are schema
+validated. The comparison-ready flag remains false until all three independent
+algorithm implementations are present in measured runs. At this stage only
+\`yin_stride1\` is implemented; the other two paths are intentionally not
+substituted with aliases or relabelled copies.
+
+Requires Python 3 and the \`jsonschema\` package for report validation.
