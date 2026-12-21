@@ -119,6 +119,25 @@ test('explicit monitor enable passes attenuated input audio', () => {
 });
 
 
+test('worklet meter reports monitor and record buses independently', () => {
+  const processor = createProcessor();
+  processor.port.onmessage({ data: {
+    type: 'params', version: 1, mode: 'scale', activeTargetMidi: null,
+    rootPc: 0, scaleMask: 0xAB5, inputGain: 127, outputLevel: 127,
+    gateThreshold: 0, compThreshold: 127, compRatio: 0, compMakeup: 0,
+    monitorEnabled: true, feedbackEnabled: false, bypass: true
+  }});
+  for (let block = 0; block < 8; block++) {
+    const input = new Float32Array(128).fill(0.1);
+    processor.process([[input]], [[new Float32Array(128)], [new Float32Array(128)]]);
+  }
+  const meter = processor.messages.filter((message) => message.type === 'meter').at(-1);
+  assert.ok(meter && meter.rms > 0, 'input meter should report the incoming signal');
+  assert.ok(meter.monitorRms > 0, 'enabled monitor bus should report non-zero output');
+  assert.ok(meter.recordRms > 0, 'record bus should report non-zero output');
+  assert.equal(meter.monitorEnabled, true);
+});
+
 test('record bus carries input while speaker monitor is disabled', () => {
   const processor = createProcessor();
   processor.port.onmessage({ data: {
