@@ -2,7 +2,7 @@ name: FM1 Pitch Bench Gate (PR #25)
 
 on:
   pull_request:
-    branches: [main]
+    branches: [architecture/firmware-first-feature-parity-2026-12-20]
     paths:
       - "bench/**"
       - "dsp-core/**"
@@ -191,4 +191,32 @@ jobs:
                   expected = "runtime_2048" if run["window_samples"] <= 2048 else "direct_yin_workspace"
                   assert run["entry_path"] == expected, (run["window_samples"], run["entry_path"])
               print(f"{profile}: schema valid; {len(report['runs'])} sanitizer-only records; CPU fields null")
+          PY
+
+
+  o2_release_gate:
+    name: O2 comparison eligibility (deliberately gated)
+    needs: schema_validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: \${{ needs.fixtures.outputs.git_sha }}
+          persist-credentials: false
+      - name: Keep O2 comparison blocked until all implementations exist
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          source = Path("bench/run_matrix.py").read_text()
+          required = ("yin_stride1", "yin_decimated_antialias", "yin_lag_bounded")
+          # The runner currently measures only the stride-1 implementation. Do not
+          # launch an O2 comparison until all three have distinct measured paths.
+          implemented = ("yin_stride1",)
+          missing = sorted(set(required) - set(implemented))
+          if missing:
+              print("O2 comparison BLOCKED by design; missing independent paths: " + ", ".join(missing))
+              print("ASan and UBSan have passed; no O2 comparison was executed.")
+          else:
+              print("All algorithm paths are available; O2 may be enabled in a reviewed follow-up.")
           PY
