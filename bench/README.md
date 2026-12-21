@@ -38,6 +38,12 @@ Do not silently count unvoiced reference frames as dropouts. False positives on 
 
 The current firmware runtime accepts at most 2048 samples per pitch-detection call. For N=4096, the benchmark must call the lower-level detector with caller-owned `difference` and `cmnd` arrays of at least N/2 floats each. Mark those rows `execution_path=lower_level_detector`; do not label them firmware-runtime results. Runtime workspace is 2 × 1024 floats (8 KiB).
 
+## Sanitizer execution
+
+ASan and UBSan are separate fail-fast builds. Each profile first runs the native `make test` suite, then compiles `bench/sanitizer_fixture_runner.c` with that sanitizer and executes every generated WAV fixture across every compatible matrix configuration. The Python runner verifies the fixture manifest SHA and each WAV/label SHA-256 before execution. The C harness processes every complete analysis frame: windows up to 2048 samples go through the portable firmware runtime; 4096-sample windows use the lower-level YIN detector with caller-owned scratch arrays. Sanitizer reports contain one `sanitizer_only` record per fixture/configuration pair and deliberately leave CPU/timing metrics null.
+
+UBSan uses `-fno-sanitize-recover=all` so undefined-behavior findings fail the job instead of merely printing a diagnostic. The fixture corpus is generated in a clean output directory and transferred between jobs as a checksum-verified artifact. A passing sanitizer run is not a pitch-quality score and does not replace the O2 accuracy/latency benchmark.
+
 ## Reproducibility
 
 Every run records full Git SHA, compiler identity/version/flags, algorithm variant, fixture ID, matrix tuple, execution path, repetition count, timing method and sanitizer profile. Run normal, ASan and UBSan profiles separately; sanitizer timings are not performance-comparable with the optimized non-sanitized profile. No result should be called a target-MCU benchmark until measured on the identified target hardware.
