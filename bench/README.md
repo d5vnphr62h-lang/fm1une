@@ -102,3 +102,8 @@ Job order is:
 The workflow does not push, merge, publish, or flash firmware. Artifacts are
 retained for 14 days. The checksum step is fail-closed; a mismatch fails the
 job rather than being ignored.
+
+
+### Voicing metric denominators
+
+The O2 report exposes `dropout_pct_voiced_only` and `false_positive_pct_unvoiced_only` separately. The dropout denominator is eligible reference-voiced windows only; windows explicitly labelled `expected_guarded_drop` are excluded from that denominator and counted in `guarded_drop_pct` instead. False-positive rate uses reference-unvoiced windows only, including transient fixtures. Counts are emitted alongside rates so a percentage cannot hide a small denominator. Sanitizer-only reports do not calculate quality metrics.
