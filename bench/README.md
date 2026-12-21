@@ -1,6 +1,6 @@
 # Pitch-quality benchmark fixtures and report contract
 
-Status: deterministic generator and sanitizer-first runner are implemented in source. Generated WAVs/reports are runtime outputs and are not committed; no benchmark or sanitizer execution is claimed yet.
+Status: deterministic generator and sanitizer-first runner are implemented. Generated WAVs/reports are runtime outputs and are not committed. CI sanitizer evidence is recorded below; no target-MCU or real-vocal benchmark is claimed.
 
 ## Layout
 
@@ -31,7 +31,7 @@ Do not silently count unvoiced reference frames as dropouts. False positives on 
 
 - `window_ms = 1000 * N / sample_rate_hz` (analysis span, not a claim that the whole span is additional output latency).
 - `hop_ms = 1000 * hop / sample_rate_hz` (update interval).
-- `dsp_p99_ms` is the p99 measured compute duration for one analysis call/block, excluding fixture decode and file I/O.
+- `dsp_p99_ms` is the p99 host-side duration measured around the detector call. In the current Python/ctypes O2 runner, the timed interval includes ctypes array/pointer marshalling and call-boundary overhead; it is therefore a relative host indication, not a pure C-kernel measurement and not a target-MCU estimate. Fixture decode and file I/O are excluded.
 - `latency_ms` repeats these three explicit components as a structured object. Do not collapse them into one number or imply `window_ms + hop_ms + dsp_p99_ms` is a universally valid end-to-end latency formula. A later real-time pipeline measurement may add capture, queue, shifter and output latency as separate measured components.
 
 ## Execution-path constraint
@@ -107,3 +107,17 @@ job rather than being ignored.
 ### Voicing metric denominators
 
 The O2 report exposes `dropout_pct_voiced_only` and `false_positive_pct_unvoiced_only` separately. The dropout denominator is eligible reference-voiced windows only; windows explicitly labelled `expected_guarded_drop` are excluded from that denominator and counted in `guarded_drop_pct` instead. False-positive rate uses reference-unvoiced windows only, including transient fixtures. Counts are emitted alongside rates so a percentage cannot hide a small denominator. Sanitizer-only reports do not calculate quality metrics.
+
+
+## Confirmed CI evidence — workflow run #36
+
+- Exact tested PR-head SHA: `b59a3709db9c97c21decc3b76c2a5d2f35789f5c`.
+- Fixture generation and provenance: PASS.
+- ASan: PASS, including native `make test` and generated WAV fixture execution.
+- UBSan: PASS, including native `make test` and generated WAV fixture execution.
+- Sanitizer report/schema validation and isolation: PASS.
+- O2 eligibility gate: PASS as a gate only; comparison remains deliberately blocked because only `yin_stride1` is implemented.
+- Workflow: https://github.com/d5vnphr62h-lang/fm1une/actions/runs/50818626218
+- These results apply to the exact SHA above. The later/parallel work on real vocal data, O2 algorithm comparison, target MCU, iPhone, GarageBand and physical FM-1 remains unvalidated.
+
+The current O2 timer wraps the Python-to-C `ctypes` invocation, so `cpu_avg_us` and `cpu_p99_us` include marshalling/call overhead. Treat them only as comparative host-side indicators under the same runner, not as isolated DSP-kernel timing or MCU performance evidence. `vibrato_retention` remains null until measured from pitch-shifter output against a reference vibrato trajectory.
