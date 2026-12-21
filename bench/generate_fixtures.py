@@ -95,7 +95,8 @@ def main():
                     for start in range(0, max(0, len(samples)-nwin+1), hop):
                         center = start + nwin//2
                         voiced = spec["category"] != "short_transient"
-                        fref = float(spec.get("f0_ref_hz", 0.0)) if voiced else ""
+                        center_t = center / float(sr)
+                        fref = (float(spec.get("f0_ref_hz", 0.0)) * (2.0 ** ((depth * math.sin(2.0 * math.pi * vib_hz * center_t)) / 1200.0))) if voiced else ""
                         writer.writerow([start,center,nwin,hop,fref,int(voiced),vib_hz if voiced and vib_hz else "",spec["category"]])
             records.append({
                 "id":spec["id"],"sample_rate_hz":sr,"wav":wav_path.name,
