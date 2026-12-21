@@ -14,7 +14,7 @@ on:
       git_sha:
         description: "Pinned commit SHA to benchmark"
         required: true
-        default: "92bfc488fb9804ab6d0800edc0c54c3eeebeafc5"
+        default: "094af5095cdb85cb09177c43e79c96ed556de40b"
 
 permissions:
   contents: read
@@ -26,7 +26,6 @@ concurrency:
 env:
   PYTHONUNBUFFERED: "1"
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
-  PINNED_PR25_SHA: "92bfc488fb9804ab6d0800edc0c54c3eeebeafc5"
 
 jobs:
   fixtures:
@@ -42,7 +41,7 @@ jobs:
           if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
             SHA="${{ inputs.git_sha }}"
           else
-            SHA="${PINNED_PR25_SHA}"
+            SHA="${{ github.event.pull_request.head.sha }}"
           fi
           if [[ ! "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
             echo "Invalid full Git SHA: $SHA" >&2
@@ -53,14 +52,19 @@ jobs:
         with:
           ref: ${{ steps.pin.outputs.git_sha }}
           persist-credentials: false
-      - name: Generate fixtures and SHA-256 manifest
+      - name: Verify checkout and generate fixtures with exact provenance
         run: |
-          python3 bench/generate_fixtures.py --git-sha "${{ steps.pin.outputs.git_sha }}"
-          python3 - <<'PY'
-          import hashlib, json, math, struct, wave
+          ACTUAL_SHA="$(git rev-parse HEAD)"
+          test "$ACTUAL_SHA" = "${{ steps.pin.outputs.git_sha }}"
+          echo "Checked out source SHA: $ACTUAL_SHA"
+          python3 bench/generate_fixtures.py --git-sha "$ACTUAL_SHA"
+          EXPECTED_SHA="$ACTUAL_SHA" python3 - <<'PY'
+          import hashlib, json, math, os, struct, wave
           from pathlib import Path
           root = Path("bench/fixtures/generated")
           manifest = json.loads((root / "fixtures.generated.json").read_text())
+          if manifest.get("git_sha") != os.environ["EXPECTED_SHA"]:
+              raise SystemExit("Fixture manifest provenance SHA does not match checked-out source SHA")
           checks = []
           for item in manifest["fixtures"]:
               for key, hash_key in (("wav", "sha256_wav"), ("labels", "sha256_labels")):
