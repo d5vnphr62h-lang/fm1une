@@ -286,7 +286,162 @@
         },
         "additionalProperties": true
       }
+    },
+    "profile": {
+      "enum": [
+        "asan",
+        "ubsan",
+        "o2_release"
+      ]
+    },
+    "algorithm_coverage": {
+      "type": "object",
+      "required": [
+        "present",
+        "missing",
+        "comparison_ready"
+      ],
+      "properties": {
+        "present": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "yin_stride1",
+              "yin_decimated_antialias",
+              "yin_lag_bounded"
+            ]
+          }
+        },
+        "missing": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "yin_stride1",
+              "yin_decimated_antialias",
+              "yin_lag_bounded"
+            ]
+          }
+        },
+        "comparison_ready": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
     }
   },
-  "additionalProperties": false
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "profile": {
+            "const": "asan"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "runs": {
+            "items": {
+              "properties": {
+                "build_profile": {
+                  "const": "asan"
+                },
+                "sanitizer": {
+                  "const": "address"
+                },
+                "sanitizer_timing_excluded": {
+                  "const": true
+                },
+                "metrics_status": {
+                  "const": "sanitizer_only"
+                },
+                "cpu_avg_us": {
+                  "type": "null"
+                },
+                "cpu_p99_us": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "profile": {
+            "const": "ubsan"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "runs": {
+            "items": {
+              "properties": {
+                "build_profile": {
+                  "const": "ubsan"
+                },
+                "sanitizer": {
+                  "const": "undefined"
+                },
+                "sanitizer_timing_excluded": {
+                  "const": true
+                },
+                "metrics_status": {
+                  "const": "sanitizer_only"
+                },
+                "cpu_avg_us": {
+                  "type": "null"
+                },
+                "cpu_p99_us": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "profile": {
+            "const": "o2_release"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "runs": {
+            "items": {
+              "if": {
+                "properties": {
+                  "window_samples": {
+                    "maximum": 2048
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "entry_path": {
+                    "const": "runtime_2048"
+                  }
+                }
+              },
+              "else": {
+                "properties": {
+                  "entry_path": {
+                    "const": "direct_yin_workspace"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }
