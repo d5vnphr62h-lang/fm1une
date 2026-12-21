@@ -46,6 +46,13 @@ int main(void) {
         assert(fabsf(e.frequency_hz-220.0f)<8.0f);
     }
     {
+        /* A lower-register note needs the larger direct workspace at 48 kHz. */
+        float bass[4096], bd[2048], bc[2048];
+        make_tone(bass,4096u,48000u,70.0f,0.45f);
+        assert(fm1_pitch_detect_yin(bass,4096u,48000u,bd,bc,2048u,&e));
+        assert(fabsf(e.frequency_hz-70.0f)<2.0f);
+    }
+    {
         /* RMS boundary: a sine's RMS is amplitude/sqrt(2). */
         float low[N], high[N];
         make_tone(low,N,48000u,220.0f,0.0110f);
