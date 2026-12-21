@@ -1,11 +1,13 @@
 # Pitch-quality benchmark fixtures and report contract
 
-Status: manifest/schema contract only. This commit does not fabricate WAVs, labels, benchmark results, or claim that the runner exists.
+Status: deterministic generator and sanitizer-first runner are implemented in source. Generated WAVs/reports are runtime outputs and are not committed; no benchmark or sanitizer execution is claimed yet.
 
 ## Layout
 
 - `bench/fixtures/fixtures.json`: fixture catalogue, expected paths, sample rates and label fields.
-- `bench/fixtures/*.wav`: mono WAV decoded to float32 by the runner.
+- `bench/fixtures/generated/*.wav`: generated mono PCM16 fixtures, decoded to float32 by the runner.
+- `bench/generate_fixtures.py`: deterministic WAV/label generator.
+- `bench/run_matrix.py`: sanitizer gates, O2 measurement, and schema validation.
 - `bench/fixtures/*.labels.csv`: reference labels aligned to sample positions.
 - `bench/matrix.json`: fixed 5-configuration × 3-algorithm matrix and compiler profiles.
 - `bench/report.schema.json`: machine-readable result contract.
