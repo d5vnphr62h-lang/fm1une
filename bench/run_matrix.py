@@ -149,10 +149,18 @@ def main():
                 })
     present={r["algorithm"] for r in runs if r["metrics_status"]=="measured"}
     missing=sorted(set(ALGORITHMS)-present)
+    cc=os.environ.get("CC","cc")
+    version=subprocess.run([cc,"--version"],capture_output=True,text=True,check=True).stdout.splitlines()[0]
     report={"schema_version":"1.0.0","generated_at_utc":datetime.datetime.now(datetime.timezone.utc).isoformat(),
-      "git_sha":args.git_sha,"compiler":{"id":os.environ.get("CC","cc"),"version":platform.python_compiler(),"flags":["-std=c11","-O2","-Wall","-Wextra","-Wpedantic","-Werror"] if args.profile=="o2_release" else ["sanitizer build"],"sanitizers":[sanitizer] if sanitizer!="none" else []},
+      "git_sha":args.git_sha,"compiler":{"id":cc,"version":version,"flags":["-std=c11","-O2","-Wall","-Wextra","-Wpedantic","-Werror"] if args.profile=="o2_release" else ["sanitizer build"],"sanitizers":[sanitizer] if sanitizer!="none" else []},
       "profile":args.profile,"algorithm_coverage":{"present":sorted(present),"missing":missing,"comparison_ready":not missing},
       "runs":runs}
+    try:
+        import jsonschema
+    except ImportError as exc:
+        raise SystemExit("Install jsonschema to validate report.json against bench/report.schema.json") from exc
+    schema=json.loads((ROOT/"report.schema.json").read_text())
+    jsonschema.validate(report,schema,format_checker=jsonschema.FormatChecker())
     args.out.write_text(json.dumps(report,indent=2)+"\n")
     print(f"Wrote {args.out}; runs={len(runs)}; comparison_ready={not missing}")
     if args.require_all_algorithms and missing: raise SystemExit("O2 comparison blocked; missing algorithm paths: "+", ".join(missing))
