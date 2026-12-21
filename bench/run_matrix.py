@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Run FM Tune pitch matrix; fail closed on missing algorithm variants."""
-import argparse, ctypes, datetime, hashlib, json, math, os, platform, statistics, subprocess, sys, tempfile, time, wave
+import argparse, ctypes, datetime, json, math, os, statistics, subprocess, sys, tempfile, time, wave
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
