@@ -196,7 +196,7 @@ jobs:
 
   o2_release_gate:
     name: O2 comparison eligibility (deliberately gated)
-    needs: schema_validate
+    needs: [fixtures, schema_validate]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
