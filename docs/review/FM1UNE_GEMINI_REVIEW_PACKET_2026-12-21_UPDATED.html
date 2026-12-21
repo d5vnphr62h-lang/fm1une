@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FM Tune PR25 – self-audit review packet</title><style>body{margin:0;background:#17191c;color:#f1f3f5;font:15px/1.5 system-ui}main{max-width:1000px;margin:auto;padding:24px}section,.brief{background:#24282d;border:1px solid #454c54;border-radius:10px;padding:16px;margin:18px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#101215;padding:14px;border-radius:8px;max-height:70vh;overflow:auto}code{font:12px/1.45 ui-monospace,monospace}button{padding:9px 13px;border:0;border-radius:7px;background:#e1e6eb;color:#17191c;font-weight:700;cursor:pointer}h1,h2{line-height:1.25}h2{font-size:17px}.muted{color:#c1c8cf}</style></head><body><main><h1>FM Tune — PR #25 self-audit review packet</h1><p class="muted">Branch: firmware/multi-source-live-audio-ingress-2026-12-21<br>Source snapshot fetched from GitHub after the latest self-audit. Draft PR only; no merge or firmware flash.</p><div class="brief"><h2>Independent review focus</h2><ol><li>Verify YIN CMND and global-minimum/near-minimum candidate selection; specifically challenge dominant 2nd/3rd harmonics and transient rejection.</li><li>Review the 3.5-cycle guard and its effective lower pitch boundary: 2048 samples at 48 kHz cannot guarantee 65 Hz tracking.</li><li>Review vibrato, deterministic noise, transient and sequential sample-rate tests; decide what real vocal corpus is still needed.</li><li>Check runtime estimate clearing on rejected calls, 2048-frame limit and caller-owned 8 KiB workspace.</li><li>Review CPU complexity, memory/latency trade-offs, audio-session lifecycle and thread-safety limitations.</li><li>No C build, make test, sanitizer, target-MCU or hardware result is claimed.</li></ol><button onclick="copyAll()">Copy all source files</button><span id="status" class="muted"></span></div><section><h2>dsp-core/src/fm1_pitch_detect.c</h2><button onclick="copyCode(this)">Copy this file</button><pre><code>#include "fm1_pitch_detect.h"
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FM Tune PR25 – self-audit review packet</title><style>body{margin:0;background:#17191c;color:#f1f3f5;font:15px/1.5 system-ui}main{max-width:1000px;margin:auto;padding:24px}section,.brief{background:#24282d;border:1px solid #454c54;border-radius:10px;padding:16px;margin:18px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#101215;padding:14px;border-radius:8px;max-height:70vh;overflow:auto}code{font:12px/1.45 ui-monospace,monospace}button{padding:9px 13px;border:0;border-radius:7px;background:#e1e6eb;color:#17191c;font-weight:700;cursor:pointer}h1,h2{line-height:1.25}h2{font-size:17px}.muted{color:#c1c8cf}</style></head><body><main><h1>FM Tune — PR #25 self-audit review packet</h1><p class="muted">Branch: firmware/multi-source-live-audio-ingress-2026-12-21<br>Source snapshot fetched from GitHub after the latest self-audit. Draft PR only; no merge or firmware flash.</p><div class="brief"><h2>Independent review focus</h2><ol><li>Verify YIN CMND and global-minimum/near-minimum candidate selection; specifically challenge dominant 2nd/3rd harmonics and transient rejection.</li><li>Review the 3.5-cycle guard and its effective lower pitch boundary: 2048 samples at 48 kHz cannot guarantee 65 Hz tracking.</li><li>Review vibrato, deterministic noise, transient and sequential sample-rate tests; decide what real vocal corpus is still needed.</li><li>Check runtime estimate clearing on rejected calls, 2048-frame limit and caller-owned 8 KiB workspace.</li><li>Review CPU complexity, memory/latency trade-offs, audio-session lifecycle and thread-safety limitations.</li><li>The sanitizer runner is now implemented to execute generated WAV fixtures across the matrix under ASan/UBSan. This source update is not a test result: no successful CI run is claimed yet.</li></ol><button onclick="copyAll()">Copy all source files</button><span id="status" class="muted"></span></div><section><h2>dsp-core/src/fm1_pitch_detect.c</h2><button onclick="copyCode(this)">Copy this file</button><pre><code>#include "fm1_pitch_detect.h"
 #include &lt;math.h&gt;
 #include &lt;stddef.h&gt;
 
@@ -1142,4 +1142,357 @@ Added synthetic tests for 5 Hz vibrato around 220 Hz, deterministic moderate bro
 - The 2048-sample runtime workspace and 3.5-cycle guard constrain low-note tracking. A longer frame increases latency and RAM; decide this from measured voice range, MCU RAM and latency budget.
 - Stride-1 computation is O((N - max_lag) * max_lag). No target-MCU cycle benchmark has been run.
 - C compilation, make test, ASan/UBSan, TSan and physical hardware validation remain unverified. A container attempt to clone GitHub failed because network DNS was unavailable; this is not a test result.
+</code></pre></section><section><h2>bench/run_matrix.py — latest sanitizer and O2 runner</h2><button onclick="copyCode(this)">Copy this file</button><pre><code>#!/usr/bin/env python3
+"""Run FM Tune pitch matrix; sanitizer profiles execute the generated WAV corpus."""
+import argparse, array, csv, ctypes, datetime, hashlib, json, math, os, statistics, subprocess, sys, tempfile, time, wave
+from pathlib import Path
+
+ROOT=Path(__file__).resolve().parents[1]
+ALGORITHMS=("yin_stride1","yin_decimated_antialias","yin_lag_bounded")
+class Estimate(ctypes.Structure):
+    _fields_=[("frequency_hz",ctypes.c_float),("confidence",ctypes.c_float),("rms",ctypes.c_float),("voiced",ctypes.c_uint8)]
+
+def compile_lib(profile):
+    cc=os.environ.get("CC","cc")
+    flags=["-std=c11","-Wall","-Wextra","-Wpedantic","-Werror"]
+    tmp=tempfile.TemporaryDirectory()
+    if profile in ("asan","ubsan"):
+        sanitizer="address" if profile=="asan" else "undefined"
+        flags += ["-O1","-g","-fsanitize="+sanitizer,"-fno-sanitize-recover=all","-fno-omit-frame-pointer"]
+        exe=Path(tmp.name)/"sanitizer_fixture_runner"
+        sources=[
+          "dsp-core/src/fm1_pitch.c","dsp-core/src/fm1_sequence.c",
+          "dsp-core/src/fm1_pitch_shifter.c","dsp-core/src/fm1_dynamics.c",
+          "dsp-core/src/fm1_eq.c","dsp-core/src/fm1_pitch_detect.c",
+          "firmware/portable/fm1_firmware_runtime.c","bench/sanitizer_fixture_runner.c"
+        ]
+        cmd=[cc,*flags,"-I",str(ROOT/"dsp-core/include"),"-I",str(ROOT/"firmware/portable"),
+             *[str(ROOT/p) for p in sources],"-lm","-o",str(exe)]
+        subprocess.run(cmd,check=True)
+        cflags="-O1 -g -Wall -Wextra -Wpedantic -Werror -std=c11 -fsanitize="+sanitizer+" -fno-sanitize-recover=all -fno-omit-frame-pointer"
+        env=os.environ.copy(); env["CFLAGS"]=cflags
+        subprocess.run(["make","clean"],cwd=ROOT,env=env,check=True)
+        subprocess.run(["make","test"],cwd=ROOT,env=env,check=True)
+        return exe,tmp
+    flags += ["-fPIC","-shared","-O2"]
+    lib=Path(tmp.name)/"libpitch.so"
+    wrapper=Path(tmp.name)/"bench_wrapper.c"
+    wrapper.write_text(r'''
+#include "fm1_firmware_runtime.h"
+#include &lt;stddef.h&gt;
+static Fm1FirmwareRuntime runtime_state;
+static Fm1PitchDetectWorkspace runtime_workspace;
+static float direct_difference[2048];
+static float direct_cmnd[2048];
+void fm1_bench_init(void) { fm1_fw_runtime_init(&amp;runtime_state, NULL); }
+int fm1_bench_detect(const float *samples, size_t count, unsigned rate,
+                     Fm1PitchEstimate *estimate) {
+    if (count &lt;= 2048u)
+        return fm1_fw_runtime_detect_pitch(&amp;runtime_state, &amp;runtime_workspace,
+                                           samples, (uint32_t)count, rate, estimate);
+    return fm1_pitch_detect_yin(samples, count, rate, direct_difference,
+                                direct_cmnd, 2048u, estimate);
+}
+''')
+    sources=["dsp-core/src/fm1_pitch.c","dsp-core/src/fm1_sequence.c",
+      "dsp-core/src/fm1_pitch_shifter.c","dsp-core/src/fm1_dynamics.c",
+      "dsp-core/src/fm1_eq.c","dsp-core/src/fm1_pitch_detect.c",
+      "firmware/portable/fm1_firmware_runtime.c",str(wrapper)]
+    subprocess.run([cc,*flags,"-I",str(ROOT/"dsp-core/include"),"-I",str(ROOT/"firmware/portable"),
+      *[str(ROOT/p) if not p.startswith("/") else p for p in sources],"-lm","-o",str(lib)],check=True)
+    dll=ctypes.CDLL(str(lib))
+    dll.fm1_bench_init.argtypes=[]; dll.fm1_bench_init()
+    fn=dll.fm1_bench_detect
+    fn.argtypes=[ctypes.POINTER(ctypes.c_float),ctypes.c_size_t,ctypes.c_uint,ctypes.POINTER(Estimate)]
+    fn.restype=ctypes.c_int
+    return fn,tmp
+
+def percentile(values,p):
+    if not values: return None
+    s=sorted(values); return s[min(len(s)-1,int(math.ceil(p*len(s))-1))]
+
+def load_pcm(path, expected_rate):
+    with wave.open(str(path),"rb") as wf:
+        if wf.getnchannels()!=1 or wf.getframerate()!=expected_rate or wf.getsampwidth()!=2:
+            raise ValueError(f"Unsupported WAV format: {path}")
+        raw=wf.readframes(wf.getnframes())
+    pcm=array.array("h"); pcm.frombytes(raw)
+    if sys.byteorder!="little": pcm.byteswap()
+    return [x/32768.0 for x in pcm]
+
+def main():
+    ap=argparse.ArgumentParser()
+    ap.add_argument("--profile",choices=["asan","ubsan","o2_release"],default="asan")
+    ap.add_argument("--git-sha",required=True)
+    ap.add_argument("--out",type=Path,default=ROOT/"report.json")
+    ap.add_argument("--fixtures",type=Path,default=ROOT/"bench/fixtures/generated/fixtures.generated.json")
+    ap.add_argument("--require-all-algorithms",action="store_true")
+    args=ap.parse_args()
+    manifest=json.loads(args.fixtures.read_text())
+    if manifest.get("git_sha") != args.git_sha:
+        raise SystemExit("Fixture manifest git_sha does not match requested source SHA")
+    for record in manifest["fixtures"]:
+        for filename, hash_key in ((record["wav"], "sha256_wav"), (record["labels"], "sha256_labels")):
+            fixture_path=args.fixtures.parent/filename
+            digest=hashlib.sha256(fixture_path.read_bytes()).hexdigest()
+            if digest != record[hash_key]:
+                raise SystemExit(f"Fixture checksum mismatch: {fixture_path}")
+    matrix=json.loads((ROOT/"bench/matrix.json").read_text())
+    sanitizer={"asan":"address","ubsan":"undefined","o2_release":"none"}[args.profile]
+    fn,tmp=compile_lib(args.profile)
+    runs=[]
+    if args.profile!="o2_release":
+        exe=fn
+        for record in manifest["fixtures"]:
+            sr=record["sample_rate_hz"]
+            samples=load_pcm(args.fixtures.parent/record["wav"],sr)
+            raw_path=Path(tmp.name)/(record["id"]+"_"+str(sr)+".f32")
+            with raw_path.open("wb") as raw_file:
+                packed=array.array("f",samples)
+                if sys.byteorder!="little": packed.byteswap()
+                packed.tofile(raw_file)
+            for cfg in matrix["configurations"]:
+                if cfg["sample_rate_hz"]!=sr: continue
+                n,hop=cfg["window_samples"],cfg["hop_samples"]
+                subprocess.run([str(exe),str(raw_path),str(len(samples)),str(n),str(hop),str(sr)],check=True)
+                runs.append({
+                 "fixture_id":record["id"],"algorithm":"yin_stride1","sample_rate_hz":sr,
+                 "window_samples":n,"hop_samples":hop,
+                 "execution_path":"firmware_runtime" if n&lt;=2048 else "lower_level_detector",
+                 "entry_path":"runtime_2048" if n&lt;=2048 else "direct_yin_workspace",
+                 "build_profile":args.profile,"sanitizer":sanitizer,"tolerance_cents":50.0,
+                 "voiced_ref_source":"reference_window","sanitizer_timing_excluded":True,"metrics_status":"sanitizer_only",
+                 "cents_mean":None,"cents_max":None,"dropout_pct":None,"octave_err_pct":None,
+                 "cpu_avg_us":None,"cpu_p99_us":None,"cpu_us":{"avg":None,"p99":None},
+                 "window_ms":1000*n/sr,"hop_ms":1000*hop/sr,"dsp_p99_ms":None,
+                 "latency_ms":{"window_ms":1000*n/sr,"hop_ms":1000*hop/sr,"dsp_p99_ms":None},
+                 "vibrato_retention":None,"git_sha":args.git_sha,
+                 "notes":"Generated WAV fixture decoded and every matrix frame executed under this sanitizer; metrics/timing intentionally excluded."
+                })
+    else:
+        for record in manifest["fixtures"]:
+            sr=record["sample_rate_hz"]
+            samples=load_pcm(args.fixtures.parent/record["wav"],sr)
+            labels={}
+            with (args.fixtures.parent/record["labels"]).open(newline="") as label_file:
+                for label in csv.DictReader(label_file):
+                    key=(int(label["window_samples"]),int(label["hop_samples"]),int(label["frame_start_sample"]))
+                    labels[key]=(bool(int(label["voiced_ref"])),float(label["f0_ref_hz"]) if label["f0_ref_hz"] else None,bool(int(label["expected_guarded_drop"])))
+            for cfg in matrix["configurations"]:
+                if cfg["sample_rate_hz"]!=sr: continue
+                n,hop=cfg["window_samples"],cfg["hop_samples"]
+                entry="runtime_2048" if n&lt;=2048 else "direct_yin_workspace"
+                timings=[]; cents=[]; drop=octave=harmonic=voiced_count=0; guarded_frames=guarded_drops=0
+                for start in range(0,len(samples)-n+1,hop):
+                    frame=samples[start:start+n]
+                    ref_voiced,fref,expected_guard=labels.get((n,hop,start),(False,None,False))
+                    arr=(ctypes.c_float*n)(*frame); est=Estimate()
+                    t0=time.perf_counter_ns(); ok=fn(arr,n,sr,ctypes.byref(est))
+                    timings.append((time.perf_counter_ns()-t0)/1000.0)
+                    if ref_voiced and fref is not None and expected_guard:
+                        guarded_frames+=1
+                        if not ok or est.voiced==0: guarded_drops+=1
+                        continue
+                    if ref_voiced and fref is not None:
+                        voiced_count+=1
+                        if not ok or est.voiced==0: drop+=1; continue
+                        delta=1200.0*math.log2(est.frequency_hz/fref)
+                        if abs(abs(delta)-1200.0)&lt;=50.0: octave+=1
+                        elif abs(abs(delta)-702.0)&lt;=50.0: harmonic+=1
+                        else: cents.append(abs(delta))
+                all_errors=octave+harmonic
+                cpuavg=statistics.mean(timings) if timings else None; cpup99=percentile(timings,.99)
+                runs.append({
+                 "fixture_id":record["id"],"algorithm":"yin_stride1","sample_rate_hz":sr,
+                 "window_samples":n,"hop_samples":hop,"execution_path":"firmware_runtime" if n&lt;=2048 else "lower_level_detector",
+                 "entry_path":entry,"build_profile":"o2_release","sanitizer":"none","tolerance_cents":50.0,
+                 "voiced_ref_source":"reference_window","sanitizer_timing_excluded":False,"metrics_status":"measured",
+                 "cents_mean":statistics.mean(cents) if cents else None,"cents_max":max(cents) if cents else None,
+                 "dropout_pct":100.0*drop/voiced_count if voiced_count else 0.0,
+                 "expected_guarded_drop_frames":guarded_frames,"guarded_drop_pct":100.0*guarded_drops/guarded_frames if guarded_frames else None,
+                 "octave_err_pct":100.0*all_errors/voiced_count if voiced_count else 0.0,
+                 "octave_error_frames":octave,"harmonic_error_frames":harmonic,
+                 "cpu_avg_us":cpuavg,"cpu_p99_us":cpup99,"cpu_us":{"avg":cpuavg,"p99":cpup99},
+                 "window_ms":1000*n/sr,"hop_ms":1000*hop/sr,"dsp_p99_ms":cpup99/1000.0 if cpup99 is not None else None,
+                 "latency_ms":{"window_ms":1000*n/sr,"hop_ms":1000*hop/sr,"dsp_p99_ms":cpup99/1000.0 if cpup99 is not None else None},
+                 "vibrato_retention":None,"git_sha":args.git_sha,
+                 "notes":"Only yin_stride1 currently has an implementation. 4096 uses lower-level caller-owned workspace; labels are reference-window aligned."
+                })
+    present={r["algorithm"] for r in runs if r["metrics_status"]=="measured"}
+    missing=sorted(set(ALGORITHMS)-present)
+    cc=os.environ.get("CC","cc")
+    version=subprocess.run([cc,"--version"],capture_output=True,text=True,check=True).stdout.splitlines()[0]
+    report={"schema_version":"1.0.0","generated_at_utc":datetime.datetime.now(datetime.timezone.utc).isoformat(),
+      "git_sha":args.git_sha,"compiler":{"id":cc,"version":version,"flags":["-std=c11","-O2","-Wall","-Wextra","-Wpedantic","-Werror"] if args.profile=="o2_release" else ["-O1","-g","-fsanitize="+sanitizer],"sanitizers":[sanitizer] if sanitizer!="none" else []},
+      "profile":args.profile,"algorithm_coverage":{"present":sorted(present),"missing":missing,"comparison_ready":not missing},"runs":runs}
+    import jsonschema
+    schema=json.loads((ROOT/"bench/report.schema.json").read_text())
+    jsonschema.validate(report,schema,format_checker=jsonschema.FormatChecker())
+    args.out.write_text(json.dumps(report,indent=2)+"\n")
+    print(f"Wrote {args.out}; runs={len(runs)}; comparison_ready={not missing}")
+    if args.require_all_algorithms and missing: raise SystemExit("O2 comparison blocked; missing algorithm paths: "+", ".join(missing))
+    if args.profile!="o2_release": print("Sanitizer timing excluded from O2 comparison.")
+    tmp.cleanup()
+if __name__=="__main__": main()
+</code></pre></section><section><h2>bench/sanitizer_fixture_runner.c — latest fixture execution harness</h2><button onclick="copyCode(this)">Copy this file</button><pre><code>#include "fm1_firmware_runtime.h"
+#include &lt;math.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+
+static Fm1FirmwareRuntime runtime_state;
+static Fm1PitchDetectWorkspace runtime_workspace;
+static float direct_difference[2048];
+static float direct_cmnd[2048];
+
+int main(int argc, char **argv) {
+    if (argc != 6) {
+        fprintf(stderr, "usage: sanitizer_fixture_runner raw_f32 sample_count window hop sample_rate\n");
+        return 2;
+    }
+    const size_t count = (size_t)strtoull(argv[2], NULL, 10);
+    const size_t window = (size_t)strtoull(argv[3], NULL, 10);
+    const size_t hop = (size_t)strtoull(argv[4], NULL, 10);
+    const unsigned rate = (unsigned)strtoul(argv[5], NULL, 10);
+    if (count == 0 || window &lt; 256 || window &gt; 4096 || hop == 0 ||
+        count &lt; window || (rate != 44100u &amp;&amp; rate != 48000u)) return 3;
+
+    FILE *fp = fopen(argv[1], "rb");
+    if (fp == NULL) return 4;
+    float *samples = (float *)malloc(count * sizeof(float));
+    if (samples == NULL) { fclose(fp); return 5; }
+    if (fread(samples, sizeof(float), count, fp) != count) {
+        free(samples); fclose(fp); return 6;
+    }
+    fclose(fp);
+    fm1_fw_runtime_init(&amp;runtime_state, NULL);
+
+    size_t frames = 0, voiced = 0;
+    for (size_t start = 0; start + window &lt;= count; start += hop) {
+        Fm1PitchEstimate estimate;
+        int ok;
+        if (window &lt;= 2048u) {
+            ok = fm1_fw_runtime_detect_pitch(&amp;runtime_state, &amp;runtime_workspace,
+                samples + start, (uint32_t)window, rate, &amp;estimate);
+        } else {
+            ok = fm1_pitch_detect_yin(samples + start, window, rate,
+                direct_difference, direct_cmnd, 2048u, &amp;estimate);
+        }
+        if (!isfinite(estimate.frequency_hz) || !isfinite(estimate.confidence) ||
+            !isfinite(estimate.rms) || estimate.frequency_hz &lt; 0.0f ||
+            estimate.confidence &lt; 0.0f || estimate.confidence &gt; 1.0f) {
+            fprintf(stderr, "non-finite or out-of-range estimate at frame %zu\n", frames);
+            free(samples); return 7;
+        }
+        if (ok &amp;&amp; estimate.voiced) voiced++;
+        frames++;
+    }
+    printf("sanitized fixture frames=%zu voiced=%zu window=%zu rate=%u\n",
+        frames, voiced, window, rate);
+    free(samples);
+    return frames ? 0 : 8;
+}
+</code></pre></section><section><h2>bench/README.md — benchmark contract and sanitizer semantics</h2><button onclick="copyCode(this)">Copy this file</button><pre><code># Pitch-quality benchmark fixtures and report contract
+
+Status: deterministic generator and sanitizer-first runner are implemented in source. Generated WAVs/reports are runtime outputs and are not committed; no benchmark or sanitizer execution is claimed yet.
+
+## Layout
+
+- `bench/fixtures/fixtures.json`: fixture catalogue, expected paths, sample rates and label fields.
+- `bench/fixtures/generated/*.wav`: generated mono PCM16 fixtures, decoded to float32 by the runner.
+- `bench/generate_fixtures.py`: deterministic WAV/label generator.
+- `bench/run_matrix.py`: sanitizer gates, O2 measurement, and schema validation.
+- `bench/fixtures/*.labels.csv`: reference labels aligned to sample positions.
+- `bench/matrix.json`: fixed 5-configuration × 3-algorithm matrix and compiler profiles.
+- `bench/report.schema.json`: machine-readable result contract.
+- `bench/report.json`, `bench/report.md`: generated outputs; never hand-edit generated measurements.
+
+## Frame label semantics
+
+`f0_ref_hz` is null when `voiced_ref=false`. Labels are aligned by sample index, not by rounded wall-clock timestamps. The runner must document the analysis-frame centre and matching rule between detector output and reference labels. `vibrato_hz_ref` is populated only for fixtures with a known vibrato rate.
+
+## Error accounting
+
+For reference-voiced frames, calculate signed cents error as:
+
+`1200 * log2(f0_est_hz / f0_ref_hz)`.
+
+Classify errors within a configurable tolerance (default ±50 cents) of +1200 or -1200 cents as octave errors; classify errors within the same tolerance of +702 or -702 cents as harmonic errors. Report their counts separately, but include both in `octave_err_pct` as the requested combined octave/harmonic failure rate. Exclude all classified octave/harmonic frames from `cents_mean` and `cents_max`. Report dropout separately as the percentage of reference-voiced frames without a voiced estimate. Also report the denominator and raw counts in the Markdown report so percentages remain auditable.
+
+Do not silently count unvoiced reference frames as dropouts. False positives on reference-unvoiced frames should be reported separately in `false_voiced_pct` when the runner is implemented.
+
+## Latency accounting
+
+- `window_ms = 1000 * N / sample_rate_hz` (analysis span, not a claim that the whole span is additional output latency).
+- `hop_ms = 1000 * hop / sample_rate_hz` (update interval).
+- `dsp_p99_ms` is the p99 measured compute duration for one analysis call/block, excluding fixture decode and file I/O.
+- `latency_ms` repeats these three explicit components as a structured object. Do not collapse them into one number or imply `window_ms + hop_ms + dsp_p99_ms` is a universally valid end-to-end latency formula. A later real-time pipeline measurement may add capture, queue, shifter and output latency as separate measured components.
+
+## Execution-path constraint
+
+The current firmware runtime accepts at most 2048 samples per pitch-detection call. For N=4096, the benchmark must call the lower-level detector with caller-owned `difference` and `cmnd` arrays of at least N/2 floats each. Mark those rows `execution_path=lower_level_detector`; do not label them firmware-runtime results. Runtime workspace is 2 × 1024 floats (8 KiB).
+
+## Sanitizer execution
+
+ASan and UBSan are separate fail-fast builds. Each profile first runs the native `make test` suite, then compiles `bench/sanitizer_fixture_runner.c` with that sanitizer and executes every generated WAV fixture across every compatible matrix configuration. The Python runner verifies the fixture manifest SHA and each WAV/label SHA-256 before execution. The C harness processes every complete analysis frame: windows up to 2048 samples go through the portable firmware runtime; 4096-sample windows use the lower-level YIN detector with caller-owned scratch arrays. Sanitizer reports contain one `sanitizer_only` record per fixture/configuration pair and deliberately leave CPU/timing metrics null.
+
+UBSan uses `-fno-sanitize-recover=all` so undefined-behavior findings fail the job instead of merely printing a diagnostic. The fixture corpus is generated in a clean output directory and transferred between jobs as a checksum-verified artifact. A passing sanitizer run is not a pitch-quality score and does not replace the O2 accuracy/latency benchmark.
+
+## Reproducibility
+
+Every run records full Git SHA, compiler identity/version/flags, algorithm variant, fixture ID, matrix tuple, execution path, repetition count, timing method and sanitizer profile. Run normal, ASan and UBSan profiles separately; sanitizer timings are not performance-comparable with the optimized non-sanitized profile. No result should be called a target-MCU benchmark until measured on the identified target hardware.
+
+
+## Deterministic pitch-quality benchmark CLI
+
+From the repository root:
+
+\`\`\`sh
+python3 bench/generate_fixtures.py --git-sha "$(git rev-parse HEAD)"
+python3 bench/run_matrix.py --profile asan --git-sha "$(git rev-parse HEAD)" --out bench/report.asan.json
+python3 bench/run_matrix.py --profile ubsan --git-sha "$(git rev-parse HEAD)" --out bench/report.ubsan.json
+python3 bench/run_matrix.py --profile o2_release --git-sha "$(git rev-parse HEAD)" --out bench/report.o2.json
+\`\`\`
+
+The generator writes mono PCM16 WAVs and frame labels under
+\`bench/fixtures/generated/\`, plus a manifest containing SHA-256 digests,
+SplitMix64 seed/provenance, and the pinned source SHA. Both output rates sample
+one shared 192 kHz phase trajectory; no resampling is performed.
+
+The runner uses the firmware runtime entry point for N &lt;= 2048 and the
+allocation-free lower-level detector with caller-owned workspace for N=4096.
+ASan and UBSan are separate full \`make test\` gates; sanitizer records have
+null CPU measurements and are marked \`sanitizer_only\`. O2 reports are schema
+validated. The comparison-ready flag remains false until all three independent
+algorithm implementations are present in measured runs. At this stage only
+\`yin_stride1\` is implemented; the other two paths are intentionally not
+substituted with aliases or relabelled copies.
+
+Requires Python 3 and the \`jsonschema\` package for report validation.
+
+
+## GitHub Actions sanitizer gate
+
+Workflow: \`.github/workflows/fm1-pitch-bench-pr25.yml\`.
+
+It runs for PR #25 updates against its architecture base branch and can also
+be manually dispatched with a full 40-character source SHA. The initial PR
+run is deliberately pinned to \`1e877b5df45ac54aca3e81a58e6b29c3f8cb8bb4\`,
+rather than silently testing a moving branch head.
+
+Job order is:
+
+1. Generate fixtures; verify every WAV/CSV digest against the generated
+   manifest; reject voiced fixtures whose full-file PCM16 RMS is below 0.008; label expected 92.5 Hz guard windows separately from the dropout denominator;
+   upload the fixture bundle and SHA256SUMS.
+2. Run the ASan build/test gate and upload its report.
+3. Only after ASan succeeds, run the UBSan build/test gate and upload its report.
+4. Validate both reports against \`report.schema.json\`, then assert
+   \`sanitizer_only\`, null CPU measurements, and the expected entry path.
+5. The final O2 eligibility job explicitly reports that comparison remains
+   blocked until all three independent algorithm paths are implemented. It
+   does not run an O2 comparison.
+
+The workflow does not push, merge, publish, or flash firmware. Artifacts are
+retained for 14 days. The checksum step is fail-closed; a mismatch fails the
+job rather than being ignored.
 </code></pre></section></main><script>function copyCode(b){navigator.clipboard.writeText(b.nextElementSibling.innerText).then(()=>{b.textContent='Copied';setTimeout(()=>b.textContent='Copy this file',1200)})}function copyAll(){const s=[...document.querySelectorAll('section pre code')].map(x=>x.innerText).join('\n\n/* ===== NEXT FILE ===== */\n\n');navigator.clipboard.writeText(s).then(()=>document.getElementById('status').textContent=' — all source copied to clipboard')}</script></body></html>
