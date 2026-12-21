@@ -130,13 +130,19 @@
             "description": "Maximum absolute cents error over valid voiced frames excluding octave/harmonic errors."
           },
           "dropout_pct": {
-            "type": "number",
+            "type": [
+              "number",
+              "null"
+            ],
             "minimum": 0,
             "maximum": 100,
             "description": "Reference-voiced frames for which detector returned unvoiced/no estimate."
           },
           "octave_err_pct": {
-            "type": "number",
+            "type": [
+              "number",
+              "null"
+            ],
             "minimum": 0,
             "maximum": 100,
             "description": "Reference-voiced frames classified as ±1200-cent octave or ±702-cent harmonic errors, divided by reference-voiced frames."
