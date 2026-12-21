@@ -71,6 +71,24 @@ test('quiet vocal-level 220 Hz input below the former 0.008 RMS gate is still tr
   assert.ok(result.confidence > 0.8);
 });
 
+test('browser YIN selects the fundamental when the second harmonic dominates', () => {
+  const processor = createProcessor();
+  let cursor = 0;
+  while (cursor < 8192) {
+    const length = Math.min(128, 8192 - cursor);
+    const input = new Float32Array(length);
+    for (let i = 0; i < length; i++, cursor++) {
+      const phase = 2 * Math.PI * 110 * cursor / 48000;
+      input[i] = 0.10 * Math.sin(phase) + 0.50 * Math.sin(2 * phase);
+    }
+    processor.process([[input]], [[new Float32Array(length)]]);
+  }
+  const result = processor.messages.filter((message) => message.type === 'pitch').at(-1);
+  assert.ok(result && result.f0Hz > 0, 'harmonic-rich voiced input should be detected');
+  assert.ok(Math.abs(result.f0Hz - 110) < 2,
+    'expected fundamental 110 Hz, received ' + result.f0Hz);
+});
+
 test('silence is reported as unvoiced', () => {
   const processor = createProcessor();
   for (let i = 0; i < 32; i++) {
