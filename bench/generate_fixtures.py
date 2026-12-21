@@ -96,7 +96,10 @@ def main():
                         center = start + nwin//2
                         voiced = spec["category"] != "short_transient"
                         center_t = center / float(sr)
-                        fref = (float(spec.get("f0_ref_hz", 0.0)) * (2.0 ** ((depth * math.sin(2.0 * math.pi * vib_hz * center_t)) / 1200.0))) if voiced else ""
+                        depth_cents = float(spec.get("vibrato_depth_cents", 0.0))
+                        vibrato_rate_hz = float(spec.get("vibrato_hz", 0.0))
+                        f0_nominal_hz = float(spec.get("f0_ref_hz", 0.0))
+                        fref = (f0_nominal_hz * (2.0 ** ((depth_cents * math.sin(2.0 * math.pi * vibrato_rate_hz * center_t)) / 1200.0))) if voiced else ""
                         guarded = bool(voiced and spec["category"] == "low_register_guard" and (nwin / float(sr) * float(spec.get("f0_ref_hz",0.0)) < 3.5))
                         writer.writerow([start,center,nwin,hop,fref,int(voiced),int(guarded),vib_hz if voiced and vib_hz else "",spec["category"]])
             records.append({
