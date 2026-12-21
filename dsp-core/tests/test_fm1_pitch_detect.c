@@ -55,12 +55,12 @@ int main(void) {
     {
         /* RMS boundary: a sine's RMS is amplitude/sqrt(2). */
         float low[N], high[N];
-        make_tone(low,N,48000u,220.0f,0.0110f);
-        make_tone(high,N,48000u,220.0f,0.0115f);
+        make_tone(low,N,48000u,220.0f,0.0033f);
+        make_tone(high,N,48000u,220.0f,0.0037f);
         assert(!fm1_pitch_detect_yin(low,N,48000u,diff,cmnd,S,&e));
-        assert(e.rms < 0.008f);
+        assert(e.rms < 0.0025f);
         assert(fm1_pitch_detect_yin(high,N,48000u,diff,cmnd,S,&e));
-        assert(e.rms >= 0.008f);
+        assert(e.rms >= 0.0025f);
     }
     {
         /* DC offset must not become a false pitch estimate. */
