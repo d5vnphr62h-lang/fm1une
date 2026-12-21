@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Run FM Tune pitch matrix; sanitizer profiles execute the generated WAV corpus."""
-import argparse, array, csv, ctypes, datetime, json, math, os, statistics, subprocess, sys, tempfile, time, wave
+import argparse, array, csv, ctypes, datetime, hashlib, json, math, os, statistics, subprocess, sys, tempfile, time, wave
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -14,7 +14,7 @@ def compile_lib(profile):
     tmp=tempfile.TemporaryDirectory()
     if profile in ("asan","ubsan"):
         sanitizer="address" if profile=="asan" else "undefined"
-        flags += ["-O1","-g","-fsanitize="+sanitizer,"-fno-omit-frame-pointer"]
+        flags += ["-O1","-g","-fsanitize="+sanitizer,"-fno-sanitize-recover=all","-fno-omit-frame-pointer"]
         exe=Path(tmp.name)/"sanitizer_fixture_runner"
         sources=[
           "dsp-core/src/fm1_pitch.c","dsp-core/src/fm1_sequence.c",
@@ -25,7 +25,7 @@ def compile_lib(profile):
         cmd=[cc,*flags,"-I",str(ROOT/"dsp-core/include"),"-I",str(ROOT/"firmware/portable"),
              *[str(ROOT/p) for p in sources],"-lm","-o",str(exe)]
         subprocess.run(cmd,check=True)
-        cflags="-O1 -g -Wall -Wextra -Wpedantic -Werror -std=c11 -fsanitize="+sanitizer+" -fno-omit-frame-pointer"
+        cflags="-O1 -g -Wall -Wextra -Wpedantic -Werror -std=c11 -fsanitize="+sanitizer+" -fno-sanitize-recover=all -fno-omit-frame-pointer"
         env=os.environ.copy(); env["CFLAGS"]=cflags
         subprocess.run(["make","clean"],cwd=ROOT,env=env,check=True)
         subprocess.run(["make","test"],cwd=ROOT,env=env,check=True)
@@ -85,6 +85,14 @@ def main():
     ap.add_argument("--require-all-algorithms",action="store_true")
     args=ap.parse_args()
     manifest=json.loads(args.fixtures.read_text())
+    if manifest.get("git_sha") != args.git_sha:
+        raise SystemExit("Fixture manifest git_sha does not match requested source SHA")
+    for record in manifest["fixtures"]:
+        for filename, hash_key in ((record["wav"], "sha256_wav"), (record["labels"], "sha256_labels")):
+            fixture_path=args.fixtures.parent/filename
+            digest=hashlib.sha256(fixture_path.read_bytes()).hexdigest()
+            if digest != record[hash_key]:
+                raise SystemExit(f"Fixture checksum mismatch: {fixture_path}")
     matrix=json.loads((ROOT/"bench/matrix.json").read_text())
     sanitizer={"asan":"address","ubsan":"undefined","o2_release":"none"}[args.profile]
     fn,tmp=compile_lib(args.profile)
