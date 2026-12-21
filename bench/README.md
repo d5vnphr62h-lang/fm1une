@@ -69,3 +69,30 @@ algorithm implementations are present in measured runs. At this stage only
 substituted with aliases or relabelled copies.
 
 Requires Python 3 and the \`jsonschema\` package for report validation.
+
+
+## GitHub Actions sanitizer gate
+
+Workflow: \`.github/workflows/fm1-pitch-bench-pr25.yml\`.
+
+It runs for PR #25 updates against its architecture base branch and can also
+be manually dispatched with a full 40-character source SHA. The initial PR
+run is deliberately pinned to \`96249a36fad9c0fcc1b742fcf76878b8c2ed42bb\`,
+rather than silently testing a moving branch head.
+
+Job order is:
+
+1. Generate fixtures; verify every WAV/CSV digest against the generated
+   manifest; reject voiced fixtures whose full-file PCM16 RMS is below 0.008;
+   upload the fixture bundle and SHA256SUMS.
+2. Run the ASan build/test gate and upload its report.
+3. Only after ASan succeeds, run the UBSan build/test gate and upload its report.
+4. Validate both reports against \`report.schema.json\`, then assert
+   \`sanitizer_only\`, null CPU measurements, and the expected entry path.
+5. The final O2 eligibility job explicitly reports that comparison remains
+   blocked until all three independent algorithm paths are implemented. It
+   does not run an O2 comparison.
+
+The workflow does not push, merge, publish, or flash firmware. Artifacts are
+retained for 14 days. The checksum step is fail-closed; a mismatch fails the
+job rather than being ignored.
