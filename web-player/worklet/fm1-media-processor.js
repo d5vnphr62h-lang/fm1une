@@ -1,3 +1,5 @@
+const PITCH_RMS_FLOOR = 0.0025;
+
 class Fm1MediaProcessor extends AudioWorkletProcessor {
   constructor(options = {}) {
     super();
@@ -52,6 +54,8 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     };
     this.sampleCount = 0;
     this.sumSquares = 0;
+    this.monitorSumSquares = 0;
+    this.recordSumSquares = 0;
     this.peak = 0;
     this.analysisSize = 2048;
     this.analysisBuffer = new Float32Array(this.analysisSize * 2);
@@ -239,7 +243,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       energy += sample * sample;
     }
     const rms = Math.sqrt(energy / n);
-    if (rms < 0.008) {
+    if (rms < PITCH_RMS_FLOOR) {
       this.sharedDsp.pitchGuardUpdate(0, 0);
       this.unvoicedFrames++;
       if (this.unvoicedFrames > 3) {
@@ -438,11 +442,17 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       if (output) output[i] = audible ? capture : 0;
       // Independent capture bus carries the same pitch-corrected/effected signal as monitor.
       if (recordOutput) recordOutput[i] = capture;
+      const monitorSample = output ? output[i] : 0;
+      const recordSample = recordOutput ? recordOutput[i] : 0;
+      this.monitorSumSquares += monitorSample * monitorSample;
+      this.recordSumSquares += recordSample * recordSample;
 
       if (this.sampleCount >= 1024) {
         const rms = Math.sqrt(this.sumSquares / this.sampleCount);
-        this.port.postMessage({ type:'meter', rms, peak:this.peak, clipped:this.peak >= 0.99 });
-        this.sampleCount = 0; this.sumSquares = 0; this.peak = 0;
+        const monitorRms = Math.sqrt(this.monitorSumSquares / this.sampleCount);
+        const recordRms = Math.sqrt(this.recordSumSquares / this.sampleCount);
+        this.port.postMessage({ type:'meter', rms, peak:this.peak, monitorRms, recordRms, monitorEnabled:audible, clipped:this.peak >= 0.99 });
+        this.sampleCount = 0; this.sumSquares = 0; this.monitorSumSquares = 0; this.recordSumSquares = 0; this.peak = 0;
       }
       if (this.samplesSinceAnalysis >= this.analysisSize) {
         this.samplesSinceAnalysis = 0;
