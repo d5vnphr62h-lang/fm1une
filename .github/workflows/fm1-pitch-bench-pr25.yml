@@ -20,7 +20,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: fm1-pitch-bench-\${{ github.event.pull_request.number || inputs.git_sha || github.ref }}
+  group: fm1-pitch-bench-${{ github.event.pull_request.number || inputs.git_sha || github.ref }}
   cancel-in-progress: false
 
 env:
@@ -33,16 +33,16 @@ jobs:
     name: Generate and verify deterministic fixtures
     runs-on: ubuntu-latest
     outputs:
-      git_sha: \${{ steps.pin.outputs.git_sha }}
+      git_sha: ${{ steps.pin.outputs.git_sha }}
     steps:
       - name: Select pinned source SHA
         id: pin
         shell: bash
         run: |
-          if [[ "\${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            SHA="\${{ inputs.git_sha }}"
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            SHA="${{ inputs.git_sha }}"
           else
-            SHA="\${PINNED_PR25_SHA}"
+            SHA="${PINNED_PR25_SHA}"
           fi
           if [[ ! "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
             echo "Invalid full Git SHA: $SHA" >&2
@@ -51,11 +51,11 @@ jobs:
           echo "git_sha=$SHA" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
-          ref: \${{ steps.pin.outputs.git_sha }}
+          ref: ${{ steps.pin.outputs.git_sha }}
           persist-credentials: false
       - name: Generate fixtures and SHA-256 manifest
         run: |
-          python3 bench/generate_fixtures.py --git-sha "\${{ steps.pin.outputs.git_sha }}"
+          python3 bench/generate_fixtures.py --git-sha "${{ steps.pin.outputs.git_sha }}"
           python3 - <<'PY'
           import hashlib, json, math, struct, wave
           from pathlib import Path
@@ -82,7 +82,7 @@ jobs:
       - name: Upload fixture bundle
         uses: actions/upload-artifact@v4
         with:
-          name: bench-fixtures-\${{ steps.pin.outputs.git_sha }}
+          name: bench-fixtures-${{ steps.pin.outputs.git_sha }}
           path: bench/fixtures/generated/
           if-no-files-found: error
           retention-days: 14
@@ -94,11 +94,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: \${{ needs.fixtures.outputs.git_sha }}
+          ref: ${{ needs.fixtures.outputs.git_sha }}
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: bench-fixtures-\${{ needs.fixtures.outputs.git_sha }}
+          name: bench-fixtures-${{ needs.fixtures.outputs.git_sha }}
           path: bench/fixtures/generated/
       - name: Verify fixture checksums
         run: |
@@ -109,13 +109,13 @@ jobs:
       - name: Run ASan gate
         run: |
           python3 bench/run_matrix.py --profile asan \
-            --git-sha "\${{ needs.fixtures.outputs.git_sha }}" \
+            --git-sha "${{ needs.fixtures.outputs.git_sha }}" \
             --out bench/report.asan.json
       - name: Upload ASan report
         if: always() && hashFiles('bench/report.asan.json') != ''
         uses: actions/upload-artifact@v4
         with:
-          name: bench-report-asan-\${{ needs.fixtures.outputs.git_sha }}
+          name: bench-report-asan-${{ needs.fixtures.outputs.git_sha }}
           path: bench/report.asan.json
           if-no-files-found: error
           retention-days: 14
@@ -127,11 +127,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: \${{ needs.fixtures.outputs.git_sha }}
+          ref: ${{ needs.fixtures.outputs.git_sha }}
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: bench-fixtures-\${{ needs.fixtures.outputs.git_sha }}
+          name: bench-fixtures-${{ needs.fixtures.outputs.git_sha }}
           path: bench/fixtures/generated/
       - name: Verify fixture checksums
         run: |
@@ -142,13 +142,13 @@ jobs:
       - name: Run UBSan gate
         run: |
           python3 bench/run_matrix.py --profile ubsan \
-            --git-sha "\${{ needs.fixtures.outputs.git_sha }}" \
+            --git-sha "${{ needs.fixtures.outputs.git_sha }}" \
             --out bench/report.ubsan.json
       - name: Upload UBSan report
         if: always() && hashFiles('bench/report.ubsan.json') != ''
         uses: actions/upload-artifact@v4
         with:
-          name: bench-report-ubsan-\${{ needs.fixtures.outputs.git_sha }}
+          name: bench-report-ubsan-${{ needs.fixtures.outputs.git_sha }}
           path: bench/report.ubsan.json
           if-no-files-found: error
           retention-days: 14
@@ -160,7 +160,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: \${{ needs.fixtures.outputs.git_sha }}
+          ref: ${{ needs.fixtures.outputs.git_sha }}
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
@@ -201,14 +201,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: \${{ needs.fixtures.outputs.git_sha }}
+          ref: ${{ needs.fixtures.outputs.git_sha }}
           persist-credentials: false
       - name: Keep O2 comparison blocked until all implementations exist
         run: |
           python3 - <<'PY'
-          import re
           from pathlib import Path
-          source = Path("bench/run_matrix.py").read_text()
           required = ("yin_stride1", "yin_decimated_antialias", "yin_lag_bounded")
           # The runner currently measures only the stride-1 implementation. Do not
           # launch an O2 comparison until all three have distinct measured paths.
