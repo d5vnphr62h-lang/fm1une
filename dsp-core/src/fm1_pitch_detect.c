@@ -25,7 +25,7 @@ int fm1_pitch_detect_yin(const float *samples, size_t sample_count,
     const float rms = (float)sqrt(energy / (double)sample_count);
     if (!isfinite(rms)) return 0;
     estimate->rms = rms;
-    if (rms < 0.008f) return 0;
+    if (rms < 0.0025f) return 0;
 
     size_t min_lag = (size_t)(sample_rate / 1000u);
     if (min_lag < 2u) min_lag = 2u;
