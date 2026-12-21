@@ -109,19 +109,24 @@ def main():
             with label_path.open(newline="") as label_file:
                 for label in csv.DictReader(label_file):
                     key=(int(label["window_samples"]),int(label["hop_samples"]),int(label["frame_start_sample"]))
-                    labels[key]=(bool(int(label["voiced_ref"])),float(label["f0_ref_hz"]) if label["f0_ref_hz"] else None)
+                    labels[key]=(bool(int(label["voiced_ref"])),float(label["f0_ref_hz"]) if label["f0_ref_hz"] else None,bool(int(label["expected_guarded_drop"])))
             for cfg in matrix["configurations"]:
                 if cfg["sample_rate_hz"]!=sr: continue
                 n,hop=cfg["window_samples"],cfg["hop_samples"]
                 entry="runtime_2048" if n<=2048 else "direct_yin_workspace"
                 estimates=[]; timings=[]; cents=[]; drop=octave=harmonic=voiced_count=0
+                guarded_frames=guarded_drops=0
                 for start in range(0,len(samples)-n+1,hop):
                     frame=samples[start:start+n]
-                    ref_voiced,fref=labels.get((n,hop,start),(False,None))
+                    ref_voiced,fref,expected_guard=labels.get((n,hop,start),(False,None,False))
                     arr=(ctypes.c_float*n)(*frame); est=Estimate()
                     t0=time.perf_counter_ns()
                     ok=fn(arr,n,sr,ctypes.byref(est))
                     timings.append((time.perf_counter_ns()-t0)/1000.0)
+                    if ref_voiced and fref is not None and expected_guard:
+                        guarded_frames+=1
+                        if not ok or est.voiced==0: guarded_drops+=1
+                        continue
                     if ref_voiced and fref is not None:
                         voiced_count+=1
                         if not ok or est.voiced==0: drop+=1; continue
@@ -141,6 +146,7 @@ def main():
                  "voiced_ref_source":"reference_window","sanitizer_timing_excluded":False,"metrics_status":"measured",
                  "cents_mean":statistics.mean(cents) if cents else None,"cents_max":max(cents) if cents else None,
                  "dropout_pct":100.0*drop/voiced_count if voiced_count else 0.0,
+                 "expected_guarded_drop_frames":guarded_frames,"guarded_drop_pct":100.0*guarded_drops/guarded_frames if guarded_frames else None,
                  "octave_err_pct":100.0*all_errors/voiced_count if voiced_count else 0.0,
                  "octave_error_frames":octave,"harmonic_error_frames":harmonic,
                  "cpu_avg_us":cpuavg,"cpu_p99_us":cpup99,"cpu_us":{"avg":cpuavg,"p99":cpup99},
