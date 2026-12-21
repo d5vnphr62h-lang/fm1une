@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE = ROOT / "fixtures" / "manifest.template.json"
 MATRIX = ROOT / "matrix.json"
-OUT = ROOT / "generated"
+OUT = ROOT / "fixtures" / "generated"
 
 def splitmix64(x):
     x = (x + 0x9E3779B97F4A7C15) & 0xFFFFFFFFFFFFFFFF
@@ -20,19 +20,23 @@ def noise_at(seed, sample_index):
     bits = splitmix64((seed ^ sample_index) & 0xFFFFFFFFFFFFFFFF)
     return ((bits >> 11) / float(1 << 53)) * 2.0 - 1.0
 
-def source_phase(f0, vibrato_hz, depth_cents, t):
-    if vibrato_hz <= 0.0 or depth_cents <= 0.0:
-        return 2.0 * math.pi * f0 * t
-    # f(t) = f0 * 2^(depth*sin(2*pi*fv*t)/1200); integrate by
-    # deterministic midpoint quadrature so both rates sample one time-domain source.
-    steps = max(1, int(math.ceil(t * 4000.0)))
-    dt = t / steps
-    phase_cycles = 0.0
-    for k in range(steps):
-        tm = (k + 0.5) * dt
-        inst = f0 * (2.0 ** ((depth_cents * math.sin(2.0 * math.pi * vibrato_hz * tm)) / 1200.0))
-        phase_cycles += inst * dt
-    return 2.0 * math.pi * phase_cycles
+def phase_grid(f0, vibrato_hz, depth_cents, duration):
+    # One shared 192 kHz phase trajectory is sampled/interpolated by both
+    # output rates, avoiding rate-dependent oscillator phase accumulation.
+    grid_rate = 192000
+    count = int(math.ceil(duration * grid_rate)) + 2
+    phases = [0.0] * count
+    for i in range(1, count):
+        tm = (i - 0.5) / grid_rate
+        inst = f0 * (2.0 ** ((depth_cents * math.sin(2.0 * math.pi * vibrato_hz * tm)) / 1200.0)) if vibrato_hz > 0.0 and depth_cents > 0.0 else f0
+        phases[i] = phases[i - 1] + 2.0 * math.pi * inst / grid_rate
+    return phases, grid_rate
+
+def phase_at(phases, grid_rate, t):
+    position = t * grid_rate
+    index = int(position)
+    fraction = position - index
+    return phases[index] + (phases[index + 1] - phases[index]) * fraction
 
 def render(spec, sr, seed):
     duration = float(spec.get("duration_ms", 1200.0)) / 1000.0
@@ -43,8 +47,7 @@ def render(spec, sr, seed):
     depth = float(spec.get("vibrato_depth_cents", 0.0))
     snr = float(spec.get("noise_snr_db", 120.0))
     signal = []
-    phase = 0.0
-    previous_frequency = f0
+    phases, phase_rate = phase_grid(f0, vib_hz, depth, duration) if f0 > 0.0 else ([0.0,0.0],192000)
     for n in range(count):
         t = n / float(sr)
         if spec["category"] == "short_transient":
@@ -102,7 +105,7 @@ def main():
                 "sha256_wav":hashlib.sha256(wav_path.read_bytes()).hexdigest(),
                 "sha256_labels":hashlib.sha256(labels_path.read_bytes()).hexdigest(),
                 "expected_voiced":bool(spec["expected_voiced"]), "f0_ref_hz":float(spec.get("f0_ref_hz",0.0)), "vibrato_hz":float(spec.get("vibrato_hz",0.0)),
-                "expected_result":"pass_or_guarded_drop" if spec["category"]=="low_register_guard" else ("unvoiced" if not spec["expected_voiced"] else "voiced")
+                "expected_result_by_matrix":{f'{cfg["sample_rate_hz"]}_{cfg["window_samples"]}':("pass_or_guarded_drop" if spec["category"]=="low_register_guard" and (cfg["window_samples"]/cfg["sample_rate_hz"]*float(spec.get("f0_ref_hz",0.0))<3.5) else ("unvoiced" if not spec["expected_voiced"] else "voiced")) for cfg in matrix["configurations"] if cfg["sample_rate_hz"]==sr}
             })
     manifest = {
       "schema_version":"1.0.0",
