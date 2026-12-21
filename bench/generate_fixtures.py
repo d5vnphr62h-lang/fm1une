@@ -88,7 +88,7 @@ def main():
             labels_path = args.out / f"{stem}.labels.csv"
             with labels_path.open("w", newline="") as fp:
                 writer = csv.writer(fp)
-                writer.writerow(["frame_start_sample","frame_center_sample","window_samples","hop_samples","f0_ref_hz","voiced_ref","vibrato_hz_ref","notes"])
+                writer.writerow(["frame_start_sample","frame_center_sample","window_samples","hop_samples","f0_ref_hz","voiced_ref","expected_guarded_drop","vibrato_hz_ref","notes"])
                 for cfg in matrix["configurations"]:
                     if cfg["sample_rate_hz"] != sr: continue
                     nwin, hop = cfg["window_samples"], cfg["hop_samples"]
@@ -97,7 +97,8 @@ def main():
                         voiced = spec["category"] != "short_transient"
                         center_t = center / float(sr)
                         fref = (float(spec.get("f0_ref_hz", 0.0)) * (2.0 ** ((depth * math.sin(2.0 * math.pi * vib_hz * center_t)) / 1200.0))) if voiced else ""
-                        writer.writerow([start,center,nwin,hop,fref,int(voiced),vib_hz if voiced and vib_hz else "",spec["category"]])
+                        guarded = bool(voiced and spec["category"] == "low_register_guard" and (nwin / float(sr) * float(spec.get("f0_ref_hz",0.0)) < 3.5))
+                        writer.writerow([start,center,nwin,hop,fref,int(voiced),int(guarded),vib_hz if voiced and vib_hz else "",spec["category"]])
             records.append({
                 "id":spec["id"],"sample_rate_hz":sr,"wav":wav_path.name,
                 "labels":labels_path.name,"frames":len(samples),
