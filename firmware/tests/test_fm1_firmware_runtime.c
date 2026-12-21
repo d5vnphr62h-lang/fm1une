@@ -128,14 +128,21 @@ int main(void)
                                                 127u, 0u, 127u,
                                                 0u, 0u, 1u) == 1);
     assert(isfinite(fm1_fw_runtime_dynamics_process(&runtime, 0.25f)));
+    /* Non-finite input is sanitized to zero; reset state to isolate that
+       contract from the legitimate high-pass/envelope filter tail. */
+    fm1_dynamics_reset(&runtime.dynamics);
     assert(fm1_fw_runtime_dynamics_process(&runtime, NAN) == 0.0f);
+    fm1_dynamics_reset(&runtime.dynamics);
     assert(fm1_fw_runtime_dynamics_process(&runtime, INFINITY) == 0.0f);
 
     assert(fm1_fw_runtime_eq_configure(&runtime, 48000u,
                                           90u, 100u, 80u, 100u) == 1);
     assert(isfinite(fm1_fw_runtime_eq_process(&runtime, 0.25f)));
     assert(isfinite(fm1_fw_runtime_eq_process(&runtime, NAN)));
+    /* As above, verify input sanitization from a known zero-state filter. */
+    fm1_eq_reset(&runtime.eq);
     assert(fm1_fw_runtime_eq_process(&runtime, NAN) == 0.0f);
+    fm1_eq_reset(&runtime.eq);
     assert(fm1_fw_runtime_eq_process(&runtime, INFINITY) == 0.0f);
 
     float ratio = 1.0f;
