@@ -4,9 +4,9 @@ import argparse, csv, hashlib, json, math, struct, wave
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-TEMPLATE = ROOT / "fixtures" / "manifest.template.json"
-MATRIX = ROOT / "matrix.json"
-OUT = ROOT / "fixtures" / "generated"
+TEMPLATE = ROOT / "bench" / "fixtures" / "manifest.template.json"
+MATRIX = ROOT / "bench" / "matrix.json"
+OUT = ROOT / "bench" / "fixtures" / "generated"
 
 def splitmix64(x):
     x = (x + 0x9E3779B97F4A7C15) & 0xFFFFFFFFFFFFFFFF
