@@ -282,6 +282,18 @@
               "not_measured",
               "sanitizer_only"
             ]
+          },
+          "expected_guarded_drop_frames": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "guarded_drop_pct": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 100
           }
         },
         "additionalProperties": true
