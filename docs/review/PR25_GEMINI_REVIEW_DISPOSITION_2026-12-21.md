@@ -87,3 +87,16 @@ Added synthetic tests for 5 Hz vibrato around 220 Hz, deterministic moderate bro
 - The 256-sample regression test already exists and should now exercise this exact correction. A new Actions run for the corrective commit has not yet been observed.
 - UBSan, sanitizer report schema validation and O2 eligibility were skipped by dependency gating. No sanitizer fixture corpus execution or sanitizer pass is claimed for this run.
 - No target-MCU, physical FM-1, iPhone, GarageBand or hardware result is claimed.
+
+
+## Follow-up correction — minimum-cycle guard ordering
+
+- The ASan prerequisite failure showed that the 3.5-cycle guard was evaluated against the global CMND minimum before selecting the earliest acceptable local minimum.
+- The guard now evaluates the selected candidate period. This preserves rejection of selected long-period candidates with insufficient cycles without rejecting a valid shorter local minimum merely because a later multiple-period minimum is slightly deeper.
+- The existing 256-sample / 8 kHz / 220 Hz regression assertion directly covers this case. The correction is source-level only until a subsequent Actions run confirms it.
+
+## Benchmark metric coverage extension
+
+- O2 reporting now emits `dropout_pct_voiced_only` with its eligible voiced-frame count, excluding windows explicitly labelled as expected guarded drops; those frames are reported separately through `guarded_drop_pct`.
+- O2 reporting now also emits `false_positive_pct_unvoiced_only`, its unvoiced-frame denominator and false-positive count. This ensures transient/unvoiced windows are measured rather than silently ignored.
+- Schema properties and benchmark README denominator definitions were updated. These additions have not yet been validated by a successful CI report.
