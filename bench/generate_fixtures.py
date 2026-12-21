@@ -101,7 +101,7 @@ def main():
                         f0_nominal_hz = float(spec.get("f0_ref_hz", 0.0))
                         fref = (f0_nominal_hz * (2.0 ** ((depth_cents * math.sin(2.0 * math.pi * vibrato_rate_hz * center_t)) / 1200.0))) if voiced else ""
                         guarded = bool(voiced and spec["category"] == "low_register_guard" and (nwin / float(sr) * float(spec.get("f0_ref_hz",0.0)) < 3.5))
-                        writer.writerow([start,center,nwin,hop,fref,int(voiced),int(guarded),vib_hz if voiced and vib_hz else "",spec["category"]])
+                        writer.writerow([start,center,nwin,hop,fref,int(voiced),int(guarded),vibrato_rate_hz if voiced and vibrato_rate_hz else "",spec["category"]])
             records.append({
                 "id":spec["id"],"sample_rate_hz":sr,"wav":wav_path.name,
                 "labels":labels_path.name,"frames":len(samples),
