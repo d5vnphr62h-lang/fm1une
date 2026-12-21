@@ -43,6 +43,8 @@ def render(spec, sr, seed):
     depth = float(spec.get("vibrato_depth_cents", 0.0))
     snr = float(spec.get("noise_snr_db", 120.0))
     signal = []
+    phase = 0.0
+    previous_frequency = f0
     for n in range(count):
         t = n / float(sr)
         if spec["category"] == "short_transient":
@@ -51,8 +53,11 @@ def render(spec, sr, seed):
             env = 0.5 - 0.5 * math.cos(2.0 * math.pi * min(t / max(dur, 1e-9), 1.0)) if t < dur else 0.0
             value = env * noise_at(seed, n)
         else:
-            phase = source_phase(f0, vib_hz, depth, t)
-            value = sum(float(a) * math.sin((i + 1) * phase) for i, a in enumerate(ratios))
+            if n:
+                tm = (n - 0.5) / float(sr)
+                inst = f0 * (2.0 ** ((depth * math.sin(2.0 * math.pi * vib_hz * tm)) / 1200.0)) if vib_hz > 0.0 and depth > 0.0 else f0
+                phase += 2.0 * math.pi * inst / float(sr)
+            value = sum(float(a) * math.sin((i + 1) * phase) for i, a in enumerate(ratios)
             value /= max(1.0, sum(abs(float(a)) for a in ratios))
             if spec.get("noise_snr_db") is not None:
                 rms_signal = 0.25
@@ -82,7 +87,7 @@ def main():
             labels_path = args.out / f"{stem}.labels.csv"
             with labels_path.open("w", newline="") as fp:
                 writer = csv.writer(fp)
-                writer.writerow(["frame_start_sample","frame_center_sample","f0_ref_hz","voiced_ref","vibrato_hz_ref","notes"])
+                writer.writerow(["frame_start_sample","frame_center_sample","window_samples","hop_samples","f0_ref_hz","voiced_ref","vibrato_hz_ref","notes"])
                 for cfg in matrix["configurations"]:
                     if cfg["sample_rate_hz"] != sr: continue
                     nwin, hop = cfg["window_samples"], cfg["hop_samples"]
@@ -90,13 +95,13 @@ def main():
                         center = start + nwin//2
                         voiced = spec["category"] != "short_transient"
                         fref = float(spec.get("f0_ref_hz", 0.0)) if voiced else ""
-                        writer.writerow([start,center,fref,int(voiced),vib_hz if voiced and vib_hz else "",spec["category"]])
+                        writer.writerow([start,center,nwin,hop,fref,int(voiced),vib_hz if voiced and vib_hz else "",spec["category"]])
             records.append({
                 "id":spec["id"],"sample_rate_hz":sr,"wav":wav_path.name,
                 "labels":labels_path.name,"frames":len(samples),
                 "sha256_wav":hashlib.sha256(wav_path.read_bytes()).hexdigest(),
                 "sha256_labels":hashlib.sha256(labels_path.read_bytes()).hexdigest(),
-                "expected_voiced":bool(spec["expected_voiced"]),
+                "expected_voiced":bool(spec["expected_voiced"]), "f0_ref_hz":float(spec.get("f0_ref_hz",0.0)), "vibrato_hz":float(spec.get("vibrato_hz",0.0)),
                 "expected_result":"pass_or_guarded_drop" if spec["category"]=="low_register_guard" else ("unvoiced" if not spec["expected_voiced"] else "voiced")
             })
     manifest = {
