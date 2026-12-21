@@ -37,13 +37,13 @@ test('AudioWorklet refuses to start without the shared DSP WebAssembly module', 
   assert.throws(() => new Processor(), /shared DSP WebAssembly module is required/);
 });
 
-function feedTone(processor, hz, sampleCount = 8192, rate = 48000) {
+function feedTone(processor, hz, sampleCount = 8192, rate = 48000, amplitude = 0.25) {
   let cursor = 0;
   while (cursor < sampleCount) {
     const length = Math.min(128, sampleCount - cursor);
     const input = new Float32Array(length);
     for (let i = 0; i < length; i++, cursor++) {
-      input[i] = 0.25 * Math.sin(2 * Math.PI * hz * cursor / rate);
+      input[i] = amplitude * Math.sin(2 * Math.PI * hz * cursor / rate);
     }
     processor.process([[input]], [[new Float32Array(length)]]);
   }
@@ -60,6 +60,16 @@ for (const hz of [110, 220, 440, 880]) {
     assert.ok(result.confidence > 0.8);
   });
 }
+
+test('quiet vocal-level 220 Hz input below the former 0.008 RMS gate is still tracked', () => {
+  const processor = createProcessor();
+  // Default input gain and gate are intentional: this exercises the real worklet path.
+  const result = feedTone(processor, 220, 8192, 48000, 0.006);
+  assert.ok(result && result.f0Hz > 0, 'quiet voiced input should reach YIN');
+  assert.ok(Math.abs(result.f0Hz - 220) / 220 < 0.01,
+    'expected 220 Hz, received ' + result.f0Hz);
+  assert.ok(result.confidence > 0.8);
+});
 
 test('silence is reported as unvoiced', () => {
   const processor = createProcessor();
