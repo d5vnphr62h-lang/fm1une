@@ -100,3 +100,17 @@ Added synthetic tests for 5 Hz vibrato around 220 Hz, deterministic moderate bro
 - O2 reporting now emits `dropout_pct_voiced_only` with its eligible voiced-frame count, excluding windows explicitly labelled as expected guarded drops; those frames are reported separately through `guarded_drop_pct`.
 - O2 reporting now also emits `false_positive_pct_unvoiced_only`, its unvoiced-frame denominator and false-positive count. This ensures transient/unvoiced windows are measured rather than silently ignored.
 - Schema properties and benchmark README denominator definitions were updated. These additions have not yet been validated by a successful CI report.
+
+
+## CI evidence — successful exact-head run 50817607844
+
+- Tested commit: `6b776ac15b28ee24c5da161c535abf421a93ca6c`.
+- Overall workflow run #30: PASS.
+- Fixture generation/provenance: PASS. Exact commit checkout confirmed; generated artifact downloaded by downstream jobs; all WAV and label checksums verified.
+- ASan: PASS. The complete C `make test` suite passed, including the 256-sample / 8 kHz YIN regression. The compiled ASan fixture harness processed all five matrix configurations for each generated fixture; 25 sanitizer-only fixture/configuration records were written. The report was uploaded as an artifact.
+- UBSan: PASS. The separate undefined-behavior build ran the same test suite and generated-fixture matrix; report uploaded as an artifact.
+- Schema/report isolation: PASS. Both reports validated against `bench/report.schema.json`; all sanitizer records were confirmed as `sanitizer_only`, with timing fields null and the expected runtime/lower-level entry paths.
+- O2 eligibility job: PASS as a gate, not as a performance benchmark. It correctly kept comparison blocked because only `yin_stride1` is implemented/measured; `yin_decimated_antialias` and `yin_lag_bounded` remain missing. No O2 accuracy/latency comparison was executed.
+- Workflow URL: https://github.com/d5vnphr62h-lang/fm1une/actions/runs/50817607844
+- Artifacts: fixture bundle, ASan report and UBSan report; workflow retention is 14 days.
+- These results apply to the exact tested commit above. No target-MCU performance, real-vocal corpus, physical FM-1, iPhone, GarageBand or hardware validation is claimed.
