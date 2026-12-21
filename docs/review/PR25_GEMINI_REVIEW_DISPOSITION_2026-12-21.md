@@ -114,3 +114,32 @@ Added synthetic tests for 5 Hz vibrato around 220 Hz, deterministic moderate bro
 - Workflow URL: https://github.com/d5vnphr62h-lang/fm1une/actions/runs/50817607844
 - Artifacts: fixture bundle, ASan report and UBSan report; workflow retention is 14 days.
 - These results apply to the exact tested commit above. No target-MCU performance, real-vocal corpus, physical FM-1, iPhone, GarageBand or hardware validation is claimed.
+
+
+## Independent source review — 21 Dec 2026, 15:00 CET
+
+The independent review's HOLD verdict is retained for merge/flash. Its evidence statement is time/commit-specific and has since been partly superseded:
+
+- Workflow run #32 checked out exactly `da702a5fdfed8c6f9103c0f357a662c5a6c434dd`.
+- Fixture generation and provenance passed.
+- ASan passed, including `make test` and generated WAV fixture execution.
+- UBSan passed, including `make test` and generated WAV fixture execution.
+- The combined sanitizer-report validation job was still queued at the last observation; therefore the full workflow was not yet confirmed green at that observation.
+- The review's concern about `fm1_fw_runtime_eq_process(&runtime, NAN) == 0.0f` was checked against `fm1_eq_process`: non-finite input is converted to 0.0 before filtering, and the test resets the EQ state immediately before the exact-zero assertion. The contract is valid for this implementation. A duplicate `<string.h>` include in `fm1_eq.c` was removed.
+
+### Additional source changes after run #32
+
+- `dsp-core/src/fm1_pitch_detect.c`: local-minimum selection now accepts a flat CMND bottom using non-strict comparisons on both sides, selecting the leading edge of the plateau. The prior strict comparison on the right could skip a flat minimum.
+- The final interpolated period is clamped to the actual `[min_lag, max_lag]` search band. The second hard-coded 65–1000 Hz gate was removed so the accepted range cannot contradict the sample-rate/frame-limited lag search.
+- `dsp-core/tests/test_fm1_pitch_detect.c`: added a 70 Hz / 48 kHz / 4096-sample direct-workspace regression test.
+- `dsp-core/src/fm1_eq.c`: duplicate include removed.
+
+These changes are after the tested SHA `da702a5...`; they have not yet been validated by Actions. Latest source commit at time of this update is `c558fdc90020e11eb52ec7ac5ed6ce2e31705a55`. The current branch-head still requires its own CI evidence before the HOLD can be reconsidered.
+
+### Remaining limitations
+
+- No labelled real-vocal corpus yet: breathiness, sibilants, glissandi, low male voices, varying microphone SNR and voiced/unvoiced transitions remain outstanding.
+- The 2048-frame runtime path at 48 kHz has a practical low-frequency limit imposed by the 3.5-cycle guard; low-register validation requires the 4096-sample lower-level workspace and later a deliberate runtime workspace decision.
+- No target-MCU cycle, memory-placement, deadline or real-time measurements.
+- No lock-free publication in the portable audio session layer; caller-side serialization at block boundaries remains mandatory.
+- O2 comparison remains blocked until all three algorithm implementations exist. `vibrato_retention` remains null and requires a real pitch-shifting output/reference measurement; it must not be inferred from detector F0 alone.
