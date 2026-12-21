@@ -174,7 +174,7 @@ export class Fm1DiagnosticConsole {
     this.log('ENV', secure, `secure=${secure} ${route}`);
     if (snapshot) {
       this.log('LIVE_APP', true,
-        `running=${Boolean(snapshot.running)} ctx=${snapshot.audioContextState || 'none'} sr=${snapshot.sampleRate || '-'} worklet=${Boolean(snapshot.workletConnected)} source=${snapshot.sourceMode || '-'} monitor=${snapshot.monitorEnabled ?? '-'} bypass=${snapshot.bypass ?? '-'} rms=${Number(snapshot.rms || 0).toFixed(5)}`);
+        `running=${Boolean(snapshot.running)} ctx=${snapshot.audioContextState || 'none'} sr=${snapshot.sampleRate || '-'} worklet=${Boolean(snapshot.workletConnected)} source=${snapshot.sourceMode || '-'} monitor=${snapshot.monitorEnabled ?? '-'} bypass=${snapshot.bypass ?? '-'} inRms=${Number(snapshot.rms || 0).toFixed(5)} monitorRms=${Number(snapshot.monitorRms || 0).toFixed(5)} recordRms=${Number(snapshot.recordRms || 0).toFixed(5)} outputRoute=${snapshot.outputRoute || 'browser/system'}`);
     } else {
       this.log('LIVE_APP', false, 'Geen live-app snapshot gekoppeld');
     }
