@@ -13,6 +13,7 @@ int main(void)
         .dt_s = 0.005f
     };
     Fm1FirmwareRuntime runtime;
+    static Fm1PitchDetectWorkspace pitch_workspace;
     fm1_fw_runtime_init(&runtime, &c_major);
     assert(fm1_fw_runtime_quantize_midi(&runtime, 61) == 60);
 
@@ -83,6 +84,27 @@ int main(void)
     assert(guarded_hz == 0.0f);
     assert(fm1_fw_runtime_filter_pitch(&runtime, 220.0f, 0.80f, &guarded_hz) == 1);
     assert(fabsf(guarded_hz - 220.0f) < 0.001f);
+
+    float detector_frame[2048];
+    for (unsigned i = 0u; i < 2048u; ++i) {
+        detector_frame[i] = 0.5f * sinf(2.0f * 3.14159265358979323846f *
+                                        220.0f * (float)i / 48000.0f);
+    }
+    Fm1PitchEstimate estimate;
+    assert(fm1_fw_runtime_detect_pitch(&runtime, &pitch_workspace, detector_frame, 2048u,
+                                       48000u, &estimate) == 1);
+    assert(estimate.voiced == 1u);
+    assert(fabsf(estimate.frequency_hz - 220.0f) < 2.0f);
+    assert(estimate.confidence > 0.85f);
+    /* Runtime workspace is intentionally limited to 2048-frame blocks. */
+    assert(fm1_fw_runtime_detect_pitch(&runtime, &pitch_workspace,
+                                       detector_frame, 4096u, 48000u,
+                                       &estimate) == 0);
+    assert(estimate.voiced == 0u);
+    assert(estimate.frequency_hz == 0.0f);
+    assert(estimate.confidence == 0.0f);
+    assert(estimate.rms == 0.0f);
+
     assert(fm1_fw_runtime_filter_pitch(&runtime, 440.0f, 0.95f, &guarded_hz) == 1);
     assert(fabsf(guarded_hz - 220.0f) < 0.001f);
 
@@ -106,11 +128,22 @@ int main(void)
                                                 127u, 0u, 127u,
                                                 0u, 0u, 1u) == 1);
     assert(isfinite(fm1_fw_runtime_dynamics_process(&runtime, 0.25f)));
+    /* Non-finite input is sanitized to zero; reset state to isolate that
+       contract from the legitimate high-pass/envelope filter tail. */
+    fm1_dynamics_reset(&runtime.dynamics);
+    assert(fm1_fw_runtime_dynamics_process(&runtime, NAN) == 0.0f);
+    fm1_dynamics_reset(&runtime.dynamics);
+    assert(fm1_fw_runtime_dynamics_process(&runtime, INFINITY) == 0.0f);
 
     assert(fm1_fw_runtime_eq_configure(&runtime, 48000u,
                                           90u, 100u, 80u, 100u) == 1);
     assert(isfinite(fm1_fw_runtime_eq_process(&runtime, 0.25f)));
     assert(isfinite(fm1_fw_runtime_eq_process(&runtime, NAN)));
+    /* As above, verify input sanitization from a known zero-state filter. */
+    fm1_eq_reset(&runtime.eq);
+    assert(fm1_fw_runtime_eq_process(&runtime, NAN) == 0.0f);
+    fm1_eq_reset(&runtime.eq);
+    assert(fm1_fw_runtime_eq_process(&runtime, INFINITY) == 0.0f);
 
     float ratio = 1.0f;
     for (unsigned i = 0u; i < 300u; ++i) {

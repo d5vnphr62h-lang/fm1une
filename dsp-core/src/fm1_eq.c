@@ -3,7 +3,6 @@
 #include <math.h>
 #include <stddef.h>
 #include <string.h>
-#include <string.h>
 
 #define FM1_EQ_PI 3.14159265358979323846f
 #define FM1_EQ_Q_HIGH_PASS 0.70710678f
