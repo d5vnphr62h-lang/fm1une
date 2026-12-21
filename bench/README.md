@@ -77,13 +77,13 @@ Workflow: \`.github/workflows/fm1-pitch-bench-pr25.yml\`.
 
 It runs for PR #25 updates against its architecture base branch and can also
 be manually dispatched with a full 40-character source SHA. The initial PR
-run is deliberately pinned to \`96249a36fad9c0fcc1b742fcf76878b8c2ed42bb\`,
+run is deliberately pinned to \`1e877b5df45ac54aca3e81a58e6b29c3f8cb8bb4\`,
 rather than silently testing a moving branch head.
 
 Job order is:
 
 1. Generate fixtures; verify every WAV/CSV digest against the generated
-   manifest; reject voiced fixtures whose full-file PCM16 RMS is below 0.008;
+   manifest; reject voiced fixtures whose full-file PCM16 RMS is below 0.008; label expected 92.5 Hz guard windows separately from the dropout denominator;
    upload the fixture bundle and SHA256SUMS.
 2. Run the ASan build/test gate and upload its report.
 3. Only after ASan succeeds, run the UBSan build/test gate and upload its report.
