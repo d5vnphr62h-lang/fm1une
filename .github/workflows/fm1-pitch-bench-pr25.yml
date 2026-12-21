@@ -1,0 +1,194 @@
+name: FM1 Pitch Bench Gate (PR #25)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "bench/**"
+      - "dsp-core/**"
+      - "firmware/**"
+      - "Makefile"
+      - ".github/workflows/fm1-pitch-bench-pr25.yml"
+  workflow_dispatch:
+    inputs:
+      git_sha:
+        description: "Pinned commit SHA to benchmark"
+        required: true
+        default: "96249a36fad9c0fcc1b742fcf76878b8c2ed42bb"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fm1-pitch-bench-\${{ github.event.pull_request.number || inputs.git_sha || github.ref }}
+  cancel-in-progress: false
+
+env:
+  PYTHONUNBUFFERED: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PINNED_PR25_SHA: "96249a36fad9c0fcc1b742fcf76878b8c2ed42bb"
+
+jobs:
+  fixtures:
+    name: Generate and verify deterministic fixtures
+    runs-on: ubuntu-latest
+    outputs:
+      git_sha: \${{ steps.pin.outputs.git_sha }}
+    steps:
+      - name: Select pinned source SHA
+        id: pin
+        shell: bash
+        run: |
+          if [[ "\${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            SHA="\${{ inputs.git_sha }}"
+          else
+            SHA="\${PINNED_PR25_SHA}"
+          fi
+          if [[ ! "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Invalid full Git SHA: $SHA" >&2
+            exit 1
+          fi
+          echo "git_sha=$SHA" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          ref: \${{ steps.pin.outputs.git_sha }}
+          persist-credentials: false
+      - name: Generate fixtures and SHA-256 manifest
+        run: |
+          python3 bench/generate_fixtures.py --git-sha "\${{ steps.pin.outputs.git_sha }}"
+          python3 - <<'PY'
+          import hashlib, json, math, struct, wave
+          from pathlib import Path
+          root = Path("bench/fixtures/generated")
+          manifest = json.loads((root / "fixtures.generated.json").read_text())
+          checks = []
+          for item in manifest["fixtures"]:
+              for key, hash_key in (("wav", "sha256_wav"), ("labels", "sha256_labels")):
+                  path = root / item[key]
+                  digest = hashlib.sha256(path.read_bytes()).hexdigest()
+                  if digest != item[hash_key]:
+                      raise SystemExit(f"SHA-256 mismatch: {path}")
+                  checks.append(f"{digest}  {path.name}")
+              if item["expected_voiced"]:
+                  with wave.open(str(root / item["wav"]), "rb") as wav:
+                      raw = wav.readframes(wav.getnframes())
+                  values = struct.unpack("<" + "h" * (len(raw) // 2), raw)
+                  rms = math.sqrt(sum((x / 32768.0) ** 2 for x in values) / len(values))
+                  if rms < 0.008:
+                      raise SystemExit(f"Voiced fixture below PCM16 RMS floor: {item['id']} @ {item['sample_rate_hz']} Hz ({rms:.6f})")
+          (root / "SHA256SUMS").write_text("\n".join(checks) + "\n")
+          print(f"Verified {len(checks)} SHA-256 entries; voiced fixture RMS floor >= 0.008")
+          PY
+      - name: Upload fixture bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-fixtures-\${{ steps.pin.outputs.git_sha }}
+          path: bench/fixtures/generated/
+          if-no-files-found: error
+          retention-days: 14
+
+  asan:
+    name: AddressSanitizer gate
+    needs: fixtures
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: \${{ needs.fixtures.outputs.git_sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: bench-fixtures-\${{ needs.fixtures.outputs.git_sha }}
+          path: bench/fixtures/generated/
+      - name: Verify fixture checksums
+        run: |
+          cd bench/fixtures/generated
+          sha256sum -c SHA256SUMS
+      - name: Install report validator
+        run: python3 -m pip install jsonschema
+      - name: Run ASan gate
+        run: |
+          python3 bench/run_matrix.py --profile asan \
+            --git-sha "\${{ needs.fixtures.outputs.git_sha }}" \
+            --out bench/report.asan.json
+      - name: Upload ASan report
+        if: always() && hashFiles('bench/report.asan.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-report-asan-\${{ needs.fixtures.outputs.git_sha }}
+          path: bench/report.asan.json
+          if-no-files-found: error
+          retention-days: 14
+
+  ubsan:
+    name: UndefinedBehaviorSanitizer gate
+    needs: asan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: \${{ needs.fixtures.outputs.git_sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: bench-fixtures-\${{ needs.fixtures.outputs.git_sha }}
+          path: bench/fixtures/generated/
+      - name: Verify fixture checksums
+        run: |
+          cd bench/fixtures/generated
+          sha256sum -c SHA256SUMS
+      - name: Install report validator
+        run: python3 -m pip install jsonschema
+      - name: Run UBSan gate
+        run: |
+          python3 bench/run_matrix.py --profile ubsan \
+            --git-sha "\${{ needs.fixtures.outputs.git_sha }}" \
+            --out bench/report.ubsan.json
+      - name: Upload UBSan report
+        if: always() && hashFiles('bench/report.ubsan.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-report-ubsan-\${{ needs.fixtures.outputs.git_sha }}
+          path: bench/report.ubsan.json
+          if-no-files-found: error
+          retention-days: 14
+
+  schema_validate:
+    name: Validate sanitizer reports and gate disposition
+    needs: [fixtures, asan, ubsan]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: \${{ needs.fixtures.outputs.git_sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: bench-report-*
+          path: artifacts
+          merge-multiple: true
+      - name: Install report validator
+        run: python3 -m pip install jsonschema
+      - name: Validate both reports and sanitizer isolation
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          import jsonschema
+          schema = json.loads(Path("bench/report.schema.json").read_text())
+          for profile, sanitizer in (("asan", "address"), ("ubsan", "undefined")):
+              path = Path(f"artifacts/report.{profile}.json")
+              report = json.loads(path.read_text())
+              jsonschema.validate(report, schema, format_checker=jsonschema.FormatChecker())
+              assert report["profile"] == profile
+              assert sanitizer in report["compiler"]["sanitizers"]
+              assert report["runs"], f"{profile}: empty run list"
+              for run in report["runs"]:
+                  assert run["metrics_status"] == "sanitizer_only"
+                  assert run["sanitizer_timing_excluded"] is True
+                  assert run["cpu_avg_us"] is None and run["cpu_p99_us"] is None
+                  assert run["cpu_us"]["avg"] is None and run["cpu_us"]["p99"] is None
+                  expected = "runtime_2048" if run["window_samples"] <= 2048 else "direct_yin_workspace"
+                  assert run["entry_path"] == expected, (run["window_samples"], run["entry_path"])
+              print(f"{profile}: schema valid; {len(report['runs'])} sanitizer-only records; CPU fields null")
+          PY
