@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Run FM Tune pitch matrix; fail closed on missing algorithm variants."""
-import argparse, ctypes, datetime, json, math, os, statistics, subprocess, sys, tempfile, time, wave
+import argparse, csv, ctypes, datetime, json, math, os, statistics, subprocess, sys, tempfile, time, wave
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -104,6 +104,12 @@ def main():
             pcm=array.array("h"); pcm.frombytes(raw)
             if sys.byteorder!="little": pcm.byteswap()
             samples=[x/32768.0 for x in pcm]
+            label_path=args.fixtures.parent/record["labels"]
+            labels={}
+            with label_path.open(newline="") as label_file:
+                for label in csv.DictReader(label_file):
+                    key=(int(label["window_samples"]),int(label["hop_samples"]),int(label["frame_start_sample"]))
+                    labels[key]=(bool(int(label["voiced_ref"])),float(label["f0_ref_hz"]) if label["f0_ref_hz"] else None)
             for cfg in matrix["configurations"]:
                 if cfg["sample_rate_hz"]!=sr: continue
                 n,hop=cfg["window_samples"],cfg["hop_samples"]
@@ -111,16 +117,12 @@ def main():
                 estimates=[]; timings=[]; cents=[]; drop=octave=harmonic=voiced_count=0
                 for start in range(0,len(samples)-n+1,hop):
                     frame=samples[start:start+n]
-                    ref_voiced=record["expected_voiced"]
-                    # Labels are reference-window aligned; nominal F0 is currently
-                    # the reference for voiced fixtures. Vibrato-specific scoring is
-                    # intentionally withheld until instantaneous phase labels are emitted.
-                    fref=float(record.get("f0_ref_hz",0.0))
+                    ref_voiced,fref=labels.get((n,hop,start),(False,None))
                     arr=(ctypes.c_float*n)(*frame); est=Estimate()
                     t0=time.perf_counter_ns()
                     ok=fn(arr,n,sr,ctypes.byref(est))
                     timings.append((time.perf_counter_ns()-t0)/1000.0)
-                    if ref_voiced:
+                    if ref_voiced and fref is not None:
                         voiced_count+=1
                         if not ok or est.voiced==0: drop+=1; continue
                         delta=1200.0*math.log2(est.frequency_hz/fref)
