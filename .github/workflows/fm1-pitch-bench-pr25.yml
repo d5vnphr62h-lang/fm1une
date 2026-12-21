@@ -14,7 +14,7 @@ on:
       git_sha:
         description: "Pinned commit SHA to benchmark"
         required: true
-        default: "1e877b5df45ac54aca3e81a58e6b29c3f8cb8bb4"
+        default: "6f80a0187367f8b1785ca356163bba38d8451d09"
 
 permissions:
   contents: read
@@ -26,7 +26,7 @@ concurrency:
 env:
   PYTHONUNBUFFERED: "1"
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
-  PINNED_PR25_SHA: "1e877b5df45ac54aca3e81a58e6b29c3f8cb8bb4"
+  PINNED_PR25_SHA: "6f80a0187367f8b1785ca356163bba38d8451d09"
 
 jobs:
   fixtures:
