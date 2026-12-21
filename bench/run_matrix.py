@@ -16,19 +16,46 @@ def compile_lib(profile):
     elif profile=="ubsan": flags += ["-O1","-g","-fsanitize=undefined","-fno-omit-frame-pointer"]
     tmp=tempfile.TemporaryDirectory()
     lib=Path(tmp.name)/"libpitch.so"
-    cmd=[cc,*flags,"-I",str(ROOT/"dsp-core/include"),str(ROOT/"dsp-core/src/fm1_pitch_detect.c"),"-lm","-o",str(lib)]
+    wrapper=Path(tmp.name)/"bench_wrapper.c"
+    wrapper.write_text(r'''
+#include "fm1_firmware_runtime.h"
+#include <stddef.h>
+static Fm1FirmwareRuntime runtime_state;
+static Fm1PitchDetectWorkspace runtime_workspace;
+static float direct_difference[2048];
+static float direct_cmnd[2048];
+void fm1_bench_init(void) { fm1_fw_runtime_init(&runtime_state, NULL); }
+int fm1_bench_detect(const float *samples, size_t count, unsigned rate,
+                     Fm1PitchEstimate *estimate) {
+    if (count <= 2048u)
+        return fm1_fw_runtime_detect_pitch(&runtime_state, &runtime_workspace,
+                                           samples, (uint32_t)count, rate, estimate);
+    return fm1_pitch_detect_yin(samples, count, rate, direct_difference,
+                                direct_cmnd, 2048u, estimate);
+}
+''')
+    sources=[
+      "dsp-core/src/fm1_pitch.c","dsp-core/src/fm1_sequence.c",
+      "dsp-core/src/fm1_pitch_shifter.c","dsp-core/src/fm1_dynamics.c",
+      "dsp-core/src/fm1_eq.c","dsp-core/src/fm1_pitch_detect.c",
+      "firmware/portable/fm1_firmware_runtime.c",str(wrapper)
+    ]
+    cmd=[cc,*flags,"-I",str(ROOT/"dsp-core/include"),"-I",str(ROOT/"firmware/portable"),
+         *[str(ROOT/p) if not p.startswith("/") else p for p in sources],
+         "-lm","-o",str(lib)]
     subprocess.run(cmd,check=True)
     if profile!="o2_release":
-        # Sanitizer-instrumented shared libraries are not safely loadable into
-        # arbitrary Python runtimes; run the repository C tests as the gate.
+        # Run the complete native C suite under each sanitizer, separately.
         subprocess.run(["make","clean"],cwd=ROOT,check=True)
         cflags="-O1 -g -Wall -Wextra -Wpedantic -Werror -std=c11 -fsanitize="+("address" if profile=="asan" else "undefined")+" -fno-omit-frame-pointer"
         env=os.environ.copy(); env["CFLAGS"]=cflags
         subprocess.run(["make","test"],cwd=ROOT,env=env,check=True)
         return None,tmp
     dll=ctypes.CDLL(str(lib))
-    fn=dll.fm1_pitch_detect_yin
-    fn.argtypes=[ctypes.POINTER(ctypes.c_float),ctypes.c_size_t,ctypes.c_uint32,ctypes.POINTER(ctypes.c_float),ctypes.POINTER(ctypes.c_float),ctypes.c_size_t,ctypes.POINTER(Estimate)]
+    dll.fm1_bench_init.argtypes=[]
+    dll.fm1_bench_init()
+    fn=dll.fm1_bench_detect
+    fn.argtypes=[ctypes.POINTER(ctypes.c_float),ctypes.c_size_t,ctypes.c_uint,ctypes.POINTER(Estimate)]
     fn.restype=ctypes.c_int
     return fn,tmp
 
@@ -81,7 +108,6 @@ def main():
                 if cfg["sample_rate_hz"]!=sr: continue
                 n,hop=cfg["window_samples"],cfg["hop_samples"]
                 entry="runtime_2048" if n<=2048 else "direct_yin_workspace"
-                diff=(ctypes.c_float*(n//2))(); cmnd=(ctypes.c_float*(n//2))()
                 estimates=[]; timings=[]; cents=[]; drop=octave=harmonic=voiced_count=0
                 for start in range(0,len(samples)-n+1,hop):
                     frame=samples[start:start+n]
@@ -92,7 +118,7 @@ def main():
                     fref=float(record.get("f0_ref_hz",0.0))
                     arr=(ctypes.c_float*n)(*frame); est=Estimate()
                     t0=time.perf_counter_ns()
-                    ok=fn(arr,n,sr,diff,cmnd,n//2,ctypes.byref(est))
+                    ok=fn(arr,n,sr,ctypes.byref(est))
                     timings.append((time.perf_counter_ns()-t0)/1000.0)
                     if ref_voiced:
                         voiced_count+=1
