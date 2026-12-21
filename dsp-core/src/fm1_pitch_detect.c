@@ -78,12 +78,6 @@ int fm1_pitch_detect_yin(const float *samples, size_t sample_count,
         }
     }
     if (best > 0.35f) return 0;
-    /* Very long-period minima supported by fewer than 3.5 observed cycles
-     * are too vulnerable to isolated transients and frame-edge coincidences.
-     * Reject rather than emit a potentially severe subharmonic error. Longer
-     * analysis windows are required for low bass notes at high sample rates. */
-    if ((double)sample_count / (double)best_lag < 3.5) return 0;
-
     size_t candidate = best_lag;
     const float candidate_tolerance = 0.02f;
     for (size_t lag = min_lag + 1u; lag < max_lag; ++lag) {
@@ -95,6 +89,12 @@ int fm1_pitch_detect_yin(const float *samples, size_t sample_count,
             break;
         }
     }
+
+    /* Apply the minimum-cycle guard to the selected local minimum, not the
+     * global CMND minimum. A clean tone can have a slightly deeper later
+     * multiple-period minimum; rejecting on that deeper minimum incorrectly
+     * discards a valid earlier candidate with enough observed cycles. */
+    if ((double)sample_count / (double)candidate < 3.5) return 0;
 
     const float left = cmnd[candidate > min_lag ? candidate - 1u : min_lag];
     const float center = cmnd[candidate];
