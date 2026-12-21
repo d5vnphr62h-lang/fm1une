@@ -57,11 +57,8 @@ def render(spec, sr, seed):
             env = 0.5 - 0.5 * math.cos(2.0 * math.pi * min(t / max(dur, 1e-9), 1.0)) if t < dur else 0.0
             value = env * noise_at(seed, n)
         else:
-            if n:
-                tm = (n - 0.5) / float(sr)
-                inst = f0 * (2.0 ** ((depth * math.sin(2.0 * math.pi * vib_hz * tm)) / 1200.0)) if vib_hz > 0.0 and depth > 0.0 else f0
-                phase += 2.0 * math.pi * inst / float(sr)
-            value = sum(float(a) * math.sin((i + 1) * phase) for i, a in enumerate(ratios)
+            phase = phase_at(phases, phase_rate, t)
+            value = sum(float(a) * math.sin((i + 1) * phase) for i, a in enumerate(ratios))
             value /= max(1.0, sum(abs(float(a)) for a in ratios))
             if spec.get("noise_snr_db") is not None:
                 rms_signal = 0.25
