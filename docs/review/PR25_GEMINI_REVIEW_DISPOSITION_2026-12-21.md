@@ -64,3 +64,14 @@ Added synthetic tests for 5 Hz vibrato around 220 Hz, deterministic moderate bro
 - The 2048-sample runtime workspace and 3.5-cycle guard constrain low-note tracking. A longer frame increases latency and RAM; decide this from measured voice range, MCU RAM and latency budget.
 - Stride-1 computation is O((N - max_lag) * max_lag). No target-MCU cycle benchmark has been run.
 - C compilation, make test, ASan/UBSan, TSan and physical hardware validation remain unverified. A container attempt to clone GitHub failed because network DNS was unavailable; this is not a test result.
+
+
+## CI evidence — exact PR-head run 50805239420
+
+- Commit: `e2c44cc44c11e072f0e3b775b790b2d6bfa5e067`.
+- Deterministic fixture job: PASS; exact checkout provenance verified; 10 WAV/label pairs and 20 SHA-256 entries verified; voiced-fixture RMS floor passed.
+- ASan job: FAIL at `firmware/tests/test_fm1_firmware_runtime.c` in the exact-zero expectation after non-finite EQ/dynamics input. This is an assertion failure, not an AddressSanitizer memory-error report.
+- Source inspection confirms both wrappers sanitize non-finite input to zero. The test had retained valid high-pass / biquad filter state from the preceding finite sample, so zero input can legitimately produce a non-zero filter tail. The prior assertion conflated input sanitization with zero-state filter output.
+- Corrective test change: reset the corresponding filter state before the isolated NAN and INFINITY checks. This preserves the production DSP behavior and makes the test target the actual wrapper contract.
+- UBSan, report-schema validation and O2 eligibility were skipped by dependency gating after ASan failed. They are not passed or evaluated in this run.
+- No hardware, iOS, GarageBand, target-MCU timing or physical FM-1 validation is claimed.
