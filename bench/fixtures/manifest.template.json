@@ -1,6 +1,5 @@
 {
   "schema_version": "1.0.0",
-  "pinned_git_sha": "d370fecc489f3bd15f9834807db2c27cca5dbaf3",
   "source_definition": {
     "generator_seed": 20261221,
     "sample_rates_hz": [
