@@ -60,7 +60,7 @@ def main():
              "entry_path":"runtime_2048" if n<=2048 else "direct_yin_workspace",
              "build_profile":args.profile,"sanitizer":sanitizer,"tolerance_cents":50.0,
              "voiced_ref_source":"reference_window","sanitizer_timing_excluded":True,"metrics_status":"sanitizer_only",
-             "cents_mean":None,"cents_max":None,"dropout_pct":0.0,"octave_err_pct":0.0,
+             "cents_mean":None,"cents_max":None,"dropout_pct":None,"octave_err_pct":None,
              "cpu_avg_us":None,"cpu_p99_us":None,"cpu_us":{"avg":None,"p99":None},
              "window_ms":1000*n/sr,"hop_ms":1000*cfg["hop_samples"]/sr,"dsp_p99_ms":None,
              "latency_ms":{"window_ms":1000*n/sr,"hop_ms":1000*cfg["hop_samples"]/sr,"dsp_p99_ms":None},
@@ -86,11 +86,10 @@ def main():
                 for start in range(0,len(samples)-n+1,hop):
                     frame=samples[start:start+n]
                     ref_voiced=record["expected_voiced"]
-                    fref=next((x.get("f0_ref_hz") for x in []),None)
-                    # Current generated fixture source is stationary except vibrato; use
-                    # nominal F0 for pitch-error summary and same-frame voicing label.
-                    spec_id=record["id"]
-                    fref=0.0 if "transient_short" in spec_id else (110.0 if "110hz" in spec_id else (92.5 if "92hz" in spec_id else 220.0))
+                    # Labels are reference-window aligned; nominal F0 is currently
+                    # the reference for voiced fixtures. Vibrato-specific scoring is
+                    # intentionally withheld until instantaneous phase labels are emitted.
+                    fref=float(record.get("f0_ref_hz",0.0))
                     arr=(ctypes.c_float*n)(*frame); est=Estimate()
                     t0=time.perf_counter_ns()
                     ok=fn(arr,n,sr,diff,cmnd,n//2,ctypes.byref(est))
