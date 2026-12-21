@@ -11625,7 +11625,7 @@ async function stopAudio(){
   if(fileObjectUrl){URL.revokeObjectURL(fileObjectUrl);fileObjectUrl=null;}
   if(audioContext){const ctx=audioContext;audioContext=null;await ctx.close().catch(()=&gt;{});}
   state.rms=0;state.monitorRms=0;state.recordRms=0;state.peak=0;state.clipped=false;state.f0Hz=0;state.detectedMidi=null;state.pitchConfidence=0;state.pitchTargetMidi=null;state.pitchCents=0;state.monitorEnabled=false;state.feedbackEnabled=false;
-  $('feedback-button').setAttribute('aria-pressed','false');$('feedback-button').textContent='FB OFF';
+  $('feedback-button').setAttribute('aria-pressed','false');$('feedback-button').textContent='DELAY OFF';
   $('monitor-button').setAttribute('aria-pressed','false');$('monitor-button').textContent='MONITOR OFF';
   $('audio-led').classList.remove('on');$('audio-status').textContent='INPUT OFF';
   setStatus('STOPPED');
@@ -11785,7 +11785,6 @@ function bindUi(){
   $('record-button').addEventListener('click',()=&gt;state.recording?stopRecording():startRecording());
   $('monitor-button').addEventListener('click',()=&gt;setMonitor(!state.monitorEnabled));
   $('feedback-button').addEventListener('click',()=&gt;setFeedback(!state.feedbackEnabled));
-  $('output-route').addEventListener('change',e=&gt;{const route=e.target.value;$('engine-status').textContent=route==='system'?'OUTPUT ROUTED BY IOS / BROWSER':route==='speaker'?'SELECT SPEAKER IN IOS OUTPUT ROUTER':'SELECT BLUETOOTH IN IOS OUTPUT ROUTER';});
   $('bypass-button').addEventListener('click',()=&gt;setBypass(!state.bypass));
   $('midi-connect').addEventListener('click',connectMidi);
   ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup','seqBpm','seqSwing','seqLength','seqLoop'].forEach(id=&gt;$(id).addEventListener('input',()=&gt;{syncControls();sendCc(id,$(id).value);}));
@@ -12722,6 +12721,25 @@ test('explicit monitor enable passes attenuated input audio', () =&gt; {
   assert.ok(output.every((sample) =&gt; sample &lt;= 0.25));
 });
 
+
+test('worklet meter reports monitor and record buses independently', () =&gt; {
+  const processor = createProcessor();
+  processor.port.onmessage({ data: {
+    type: 'params', version: 1, mode: 'scale', activeTargetMidi: null,
+    rootPc: 0, scaleMask: 0xAB5, inputGain: 127, outputLevel: 127,
+    gateThreshold: 0, compThreshold: 127, compRatio: 0, compMakeup: 0,
+    monitorEnabled: true, feedbackEnabled: false, bypass: true
+  }});
+  for (let block = 0; block &lt; 8; block++) {
+    const input = new Float32Array(128).fill(0.1);
+    processor.process([[input]], [[new Float32Array(128)], [new Float32Array(128)]]);
+  }
+  const meter = processor.messages.filter((message) =&gt; message.type === 'meter').at(-1);
+  assert.ok(meter &amp;&amp; meter.rms &gt; 0, 'input meter should report the incoming signal');
+  assert.ok(meter.monitorRms &gt; 0, 'enabled monitor bus should report non-zero output');
+  assert.ok(meter.recordRms &gt; 0, 'record bus should report non-zero output');
+  assert.equal(meter.monitorEnabled, true);
+});
 
 test('record bus carries input while speaker monitor is disabled', () =&gt; {
   const processor = createProcessor();
