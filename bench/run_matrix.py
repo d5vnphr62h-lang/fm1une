@@ -68,11 +68,11 @@ def main():
     ap.add_argument("--profile",choices=["asan","ubsan","o2_release"],default="asan")
     ap.add_argument("--git-sha",required=True)
     ap.add_argument("--out",type=Path,default=ROOT/"report.json")
-    ap.add_argument("--fixtures",type=Path,default=ROOT/"fixtures/generated/fixtures.generated.json")
+    ap.add_argument("--fixtures",type=Path,default=ROOT/"bench/fixtures/generated/fixtures.generated.json")
     ap.add_argument("--require-all-algorithms",action="store_true")
     args=ap.parse_args()
     manifest=json.loads(args.fixtures.read_text())
-    matrix=json.loads((ROOT/"matrix.json").read_text())
+    matrix=json.loads((ROOT/"bench/matrix.json").read_text())
     sanitizer={"asan":"address","ubsan":"undefined","o2_release":"none"}[args.profile]
     fn,tmp=compile_lib(args.profile)
     runs=[]
@@ -167,7 +167,7 @@ def main():
         import jsonschema
     except ImportError as exc:
         raise SystemExit("Install jsonschema to validate report.json against bench/report.schema.json") from exc
-    schema=json.loads((ROOT/"report.schema.json").read_text())
+    schema=json.loads((ROOT/"bench/report.schema.json").read_text())
     jsonschema.validate(report,schema,format_checker=jsonschema.FormatChecker())
     args.out.write_text(json.dumps(report,indent=2)+"\n")
     print(f"Wrote {args.out}; runs={len(runs)}; comparison_ready={not missing}")
