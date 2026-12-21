@@ -1,0 +1,1416 @@
+<div data-part="2"><section><h2>bench/sanitizer_fixture_runner.c</h2><pre><code>#include &quot;fm1_firmware_runtime.h&quot;
+#include &lt;math.h&gt;
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+
+static Fm1FirmwareRuntime runtime_state;
+static Fm1PitchDetectWorkspace runtime_workspace;
+static float direct_difference[2048];
+static float direct_cmnd[2048];
+
+int main(int argc, char **argv) {
+    if (argc != 6) {
+        fprintf(stderr, &quot;usage: sanitizer_fixture_runner raw_f32 sample_count window hop sample_rate\n&quot;);
+        return 2;
+    }
+    const size_t count = (size_t)strtoull(argv[2], NULL, 10);
+    const size_t window = (size_t)strtoull(argv[3], NULL, 10);
+    const size_t hop = (size_t)strtoull(argv[4], NULL, 10);
+    const unsigned rate = (unsigned)strtoul(argv[5], NULL, 10);
+    if (count == 0 || window &lt; 256 || window &gt; 4096 || hop == 0 ||
+        count &lt; window || (rate != 44100u &amp;&amp; rate != 48000u)) return 3;
+
+    FILE *fp = fopen(argv[1], &quot;rb&quot;);
+    if (fp == NULL) return 4;
+    float *samples = (float *)malloc(count * sizeof(float));
+    if (samples == NULL) { fclose(fp); return 5; }
+    if (fread(samples, sizeof(float), count, fp) != count) {
+        free(samples); fclose(fp); return 6;
+    }
+    fclose(fp);
+    fm1_fw_runtime_init(&amp;runtime_state, NULL);
+
+    size_t frames = 0, voiced = 0;
+    for (size_t start = 0; start + window &lt;= count; start += hop) {
+        Fm1PitchEstimate estimate;
+        int ok;
+        if (window &lt;= 2048u) {
+            ok = fm1_fw_runtime_detect_pitch(&amp;runtime_state, &amp;runtime_workspace,
+                samples + start, (uint32_t)window, rate, &amp;estimate);
+        } else {
+            ok = fm1_pitch_detect_yin(samples + start, window, rate,
+                direct_difference, direct_cmnd, 2048u, &amp;estimate);
+        }
+        if (!isfinite(estimate.frequency_hz) || !isfinite(estimate.confidence) ||
+            !isfinite(estimate.rms) || estimate.frequency_hz &lt; 0.0f ||
+            estimate.confidence &lt; 0.0f || estimate.confidence &gt; 1.0f) {
+            fprintf(stderr, &quot;non-finite or out-of-range estimate at frame %zu\n&quot;, frames);
+            free(samples); return 7;
+        }
+        if (ok &amp;&amp; estimate.voiced) voiced++;
+        frames++;
+    }
+    printf(&quot;sanitized fixture frames=%zu voiced=%zu window=%zu rate=%u\n&quot;,
+        frames, voiced, window, rate);
+    free(samples);
+    return frames ? 0 : 8;
+}
+</code></pre></section>
+<section><h2>docs/ARCHITECTURE.md</h2><pre><code>&gt; **Current product boundary:** FM1U is maintained as three technically separate tracks: Live Media Player, GarageBand integration, and native AUv3. The canonical component boundaries and build separation are documented in [PRODUCT_ARCHITECTURE.md](PRODUCT_ARCHITECTURE.md). This file records the earlier staged DSP implementation plan; it does not imply the listed future modules are already implemented.
+
+# Architecture and staged implementation plan
+
+## System decomposition
+
+```text
+                  Shared parameter model
+                 /          |            \
+                /           |             \
+        Web Player      MIDI router     FM-1 firmware
+       Web Audio API   USB/BLE adapters  device audio/DSP
+             |              |                |
+             +---------- DSP core -----------+
+                    pitch + correction
+```
+
+### 1. Portable DSP core
+
+The DSP core owns musical decisions and signal-processing primitives. It must not depend on browser APIs, MIDI transports, UI code, or FM-1 hardware headers. Real-time functions should be deterministic, bounded, and allocation-free.
+
+Initial primitive: convert a detected/selected pitch class to the nearest enabled scale note and smooth the correction ratio. This is **not yet a complete pitch shifter** and does not by itself correct audio.
+
+Planned DSP stages:
+
+1. Input conditioning, DC removal, level and clipping monitor.
+2. Fundamental-frequency estimator with confidence and voiced/unvoiced detection.
+3. Scale/key quantizer with hysteresis and configurable note mask.
+4. Target-key engine: absolute MIDI-note target with note-hold/release and configurable scale/bypass fallback.
+5. Retune/glide envelope, flex-tune threshold, humanize and vibrato.
+6. Formant-preserving pitch shifting (separate algorithm evaluation and listening tests).
+7. Optional low-latency, hard-tune and creative modes.
+
+Pitch detection and pitch shifting must be evaluated separately. A good F0 estimate does not imply a transparent pitch-shifted output.
+
+### 2. Web player
+
+- Static WebPlayer is published from `web-player/` only; GitHub Pages workflow does not package firmware, repository docs, or local build artifacts.
+- Web Audio capture and realtime processing use AudioWorklet; no main-thread audio DSP.
+- Microphone capture starts only after a user gesture. Output monitoring is OFF by default and requires explicit user activation.
+- Target-key mode uses held UI/MIDI notes as absolute pitch targets; scale mode uses root + scale mask. These modes are not conflated.
+- Web MIDI adapter handles CC parameter control and Note On/Off target selection where browser/OS support it.
+- Explicit capability detection; no claim that iOS Safari supports Web MIDI or Web Bluetooth MIDI universally.
+- UI retains FM-1 landscape footprint and 27-key logical layout. The visual key range is not a verified hardware note map.
+
+### 3. Firmware
+
+The firmware adapter wraps the shared DSP core and translates physical controls, display feedback, and hardware audio I/O. It must be implemented against a verified FM-1 SDK and memory/audio constraints. The firmware target must remain separate from the web build.
+
+### 4. DAW integration
+
+MIDI is suitable for parameter/control exchange, transport, note/key/scale selection, and automation. It is not a substitute for streaming vocal audio. Audio must reach the processor through a supported audio route (host/browser audio, a compatible audio interface, or a verified hardware audio input path).
+
+GarageBand iOS should be tested for USB MIDI device enumeration, bidirectional CC/Note behavior, BLE-MIDI pairing/reconnection, and audio routing/latency. Compatibility is not assumed.
+
+## Milestones
+
+- **M0 — Repository and constraints:** confirm device revision, SDK, display/control map, memory, audio input/output, USB and BLE capabilities.
+- **M1 — Shared contract:** parameter schema, MIDI mapping, portable C DSP primitives, host tests.
+- **M2 — Pitch engine:** F0 detector, confidence, scale quantizer, target-key policy, correction ratio, regression fixtures.
+- **M3 — Web audio:** mic capture, AudioWorklet analysis, latency measurement, UI binding; monitor output remains disabled until safe.
+- **M4 — Pitch shifting:** formant-aware shifter, offline and real-time tests, explicit monitoring gate.
+- **M5 — MIDI:** USB-MIDI and BLE-MIDI adapters, bidirectional state synchronization, DAW test matrix.
+- **M6 — FM-1 firmware:** hardware adapter, constrained DSP profile, recovery/flash verification.
+- **M7 — Release:** listening tests, CPU/memory/latency reports, compatibility matrix, signed release artifacts.
+
+## Open hardware and platform questions
+
+Do not guess these values: exact FM-1 MCU/SoC and revision, CPU/DSP capability, RAM/flash budget, audio ADC/DAC path, supported sample rates, firmware toolchain/SDK, bootloader and recovery process, USB descriptors, BLE stack/profile, encoder/button/display mapping. Mobile browser microphone, Web Audio, Web MIDI and USB-audio behavior must be measured on target OS/device versions.
+</code></pre></section>
+<section><h2>docs/architecture/F1_FEATURE_ACCESS_AND_CONTROL_DISCOVERABILITY_AUDIT.md</h2><pre><code># FM Tune — F1 feature access, control discoverability and parity audit
+
+Date: 2026-12-21  
+Project: FM Tune / FM1UNE  
+Status: source audit and UI contract; documentation only  
+Base workstream: `architecture/firmware-first-feature-parity-2026-12-20` (Draft PR #24)
+
+## 1. Purpose
+
+This document turns the firmware-first parity rule into an implementation and acceptance contract. It specifically prevents the first-firmware failure mode seen in the Moog55 work: capabilities designed in the WebPlayer becoming absent, inaccessible or undiscoverable on the physical display.
+
+The FM-1 display may show fewer values at once. It may not hide the existence of a function, provide no route to it, or require the operator to memorize undocumented button combinations.
+
+**Hard rule:** every WebPlayer-visible feature must have a named firmware access route or a visible, reasoned status such as HOST REQUIRED, NOT IMPLEMENTED, HARDWARE NOT VERIFIED or DISABLED. No silent omissions.
+
+## 2. Source baseline inspected
+
+The audit inspected the current `main` source for:
+
+- `web-player/app.js`
+- `web-player/index.html`
+- `web-player/worklet/fm1-media-processor.js`
+- `docs/MIDI_PROTOCOL.md`
+- `docs/FEATURE_PARITY.md`
+- `docs/VOICE_ENGINE_SPEC.md`
+- `firmware/README.md`
+- `firmware/portable/fm1_firmware_runtime.c` and its header
+- `dsp-core/` public headers and implementation files
+- existing native, WebAssembly and WebPlayer parity tests
+
+The audit also inspected the proposed firmware-first plan in Draft PR #24 and the independent MIDI port-enumeration changes in Draft PR #22.
+
+This is a repository source audit. It is not a physical FM-1 test, a vendor-target build, or proof that the stock firmware's physical control map is known.
+
+## 3. Current implementation facts
+
+### 3.1 Already shared between WebPlayer and portable firmware
+
+The repository documents and tests shared C implementations for:
+
+- scale/key quantization;
+- absolute-note pitch slew / retune;
+- voiced-confidence hysteresis and octave-jump guard;
+- dual-head time-domain pitch shifting;
+- input gain, high-pass, gate/expander and compressor;
+- four-band EQ;
+- sequence timing, BPM/swing, loop advance and tie/rest resolution.
+
+The WebPlayer calls the shared C core through WebAssembly; the portable firmware adapter calls the same core natively. This is the correct foundation. Do not fork these algorithms into separate JavaScript and firmware implementations.
+
+### 3.2 Known parity gaps — must remain visible
+
+| Capability | Current source status | Firmware policy |
+|---|---|---|
+| YIN F0 estimator / candidate selection | Browser AudioWorklet implementation; not in portable firmware adapter | Mark HOST-ONLY / NOT PORTED until a shared or target-validated estimator exists |
+| Output gain and hard peak ceiling | WebPlayer-side implementation; not in shared DSP core | Do not claim parity; port and test before feature-complete firmware |
+| Robot / telephone / feedback character effects | WebPlayer-side implementation; not in portable firmware adapter | Expose as unavailable or host-required until implemented and tested |
+| Microphone/file capture, monitor and recording | Browser platform adapter; physical audio path not verified | Separate audio-HAL workstream; never imply BLE MIDI transports audio |
+| Physical 27-key mapping | WebPlayer has 27 visual keys; physical note map not verified | Preserve all 27 keys as musical input; confirm note/velocity/down/up mapping in F0 |
+| Physical encoders, buttons and TFT | UI semantics are specified, but target HAL and actual device mapping are not verified | Do not hard-code guessed hardware IDs |
+| USB-MIDI and BLE-MIDI firmware adapters | Stock BLE MIDI host observations exist; custom firmware transport implementation is not established | Validate USB and BLE independently; stock behavior is not proof of custom firmware support |
+| Native iOS/CoreMIDI host | Separate planned integration | Show host/transport status explicitly; do not imply ordinary iOS Safari has Web MIDI |
+
+### 3.3 WebPlayer surface and functional areas
+
+The current WebPlayer source exposes these control areas:
+
+- HOME
+- PITCH
+- INPUT
+- ENV
+- EQ
+- FX
+- ECHO
+- SCALE
+- MIDI
+- ARP
+- SEQ
+
+It also contains:
+
+- four context-sensitive knobs;
+- MASTER, SELECT, PRESETS and ALGORITHM encoders;
+- octave down/up;
+- SAVE;
+- PLAY/STOP and REC;
+- microphone/lavalier or audio-file source selection;
+- input-device selection;
+- key/root and scale selection;
+- MIDI connect and independent MIDI IN / MIDI OUT selection in the PR #22 draft;
+- bypass, monitor and feedback toggles;
+- audio output route selection;
+- a 27-key musical keyboard;
+- audio meters, clipping, pitch/frequency/confidence/target telemetry and diagnostic status;
+- 12 factory preset definitions and four user slots in the current WebPlayer code;
+- sequence controls for BPM, swing, length and loop.
+
+A control or page appearing in the HTML is not proof that its underlying DSP function is complete. The parity matrix must distinguish control surface, state handling, actual processing, host dependency and test evidence.
+
+## 4. Required discoverability model on the physical FM-1
+
+### 4.1 The operator must never be blind
+
+Every display page must show, at minimum:
+
+1. page name and page position (for example `PITCH 2/8`);
+2. the four active KNOB1–KNOB4 assignments, with short but unambiguous parameter names;
+3. the current value and unit for the focused parameter;
+4. which encoder/button action changes, selects, confirms or exits;
+5. the active preset/slot and an unsaved-change marker where applicable;
+6. transport and audio status relevant to that page;
+7. a visible unavailable/host-required state for anything not executable on-device.
+
+No parameter may be editable through an encoder while its name and current value are hidden.
+
+### 4.2 Context help and control legend
+
+Provide a discoverable control-help view reachable from a clearly labelled action (for example a long-press on SELECT only if the physical event supports it and the display explicitly advertises it). The help view must list the actual control names and their current context:
+
+- MASTER — output level;
+- SELECT — focus/navigation; press to confirm;
+- PRESETS — browse preset slots; press to load;
+- ALGORITHM — choose an available algorithm; press to confirm;
+- KNOB1–KNOB4 — the four parameters currently shown on screen;
+- OCT− / OCT+ — shift the musical target-key range;
+- FX, SEL, ENV, LFO, EDIT, GLO, HOME, SAVE, ARP, SEQ, PLAY/STOP and REC — current function and availability.
+
+Do not rely on hidden long-presses, undocumented double-clicks or remembered combinations. If a gesture exists, show it in the UI and include it in the control test.
+
+### 4.3 Consistent navigation
+
+Use one consistent model throughout:
+
+- SELECT encoder rotates focus / list selection.
+- SELECT press confirms or enters edit mode.
+- HOME returns to the live-performance page.
+- A page button opens its named page.
+- KNOB1–KNOB4 edit the four labelled parameters shown on the current page.
+- PRESETS browses; press loads; SAVE writes only to a user slot after explicit confirmation.
+- MASTER always controls the final output trim and is never silently reassigned.
+- OCT− / OCT+ affect the musical target range only.
+- PLAY/STOP and REC have separate, visible running/recording states.
+
+The final physical behavior must be reconciled with the actual F0 hardware map. This is the required semantic UI contract, not a claim that the current stock buttons have already been verified.
+
+### 4.4 27-key rule
+
+All 27 physical keys remain musical input in every mode. They must not become menu shortcuts, page selectors, confirmation keys or diagnostic hotkeys. Key-down and key-up are separate events; held-note ownership must be preserved through source changes and reconnects.
+
+### 4.5 Diagnostic visibility
+
+Diagnostics must not cover or disable the musical keybed. On the physical display, diagnostics should be a compact status page or a non-blocking status strip. At minimum show:
+
+- audio input present / absent;
+- input level and clipping;
+- pitch detected / unvoiced and confidence;
+- target note and correction state;
+- bypass and monitor state;
+- MIDI IN and MIDI OUT independently;
+- connection generation/reconnect state where available;
+- preset slot and unsaved state;
+- errors and unavailable capabilities.
+
+## 5. Initial page-to-feature access matrix
+
+This table is the minimum navigation contract. Parameter labels and ranges must ultimately come from the shared machine-readable parameter registry, not duplicate hard-coded UI strings.
+
+| Page / action | WebPlayer function area | Firmware access requirement | Current implementation caveat |
+|---|---|---|---|
+| HOME | live input, pitch/target, levels and main controls | live overview with status and four labelled primary controls | display/HAL not yet integrated |
+| PITCH | retune, flex, humanize, vibrato | all four parameters editable and values visible | shared pitch core exists; F0 estimator still browser-only |
+| INPUT | source, input gain, output level, input device | input status/settings where hardware supports them; host-only source selection explicitly labelled | physical audio path unverified |
+| ENV | gate threshold, compressor threshold/ratio/makeup | all implemented dynamics parameters reachable with units | shared dynamics core exists; exact spec coverage must be checked |
+| EQ | high-pass, low-mid, presence, air | all four bands reachable with current values | shared EQ core exists |
+| FX | effect/character controls | expose each actual implemented effect; show unavailable items rather than dead controls | character effects are not at firmware parity |
+| ECHO / LFO | delay/echo and modulation controls | separate named parameter groups; never imply LFO controls are active if they are not | current WebPlayer page mapping reuses controls; feature implementation needs audit |
+| SCALE | root, scale, correction controls | key/scale selection with explicit labels | shared quantization core exists |
+| MIDI | MIDI input/output and routing status | show IN and OUT independently, selected endpoint and connection state | PR #22 improves WebPlayer selectors; physical firmware adapters unverified |
+| ARP | arpeggiator page | visible NOT IMPLEMENTED / HOST REQUIRED until actual arpeggiator exists | current WebPlayer code explicitly reports ARP not implemented |
+| SEQ | BPM, swing, length, loop, step playback | sequence editor/status and start/stop; every control must have a visible value | shared timing and tie/rest core exists; full editor/control parity must be verified |
+| PRESETS | 12 factory + 4 user slots in current app | browse all 16; protect factory slots; show selected name/slot and unsaved state | current WebPlayer persistence is browser localStorage, not device storage |
+| SAVE | save working state | explicit user-slot save, confirmation and power-safe storage | hardware persistence format not yet validated |
+| ALGORITHM | clean/robot/telephone selection | show available modes and disable unsupported modes visibly | WebPlayer mode selection exists; effects not all portable |
+| MASTER | final output level | always visible, independent of page | output clamp/ceiling not shared yet |
+| OCT− / OCT+ | musical keybed range | octave shift only; keybed stays musical | physical mapping unverified |
+| PLAY/STOP | audio engine start/stop | visible engine state and deterministic stop cleanup | target audio HAL unverified |
+| REC | recording | show recording state, destination and capability | browser recording exists; firmware record path unverified |
+| BYPASS / MONITOR / FEEDBACK | audio routing and effect safety controls | independent status and explicit on/off feedback | hardware audio path unverified |
+| AUDIO ROUTE | system/speaker/Bluetooth route selection | host-managed routing marked HOST CONTROLLED; never pretend FM-1 chooses phone route | browser/OS-specific |
+| DIAGNOSTICS | meters, F0, confidence, MIDI/audio status | compact status view; never obscure keybed or hide errors | diagnostics exist in WebPlayer; target telemetry not integrated |
+
+## 6. Shared feature registry — required fields
+
+Before the firmware UI grows, define one machine-readable registry (JSON or equivalent schema) with these fields for every feature and parameter:
+
+- stable semantic ID;
+- display label and short label;
+- data type;
+- canonical unit;
+- minimum, maximum, step and default;
+- validation/clamping rule;
+- persistence scope (volatile, preset, global);
+- owning subsystem;
+- WebPlayer availability;
+- portable-core availability;
+- firmware availability;
+- host-required flag and reason;
+- MIDI protocol/version mapping, if any;
+- page/group and encoder assignment metadata;
+- read/write permissions and safe update/coalescing policy;
+- test-vector identifier and acceptance status.
+
+The registry must generate or validate both C and JavaScript representations. Until generation exists, CI must compare both representations and fail on missing IDs, mismatched ranges/defaults or unmapped visible controls.
+
+## 7. Mandatory CI and review gates
+
+A firmware or UI PR must not be accepted as feature-complete unless CI can demonstrate:
+
+1. Every WebPlayer page and control ID is classified in the registry.
+2. Every parameter has a firmware route, or a visible HOST REQUIRED / NOT IMPLEMENTED / HARDWARE NOT VERIFIED disposition.
+3. Every physical button/encoder semantic action has a test; unknown hardware IDs remain explicitly unverified.
+4. Every page displays all four active knob labels and values.
+5. Every parameter can be reached without using the 27-key musical keyboard as a menu.
+6. Factory preset slots cannot be overwritten by SAVE.
+7. User preset save/load round-trips the full versioned parameter snapshot.
+8. Unsupported modes cannot display a false ACTIVE state.
+9. MIDI IN and MIDI OUT are independent and have separate connection/error states.
+10. Audio source, monitor, bypass, feedback, recording and output routing are represented independently.
+11. Shared DSP behavior is tested with the same deterministic vectors in native C and WebAssembly.
+12. The report lists all remaining parity gaps; zero unclassified controls is required, but zero unimplemented features is not required until the relevant product stage.
+
+Add a generated CI artifact named `feature-parity-report` listing each feature, current status, firmware route, WebPlayer route and test evidence.
+
+## 8. Implementation order from this audit
+
+1. Freeze this F1 inventory against the WebPlayer source.
+2. Add the machine-readable feature/parameter registry and validate it in CI.
+3. Add a firmware display/navigation model that renders registry metadata, not hand-written labels.
+4. Add a complete control-help/legend view and visible unavailable states.
+5. Extend the parity test so every WebPlayer control/page has a classification and a firmware access route.
+6. Port the remaining shared DSP gaps in a measured order; do not promise hardware execution before profiling.
+7. Only after the F0 hardware/recovery gate, bind semantic controls to verified FM-1 hardware events.
+8. Run the same feature and parameter vectors against WebPlayer and native firmware core.
+
+## 9. Explicit non-claims
+
+- This document does not claim that a vendor-specific FM-1 firmware image exists.
+- It does not claim the actual FM-1 MCU, RAM/flash budget, display driver, audio codec, USB descriptors or bootloader are known.
+- It does not claim all WebPlayer UI controls currently perform complete DSP processing.
+- It does not claim the physical encoder/button map has been captured.
+- It does not authorize flashing, merging, release, license changes or overwriting stock firmware.
+
+The first release gate is not &quot;the screen lights up&quot;. It is &quot;the operator can discover every available function, see what each control will do, and distinguish implemented, host-only and unavailable features without guessing&quot;.
+</code></pre></section>
+<section><h2>docs/architecture/FIRMWARE_FIRST_FEATURE_PARITY_PLAN.md</h2><pre><code># FM Tune — Firmware-first development and feature-parity contract
+
+Date: 2026-12-20  
+Project: FM Tune / FM1UNE  
+Status: architecture proposal; no target firmware or hardware changes authorized.
+
+## 1. Product rule: firmware must not be a reduced webplayer
+
+The WebPlayer is the functional reference implementation and feature inventory. The physical FM-1 has a smaller display and a different interaction model, but that is a presentation/input constraint, not permission to remove product capabilities.
+
+FM Tune therefore has one authoritative feature/parameter model shared by:
+- the portable firmware engine and physical FM-1 interface;
+- the WebPlayer host and diagnostic interface;
+- the future native iOS/CoreMIDI host;
+- DAW-facing MIDI adapters.
+
+The firmware and WebPlayer may present different layouts. They must not maintain separate definitions of what the product can do.
+
+**Parity invariant:** every user-visible WebPlayer feature must have a documented firmware disposition: (a) implemented on the FM-1, (b) available through a connected host, (c) intentionally host-only with a documented reason, or (d) not yet implemented. No feature may silently disappear from the firmware UI.
+
+## 2. Lessons carried forward from Moog55
+
+The first Moog firmware experience exposed a capability mismatch: the WebPlayer showed a richer control set than the physical firmware. Some panel controls remained local-only; the event path and host integration had been developed in separate increments, so the firmware did not expose the same functions.
+
+FM Tune must prevent that structurally:
+1. Build the portable engine and event/router contracts before device-specific UI wiring.
+2. Maintain a single parameter/feature registry with stable IDs, ranges, units, defaults, persistence rules and MIDI mapping metadata.
+3. Route every physical encoder, button and key through the same normalized event model used by host input.
+4. Route every UI/host parameter change through the same state model used by firmware.
+5. Define state snapshots, generation/revision and RESYNC before claiming reliable reconnect or two-way state synchronization.
+6. Require feature-parity evidence before calling a firmware build functionally complete.
+7. Treat screen layout as a navigation/view problem, not a feature-subtraction mechanism.
+
+## 3. Shared product model
+
+### 3.1 Parameter registry
+
+Each parameter/feature entry must define:
+- stable semantic ID (not just a screen label or raw CC number);
+- type, range, units, default and validation/clamping rules;
+- current value and authoritative owner;
+- persistence scope (volatile, preset, global);
+- host/firmware availability;
+- MIDI mapping by version/profile;
+- UI label, grouping, edit method and feedback behavior;
+- whether the parameter is safe to coalesce under high-rate updates.
+
+Do not encode feature meaning only in C enums, JavaScript labels, or a MIDI CC table. Generate or validate C/JS representations from one machine-readable schema where practical. If generation is not yet available, add parity tests that compare the two representations.
+
+### 3.2 Event model
+
+All input must normalize into one event envelope containing:
+- source and transport identity (physical key, encoder/button, USB MIDI, BLE MIDI, WebPlayer, native iOS host);
+- source/session generation;
+- MIDI channel and message type where applicable;
+- semantic control/event ID and raw data;
+- timestamp and ordering metadata;
+- note ownership / release identity;
+- echo/origin metadata.
+
+The router owns arbitration, note lifetime, duplicate/echo policy, source-scoped panic and reconnect reconciliation. Transport adapters only parse/serialize and report link state. DSP must not parse BLE packets or know UI widget details.
+
+### 3.3 State synchronization
+
+Implement explicit protocol state:
+- protocol and schema version;
+- session/connection generation;
+- monotonically increasing state revision;
+- full-state snapshot and acknowledgement;
+- stale-generation/stale-revision rejection;
+- RESYNC request/response;
+- source-scoped cleanup of incomplete multi-message values (e.g. 14-bit CC pairs);
+- explicit no-echo handling for state received from the host.
+
+On reconnect, do not reuse an old port identity, sequence counter or state buffer as though it belonged to the new session. Clear session-owned transient state and establish a new handshake before accepting incremental updates. This is specifically intended to prevent the stale-generation/buffer/port-ID problem previously encountered in Moog55.
+
+## 4. Firmware-first staged sequence
+
+### F0 — Hardware and recovery baseline (no flashing)
+
+Record the actual FM-1 hardware revision and stock V16 behavior. Preserve all known-good stock behavior. Identify USB descriptors/VID/PID, BLE service/characteristic, MCU/SDK evidence if obtainable, flash layout and vendor update mechanism. Establish a verified backup and a recovery route before any write operation.
+
+**Exit gate:** hardware identity and a credible recovery procedure are documented and independently reviewed. If not, firmware remains unflashed.
+
+### F1 — Feature inventory and parity contract
+
+Freeze the WebPlayer's current feature inventory as the reference baseline. Inventory every control, page, parameter, preset action, audio function, diagnostic, MIDI operation and host-dependent capability. Map each item to:
+- portable engine/service;
+- physical FM-1 control and screen route;
+- WebPlayer route;
+- native iOS/CoreMIDI host route;
+- DAW route;
+- tests and acceptance evidence.
+
+The small FM-1 display must use pages, focus, encoder navigation, context actions and status views to expose the full feature set. It may show fewer values simultaneously, but it must not omit access to a feature. The 27 piano keys always remain musical input; do not repurpose them as menu shortcuts.
+
+**Exit gate:** no unclassified WebPlayer feature; every not-yet-supported item has an explicit status and implementation stage.
+
+### F2 — Portable firmware core (host-buildable first)
+
+Build and test the portable C core without depending on the FM-1 screen or vendor SDK:
+- normalized event model and source ownership;
+- central MIDI router and echo prevention;
+- note allocator/held-note ownership and panic recovery;
+- parameter/state registry;
+- preset serialization and validation;
+- DSP/audio processing interfaces;
+- state synchronization and RESYNC;
+- diagnostics and error reporting.
+
+Use host-native unit tests, sanitizers, C/C++ header compatibility and deterministic test vectors. The core must expose complete state to both firmware UI and WebPlayer adapters.
+
+**Exit gate:** portable core tests pass, event/state contracts are versioned, and feature registry matches the F1 inventory.
+
+### F3 — Physical FM-1 firmware integration
+
+Only after F0 and F2:
+- add the verified hardware HAL and USB/BLE adapters;
+- connect all 27 keys, encoders, buttons and display to the shared model;
+- expose every feature through a navigable screen flow;
+- implement independent master/audio routing and explicit monitoring/bypass status;
+- implement persistent preset operations only through validated storage boundaries;
+- provide boot status, diagnostics, safe panic and connection feedback.
+
+The FM-1 display is a compact control surface for the full engine, not a separate limited instrument. Include an explicit feature-access map in the UI tests.
+
+**Exit gate:** every feature in the F1 matrix is reachable or explicitly host-only; no dead controls; no hidden engine features without a documented access path.
+
+### F4 — Automated parity and protocol verification
+
+Run the same behavioral test vectors against:
+- portable firmware core;
+- WebPlayer state/parameter adapter;
+- native host protocol adapter when available.
+
+Test parameter defaults/ranges, preset round-trips, note-on/off, overlapping notes, source isolation, CC123, echo loops, reconnect, stale snapshots, RESYNC, queue saturation and panic. Add a machine-readable parity report to CI.
+
+**Exit gate:** no unexplained behavior divergence between WebPlayer and firmware for shared features.
+
+### F5 — Transport integration, independently
+
+Validate each transport as its own acceptance lane:
+- BLE-MIDI packet parser, timestamp/framing and writes;
+- USB-MIDI descriptors, endpoints, enumeration and class compliance;
+- disconnect/reconnect and stale-note cleanup;
+- independent IN and OUT routing;
+- source ownership and feedback suppression.
+
+The stock V16 owner tests already demonstrate physical BLE note input to a host and bidirectional note triggering in the tested MIDI Connect host when IN and OUT are both enabled/routed. This is evidence for the tested stock-V16 host path, not proof that custom firmware's adapters are implemented or that every physical control mapping is known.
+
+**Exit gate:** transport-specific tests and physical captures pass separately. Do not infer USB support from BLE support.
+
+### F6 — iPhone native host and WebPlayer integration
+
+Ordinary iOS Safari/Chrome does not expose Web MIDI in the tested environment. A native iOS host using CoreMIDI (with BLE MIDI and, if validated, USB MIDI) must provide the device endpoints to the WebPlayer through a defined bridge. Keep the bridge API narrow and versioned.
+
+The native host must:
+- enumerate input and output separately;
+- expose stable endpoint identities for the active session;
+- send/receive MIDI without routing loops;
+- provide reconnect generations and state resync;
+- surface audio input/output capability separately from MIDI;
+- preserve the WebPlayer feature model and diagnostics.
+
+Apple documents CoreMIDI as the iOS API for hardware MIDI endpoints and BLE-MIDI peripherals. Do not equate this with browser Web MIDI support.
+
+**Exit gate:** real iPhone test for IN and OUT independently, then combined; reconnect, latency and audio routing recorded.
+
+### F7 — GarageBand and other DAW acceptance
+
+GarageBand iPhone is a compatibility target, not the owner of the FM Tune feature set. Apple documents connecting Bluetooth MIDI devices to play and control GarageBand Touch Instruments. That establishes a supported controller-input path. It does not establish that GarageBand offers arbitrary MIDI note output back to the FM-1 or full bidirectional DAW control.
+
+Therefore:
+- test FM-1 → GarageBand as controller input;
+- verify which buttons/CCs GarageBand actually recognizes;
+- treat GarageBand → FM-1 general MIDI output as unsupported until a real supported path is demonstrated;
+- use the FM Tune native CoreMIDI host or another DAW with explicit MIDI output for full bidirectional validation;
+- test audio recording/monitoring separately from MIDI control.
+
+**Exit gate:** a capability matrix by host and direction, with no generalized claims based on one application.
+
+### F8 — Release candidate and flash authorization
+
+Before any firmware write:
+- exact target build, commit, compiler/toolchain and binary hash;
+- verified backup and restore/recovery instructions;
+- hardware revision and bootloader compatibility;
+- memory/stack/CPU/audio deadline measurements;
+- independent code/security/license review;
+- complete F0–F7 evidence and explicit owner approval.
+
+No flash, merge to main, release or license change is implied by this plan.
+
+## 5. Display and feature parity requirements
+
+The 240×240 display is allowed to be compact, not incomplete.
+
+Required UI behavior:
+- every shared feature has a reachable page or action;
+- a consistent navigation model across pages;
+- visible current mode, selected parameter and edit value;
+- clear indication when a parameter is host-controlled or unavailable on-device;
+- clear MIDI IN/OUT state and selected route;
+- audio input, monitor, bypass and output status separated;
+- preset name/slot and unsaved-change indicator;
+- nonblocking diagnostics, with the piano keyboard remaining musical input;
+- no hidden dependency on a WebPlayer screen to access a core firmware capability.
+
+A feature parity report must list each feature, its firmware screen/action, WebPlayer control, MIDI representation (if any), and automated/physical test.
+
+## 6. GarageBand boundary
+
+GarageBand compatibility must be tested as a host-specific integration layer. The FM-1 firmware must not be constrained to GarageBand's control subset. Core MIDI and BLE-MIDI are system transport capabilities; GarageBand's user-facing feature set is a separate application capability boundary.
+
+The firmware should expose standard, documented MIDI behavior and optional profile mappings. Host-specific translations belong in the host adapter, not in the core DSP or event router.
+
+## 7. Immediate implementation order
+
+1. Produce the F1 WebPlayer feature inventory and parity matrix.
+2. Freeze the shared parameter registry and normalized event contract.
+3. Audit current FM Tune firmware/runtime and WebPlayer implementations against those contracts.
+4. Implement missing portable core/router behavior with host tests.
+5. Add display navigation and physical control mapping against the same registry.
+6. Add BLE and USB HALs as independently validated adapters.
+7. Build the native iPhone CoreMIDI host/bridge.
+8. Test GarageBand input, then other DAWs and full bidirectional hosts.
+9. Only then consider a flashable candidate, subject to F0 recovery and explicit approval.
+
+## 8. Acceptance principle
+
+A firmware build is not feature-complete merely because it boots, plays notes or displays a few parameters. It is feature-complete only when it implements the shared FM Tune feature contract, exposes all applicable features through the FM-1 control/display model, passes parity tests against the WebPlayer, and passes its transport/host acceptance tests.
+
+## 9. External platform references
+
+- Apple GarageBand for iPhone — Bluetooth MIDI devices can play and control Touch Instruments: https://support.apple.com/en-by/guide/garageband-iphone/chse356a0321/2.3.18/ios/26
+- Apple CoreMIDI — system API for communication with hardware MIDI devices: https://developer.apple.com/documentation/CoreMIDI
+- Apple MIDI Bluetooth — BLE MIDI peripheral input/output and iOS automatic reconnection behavior: https://developer.apple.com/documentation/coremidi/midi-bluetooth
+
+</code></pre></section>
+<section><h2>docs/architecture/MULTI_SOURCE_LIVE_AUDIO_INPUT_ARCHITECTURE.md</h2><pre><code># FM Tune — multi-source live-audio input architecture
+
+Date: 2026-12-21  
+Workstream: firmware-first / live pitch correction  
+Status: engineering contract; hardware-specific USB audio support remains unverified
+
+## 1. Product requirement
+
+FM Tune is a live audio pitch-correction instrument. A USB-C lavalier is one supported use case, not the architecture's assumed or exclusive input. The system must accept live audio from the iPhone's selected input, a USB-C microphone/receiver, a class-compliant USB audio interface (including older interfaces where compatible), and a future direct FM-1 USB-host audio path if the device hardware and SDK permit it.
+
+The preferred everyday setup is deliberately simple: **iPhone + FM-1 + FM Tune**. External audio interfaces are compatibility options, not mandatory equipment. Do not require a separate sound card when the iPhone can provide a usable audio input.
+
+## 2. Equal-status input profiles
+
+These profiles are peers at the product/API level. Their implementation status may differ until each transport is validated.
+
+| Profile ID | Physical/logical source | First intended owner | Firmware/WebPlayer handling | Status |
+|---|---|---|---|---|
+| `PHONE_INPUT` | iPhone built-in mic or iOS-selected input | iPhone | Native iOS audio capture / supported WebPlayer capture; send processed audio to output | Host path; Safari getUserMedia was observed working |
+| `USB_C_MIC` | USB-C lavalier or USB-C wireless receiver | iPhone or USB host | Treat as ordinary selected USB audio input; do not special-case the brand/type | Host enumeration and route selection required |
+| `USB_AUDIO_IF` | Class-compliant USB audio interface, old or new | iPhone or compatible USB host | Negotiate actual device format; convert to canonical DSP format | Compatibility depends on interface, power and iOS support |
+| `FM1_USB_HOST` | USB audio peripheral connected to FM-1 as USB host | FM-1 | USB host + UAC driver + bounded DMA/ring-buffer adapter | Hardware/SDK capability NOT VERIFIED; do not claim implemented |
+| `FILE_TEST` | Audio file / deterministic fixture | WebPlayer or host test harness | Feed the same DSP input contract for repeatable tests | Host/test path |
+
+A USB-C connector alone does not determine host/peripheral role or guarantee USB Audio Class support. A passive splitter is not a valid assumption for sharing one USB-C port. A powered hub may be required for power and topology, but is not part of the minimum iPhone + FM-1 promise.
+
+## 3. Signal-flow separation
+
+Audio and MIDI are independent planes:
+
+- **Audio plane:** microphone / audio interface / file → input adapter → format normalization → bounded audio queue → shared pitch analysis and correction DSP → output protection → audio output.
+- **Control plane:** FM-1 keys, encoders and buttons / iPhone UI → normalized semantic events → parameter/state model → DSP parameter snapshot and host feedback.
+- **MIDI plane:** USB MIDI or BLE MIDI transports control and note events only. BLE MIDI does not carry microphone audio.
+
+The same pitch-correction DSP must process audio regardless of source. Do not fork separate autotune algorithms for a USB-C lavalier, phone microphone and audio interface.
+
+## 4. Canonical DSP input contract
+
+The platform-specific adapter owns device discovery, permission prompts, host/peripheral negotiation, clock handling and transport errors. It must deliver bounded PCM blocks to a platform-neutral DSP interface with explicit:
+
+- source profile and source instance identifier;
+- sample rate, channel count, sample representation and frame count;
+- monotonic capture timestamp or sample counter;
+- discontinuity / overrun / underrun flags;
+- channel layout and input gain metadata;
+- input-present, permission, and stream-running state.
+
+The adapter must not silently resample, downmix or change latency. Any conversion must be explicit, measured and reported in telemetry. DSP code must not call USB, CoreAudio, Web APIs, filesystem, UI or MIDI APIs.
+
+## 5. Real-time rules
+
+1. Audio callbacks perform bounded copy/conversion only; no allocation, locks, logging, file I/O, network or UI calls.
+2. Use preallocated, bounded queues or DMA buffers. Define overflow behavior and count every dropped block.
+3. The DSP consumes blocks with explicit frame counts and sample rates; never assume 48 kHz just because one iPhone test used it.
+4. Sample-rate conversion and channel mapping are explicit stages with deterministic tests.
+5. Audio input selection is independent of MIDI IN/OUT selection.
+6. Monitor, bypass and output routing are separate states. Bypass must be click-safe.
+7. Input clipping and output peak protection remain active regardless of monitor state.
+8. Source changes increment an audio-session generation, flush stale queued blocks and reset pitch-tracker history to avoid carrying an old note into a new source.
+9. If the FM-1 target cannot meet worst-case block deadlines, use the iPhone as audio host for that profile. Do not hide overload by increasing latency indefinitely.
+
+## 6. Firmware-first implementation sequence
+
+### A0 — portable audio ingress contract
+- Add source-profile identifiers and stream-format/status structures in portable C.
+- Add validation for malformed descriptors and source transitions.
+- Add deterministic host tests for valid/invalid formats, generation changes and discontinuity handling.
+- No vendor SDK or device assumptions.
+
+### A1 — shared DSP integration
+- Connect normalized input blocks to the existing shared DSP core.
+- Port or replace the browser-only YIN F0 estimator with a portable implementation and parity vectors.
+- Add end-to-end fixtures: sine, vibrato, noisy voice, unvoiced speech, octave-jump challenge and abrupt source change.
+- Measure algorithmic latency and worst-case processing time.
+
+### A2 — iPhone-host audio path
+- Native iOS/CoreAudio host owns microphone permission and input selection.
+- USB-C lavalier, wireless receiver, built-in microphone and compatible USB interface appear as selectable system inputs where iOS exposes them.
+- FM-1 controls the same parameter registry through BLE MIDI or a native bridge.
+- WebPlayer remains available as a host UI/reference, but ordinary iOS Safari's missing Web MIDI API must be represented honestly.
+
+### A3 — direct FM-1 USB audio path
+- Blocking hardware gate: verify exact board/SoC, USB controller role, host stack, USB Audio Class support, power budget, DMA and audio output route.
+- Verify class-compliant USB microphone/interface enumeration and actual PCM streaming.
+- Implement only after the hardware/SDK proof; do not infer support from the USB-C socket or another custom firmware project.
+- Keep the same canonical DSP input contract as A2.
+
+### A4 — external interface compatibility
+- Test at least one class-compliant older audio interface if available.
+- Record supported sample rates, channels, power draw, enumeration behavior, latency and dropout rate.
+- Unsupported devices must fail visibly with a useful status, not appear connected while silent.
+
+## 7. User-facing behavior and parity
+
+Every audio source page must show:
+- selected source and device name;
+- host owner (iPhone or FM-1);
+- permission / connected / streaming / unavailable status;
+- sample rate and channel count when known;
+- input meter and clipping;
+- pitch detected / unvoiced, confidence and target note;
+- monitor, bypass and output status;
+- explicit reason when a route is host-only or hardware-unverified.
+
+The FM-1's 27 keys remain musical input in every mode. Audio-source navigation must use the existing encoder/button/page model, never repurpose piano keys.
+
+The WebPlayer and firmware use the same source-profile IDs, parameter IDs and status vocabulary. The display may show less at once but must provide a discoverable route to every setting and status.
+
+## 8. Acceptance gates
+
+- [ ] All five source profiles are represented in the shared model.
+- [ ] USB-C lavalier is not hard-coded as the only or default input type.
+- [ ] iPhone built-in mic path works without an external audio interface.
+- [ ] Compatible USB-C lavalier / wireless receiver can be selected when iOS exposes it.
+- [ ] USB audio interface is optional and its compatibility is reported per device.
+- [ ] Audio and MIDI IN/OUT can be configured independently.
+- [ ] Source changes flush stale blocks and reset analysis safely.
+- [ ] Identical fixture vectors produce equivalent shared DSP results across native and WASM builds.
+- [ ] Direct FM-1 USB-host audio is labelled HARDWARE NOT VERIFIED until measured on the exact board/SDK.
+- [ ] No firmware flash, stock firmware overwrite or release occurs before recovery and explicit authorization.
+
+## 9. Explicit non-claims
+
+- This contract does not prove stock FM-1 V16 supports USB audio input.
+- It does not prove the FM-1 USB-C port can operate as a USB host.
+- It does not prove every USB-C lavalier or legacy audio interface is compatible with every iPhone.
+- It does not define an assumed FM-1 sample rate, buffer size, CPU budget or USB power budget.
+- It does not authorize hardware flashing or change the project's licensing.
+</code></pre></section>
+<section><h2>docs/AUV3_GARAGEBAND_INTEGRATION.md</h2><pre><code># FM1U AUv3 and GarageBand integration plan
+
+## Objective
+Deliver FM1U as a native iOS Audio Unit Extension that can be inserted into a GarageBand vocal/audio track as an effect. The browser WebPlayer remains independently usable; it is not embedded as an AU and does not become an AU merely by running in Safari or Chrome.
+
+## Three product tracks
+1. **FM1U Live Media Player** — standalone browser application for capture, tuner/analysis, live controls, vocal processing and recording/export.
+2. **GarageBand integration** — separate MIDI, recording workflow, transport and eventual host-audio adapters. MIDI is control data, not vocal audio.
+3. **FM1U Audio Unit** — native iOS Audio Unit Extension for GarageBand and other AUv3 hosts. The initial target is a Voice Processor Effect because the primary use case is processing a live vocal/audio track.
+
+**Shared DSP** is a cross-cutting library, not a fourth product. The AUv3 extension requires a containing iOS app target for packaging/signing, but that container is not a separate FM1U product. Platform-specific audio I/O, UI, MIDI and lifecycle code remains in adapters.
+
+## GarageBand workflow target
+- Create or open a GarageBand project.
+- Add an Audio Recorder / vocal track.
+- Open Track Controls → Plug-ins &amp; EQ → Edit → Audio Unit Extensions.
+- Select FM1U Voice Processor.
+- Adjust key, scale, retune, flex, humanize, vibrato, formant and mix parameters in the AU view.
+- Record the processed track in GarageBand.
+
+Apple documents this Audio Unit Extensions insertion flow for GarageBand on iPhone. Exact UI labels can vary by GarageBand/iOS version.
+
+## AU component design
+**First component: effect (aufx)**
+- One mono-compatible input bus and one output bus; support stereo when available.
+- In-place processing when safe, otherwise separate output buffer.
+- No allocations, locks, file I/O, logging or UI work in the render callback.
+- Parameter tree with stable identifiers and bounded values.
+- Host automation and preset/state restoration.
+- Bypass must be click-safe and deterministic.
+- Report latency and tail time accurately.
+- Silence-safe startup: no microphone monitoring or standalone capture is started by the extension itself; GarageBand supplies the audio input.
+
+**Optional later component: instrument (aumu)**
+Only add this if a useful FM1U tone/reference instrument is required. Do not make the vocal effect depend on an instrument component.
+
+## Parameter contract v1 proposal
+| Parameter ID | Name | Range | Default |
+|---:|---|---:|---:|
+| 0 | Key | 0–11 | 0 |
+| 1 | Scale | 0–2 | 0 |
+| 2 | Retune | 0–127 | 24 |
+| 3 | Flex | 0–127 | 48 |
+| 4 | Humanize | 0–127 | 12 |
+| 5 | Vibrato | 0–127 | 0 |
+| 6 | Formant | 0–3 | 0 |
+| 7 | Input Trim | 0–127 | 96 |
+| 8 | Mix | 0–127 | 127 |
+| 9 | Bypass | 0–1 | 0 |
+
+These are proposed AU parameter identifiers, not final public API. Freeze identifiers before shipping presets or automation projects.
+
+## MIDI and FM-1 control boundary
+- AU parameter automation is the reliable first control contract.
+- The FM-1 can send MIDI CC/Note data to compatible hosts, but GarageBand's ability to route arbitrary external CC messages to third-party AU effect parameters must be verified on a real iPhone/iPad.
+- Do not claim that a MIDI controller can directly automate every FM1U AU effect parameter until the GarageBand host test passes.
+- If GarageBand does not expose the required mapping, use a companion host workflow or a compatible AU host for MIDI-learn; do not silently substitute MIDI note data for vocal audio.
+- MIDI is control data. The vocal audio stream enters the AU through GarageBand's audio graph.
+
+## Build and signing requirements
+Native AUv3 development requires Xcode on macOS, an iOS App + Audio Unit Extension target, valid bundle identifiers, signing/provisioning, and physical-device validation. The repository can hold Swift/C++ source and project configuration, but this browser-only development session cannot truthfully claim to have built, signed, installed, or loaded the extension in GarageBand.
+
+## Verification gates
+1. Xcode build for the supported iOS deployment target.
+2. AU extension appears in GarageBand's Audio Unit Extensions browser.
+3. Mono and stereo render tests at supported sample rates and buffer sizes.
+4. No render-thread allocation/locking; CPU and memory profiling.
+5. State/preset restoration after GarageBand closes and reopens the project.
+6. Automation playback and parameter changes without zipper noise.
+7. Bypass, silence, clipping, interruption, route changes and app suspension.
+8. FM-1 USB-MIDI and BLE-MIDI tests, including disconnect/reconnect and duplicate-event handling.
+9. End-to-end vocal recording, round-trip latency measurement and listening tests.
+
+## Current status
+The WebPlayer currently has microphone/file capture, RMS/peak metering, monitor-off safety, MIDI Note On/Off and CC controls, plus a provisional YIN-based F0 display added on the feature branch. It does not yet pitch-shift audio. There is no native AUv3 target in the repository and no GarageBand test result.</code></pre></section>
+<section><h2>docs/FEATURE_PARITY.md</h2><pre><code># FM1UNE feature parity matrix
+
+Last reviewed: 2026-12-19  
+Rule: a feature is not called shared/complete until the same portable implementation is used by the WebPlayer and the firmware adapter, with native and WebAssembly tests.
+
+| Feature | WebPlayer | Firmware adapter | Canonical implementation | Status |
+|---|---|---|---|---|
+| Scale/key MIDI quantization | WebAssembly export | Native C adapter | `dsp-core/src/fm1_pitch.c` | Shared and tested |
+| Absolute target-note pitch slew / retune | WebAssembly export | Native C adapter | `dsp-core/src/fm1_pitch.c` | Shared and tested |
+| Voiced-confidence hysteresis and octave-jump guard | WebAssembly export in AudioWorklet | Native firmware runtime adapter | `dsp-core/src/fm1_pitch.c` | Shared and tested; enter/exit hysteresis plus three-frame jump confirmation |
+| Sequence BPM/swing step timing | AudioWorklet calls WASM export | Native C runtime | `dsp-core/src/fm1_sequence.c` | Shared and tested |
+| Sequence advance / loop handling | AudioWorklet calls WASM export | Native C runtime | `dsp-core/src/fm1_sequence.c` | Shared and tested |
+| Sequence tie/rest semantics | AudioWorklet calls WASM resolver | Native firmware adapter calls C resolver | `dsp-core/src/fm1_sequence.c` | Shared and tested; FX markers remain metadata |
+| YIN F0 estimation / candidate selection | JavaScript AudioWorklet | Not implemented | Web-only legacy implementation | Not at parity; shared guard only validates its output |
+| Dual-head time-domain pitch shifter | AudioWorklet calls WASM export | Native firmware runtime adapter | `dsp-core/src/fm1_pitch_shifter.c` | Shared and tested; fixed 4096-float buffer (16 KiB), 8–88 kHz sample-rate and 0.25–4.0 pitch-ratio support |
+| Input gain, 70 Hz high-pass, gate/expander and compressor | AudioWorklet calls WASM dynamics API | Native firmware runtime adapter | `dsp-core/src/fm1_dynamics.c` | Shared and tested; raw 0–127 parameter mapping is canonical |
+| Output gain and hard peak ceiling | JavaScript AudioWorklet | Not implemented | Web-only legacy implementation | Not at parity; current ceiling is a hard clamp |
+| Four-band EQ | AudioWorklet calls WASM EQ API | Native firmware runtime adapter | `dsp-core/src/fm1_eq.c` | Shared and tested: high-pass, low-mid, presence and air shelf; four biquad sections with canonical 0–127 mapping |
+| Robot / telephone / feedback effects | JavaScript AudioWorklet | Not implemented | Web-only legacy implementation | Not at parity |
+| Microphone/file capture, monitor and recording | Browser adapter | Hardware audio path unverified | Platform adapters | Platform-specific; firmware blocked on hardware facts |
+| 27-key visual control surface | Browser UI | Physical 27-key map not verified | UI/HAL adapters | Visual constraint retained; physical map unverified |
+| Firmware build / flashing | Not applicable | No verified vendor target | Hardware SDK required | Not buildable/flashable |
+
+## Verified in this branch
+
+- Strict native C11 build with `-Wall -Wextra -Wpedantic -Werror`.
+- Native unit tests for pitch quantization, absolute-note pitch slew, voiced-confidence hysteresis/octave-jump rejection, fixed-memory pitch shifting, input dynamics (HPF/gate/compressor), four-band EQ response, sequence sanitization/timing/advance/tie/rest resolution, WASM ABI wrappers and firmware runtime adapter.
+- Emscripten build of a self-contained WebAssembly module from the same C sources.
+- Node WebAssembly parity tests compare quantization, pitch ratio, pitch guard transitions, pitch-shifter, dynamics and EQ output samples, sequence timing/advance and tie/rest resolution directly against a native C reference-vector executable.
+- AudioWorklet startup fails closed if the shared WASM module or required exports are missing.
+- WebPlayer uses the shared WASM functions for scale quantization, pitch-ratio retune, voiced-confidence hysteresis/octave-jump guard, dual-head pitch shifting, input dynamics, four-band EQ and sequence timing/advance.
+- `web-player/tests/feature-parity.test.mjs` verifies that every row labelled shared has canonical C, WASM and firmware-adapter call sites.
+
+## Required migration order
+
+1. Port output trim, peak ceiling and the existing robot/telephone/feedback effects where they are appropriate for the device budget.
+2. Add recorded-voice/noise/transient fixtures and compare native C, WASM and hardware output.
+3. Only then assess whether the exact FM-1 hardware can run the complete profile; measure CPU, RAM, latency and thermal behavior.
+
+## Acceptance rule for future work
+
+Every new feature must include:
+- one portable implementation in `dsp-core/`;
+- a WebAssembly adapter used by the WebPlayer;
+- a native adapter used by firmware;
+- deterministic native and WASM tests using the same vectors;
+- explicit hardware validation status where hardware behavior is involved.
+
+A feature may be labelled &quot;Web-only&quot; during migration, but it must never be described as firmware-equivalent until the matrix and tests prove it.
+</code></pre></section>
+<section><h2>docs/FM1U_VISUAL_DESIGN.md</h2><pre><code># FM1U WebPlayer — Visual design direction
+
+Status: working proposal for joint review. This document defines visual language only; it does not change the FM-1 chassis geometry, control count, key count, or DSP behavior.
+
+## Product naming
+
+- Product: **FM1U WebPlayer**
+- Spoken name: “FM Tune”
+- Repository slug: `fm1une`
+- Use **FM1U** in the UI, documentation, and product-facing copy. Do not call this project M55 or M55 Media WebPlayer.
+
+## Physical interface constraints
+
+- Preserve the recognizable FM-1 landscape chassis and existing control positions.
+- Preserve the 27-key logical keyboard (16 white + 11 black keys).
+- Preserve the screen footprint and physical control layout; visual treatments may change.
+- This is a voice input, monitoring, pitch and vocal-effects instrument. It is not a Moog-style modular synthesizer.
+- Use original graphics and original interface styling. Hardware references are moodboard inspiration, not assets or permission to copy another manufacturer's trade dress.
+
+## Moodboard references supplied for this project
+
+Voice input:
+- RCA 44-BX / 44-A ribbon microphones: warm metal, bronze, chrome, large sculptural grille.
+- Neumann U47 / U87: nickel/chrome grille and dark microphone body.
+- Electro-Voice RE20 / Shure SM7B: matte black and charcoal broadcast microphone language.
+
+Monitoring:
+- Yamaha NS-10M: black cabinet and distinctive off-white woofer.
+- Genelec, PMC and JBL-style studio monitors: dark enclosures and restrained metal details.
+
+Processing:
+- Teletronix LA-2A: light grey/aluminium optical compressor.
+- UREI/UA 1176: brushed aluminium, dark edge details.
+- Neve-style consoles: slate-grey panels with restrained blue/red accents.
+- API-style modules: dark metal and two-tone controls.
+- Pitch/formant processors and vocoders: conceptual references only; do not reproduce Antares branding, interface, colors as a copied system, presets or implementation.
+
+## Proposed base palette
+
+The supplied RGB values are the working source of truth. Pantone references are approximate visual associations, not measured matches.
+
+| Token | RGB | Hex | Role |
+|---|---:|---|---|
+| Studio charcoal | 35, 39, 46 | `#23272E` | Main chassis / dark surfaces |
+| Brushed nickel | 198, 204, 212 | `#C6CCD4` | Metal trim, bezel, secondary controls |
+| Speaker ivory | 236, 238, 240 | `#ECEEF0` | Keycaps, high-contrast text |
+| Console slate blue | 84, 108, 134 | `#546C86` | Secondary controls, selected states |
+| Copper / VU amber | 196, 122, 66 | `#C47A42` | Meter needles, signal activity, warm highlights |
+| Signal vermilion | 196, 72, 64 | `#C44840` | Record, clip, warning and transport states |
+
+Suggested CSS tokens (draft):
+```css
+:root {
+  --fm1u-chassis: #23272e;
+  --fm1u-nickel: #c6ccd4;
+  --fm1u-ivory: #eceef0;
+  --fm1u-slate: #546c86;
+  --fm1u-copper: #c47a42;
+  --fm1u-signal: #c44840;
+
+  --key-white: #eceef0;
+  --key-black: #23272e;
+  --key-active: #c47a42;
+  --key-accent: #546c86;
+
+  --screen-bg: #171c22;
+  --screen-grid: #39434e;
+  --screen-text: #eceef0;
+  --screen-meter: #c47a42;
+  --screen-warning: #c44840;
+}
+```
+
+The keyboard should remain easy to read at the FM-1 scale. White keys should read as speaker-cone ivory, black keys as charcoal with a subtle nickel edge. Active notes should use copper/amber; reserve vermilion for warnings, clipping, recording or other explicit signal states. Slate blue should indicate selection or a secondary mode, not compete with the active-note color.
+
+## Mini-display: screen language
+
+Treat the 240 × 240 TFT as a compact hardware instrument display, not a miniature webpage. Use a dark charcoal/slate field, thin grid lines, restrained typography, high contrast, and a small number of large readouts. Prefer analog-inspired meters and microphone/speaker motifs over decorative illustrations.
+
+### Proposed screen pages
+
+1. **HOME / Voice monitor**
+   - Large input VU or peak meter.
+   - Detected pitch (when F0 detection is implemented).
+   - Current target note and key/scale.
+   - Input source and monitor state.
+   - Clear DSP status so unimplemented processing is never implied.
+
+2. **INPUT**
+   - Microphone / lavalier / file source.
+   - Input device and permission state.
+   - Input gain, RMS, peak and clipping.
+   - A small microphone capsule / grille motif, not a brand replica.
+
+3. **PITCH**
+   - Detected note and confidence.
+   - Target note or quantized scale note.
+   - Pitch deviation in cents.
+   - Retune / flex controls and correction status.
+   - Distinguish “detected” from “corrected”; do not show corrected pitch until DSP actually produces it.
+
+4. **SCALE**
+   - Root note and scale mask.
+   - A compact 12-note wheel or piano-strip visualization.
+   - Held target-key state and fallback behavior.
+
+5. **ECHO**
+   - Delay time, feedback/repeats and wet/dry.
+   - Timing display (ms or musical subdivision).
+   - Clearly label as unavailable until the echo DSP exists.
+
+6. **FX**
+   - Available vocal effects and their active/bypass states.
+   - Avoid displaying controls that do not yet affect audio.
+
+7. **MIDI**
+   - MIDI input/output connection state.
+   - Channel, incoming note and CC activity.
+   - Clear browser/OS capability limitations.
+
+## Interaction and status rules
+
+- Microphone monitoring remains OFF by default.
+- Do not silently route microphone audio to speakers or create a feedback path.
+- Red is reserved for clipping, recording/transport, or warnings; it is not a generic decorative accent.
+- The display must distinguish available, planned and inactive features.
+- The screen should remain legible on the small physical-size TFT when the full 1200 × 675 interface is scaled to a phone.
+- Do not add controls that cannot be operated through the existing FM-1 physical layout or the browser UI.
+
+## Review questions for a second opinion
+
+1. Is the six-color palette balanced, or should one accent be reduced?
+2. Which visual direction should dominate: broadcast console, classic studio processor, or microphone/monitoring equipment?
+3. Should the TFT look more like a segmented/VU instrument, a small oscilloscope, or a hybrid?
+4. Which information belongs on HOME, and which belongs on dedicated pages?
+5. Are the key colors and active states legible at phone scale?
+6. Which visual elements risk looking too close to a specific commercial product and should be made more original?
+
+This is a proposal, not a frozen design system. The palette and page layouts remain open for joint review before a full visual restyle.
+</code></pre></section>
+<section><h2>docs/FM1U_VISUAL_REVIEW.html</h2><pre><code>&lt;!doctype html&gt;
+&lt;html lang=&quot;en&quot;&gt;
+&lt;head&gt;
+&lt;meta charset=&quot;utf-8&quot;&gt;
+&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width,initial-scale=1&quot;&gt;
+&lt;title&gt;FM1U WebPlayer — Visual Review Brief&lt;/title&gt;
+&lt;style&gt;
+:root{--case:#23272e;--nickel:#c6ccd4;--ivory:#eceef0;--slate:#546c86;--copper:#c47a42;--signal:#c44840;--bg:#11151a;--panel:#1a2028;--line:#3a4653;--muted:#aab4bf}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ivory);font:15px/1.55 system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:1100px;margin:auto;padding:32px 22px 60px}h1,h2,h3{line-height:1.15}h1{font-size:clamp(32px,5vw,54px);margin:8px 0}h2{font-size:25px;margin:36px 0 14px}h3{font-size:17px;margin:0 0 8px}.eyebrow{letter-spacing:.18em;color:var(--copper);font-size:11px;font-weight:800}.lead{color:var(--nickel);max-width:780px;font-size:18px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;margin:14px 0}.swatches{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px}.swatch{border-radius:10px;overflow:hidden;border:1px solid #ffffff24;background:#141920}.color{height:74px}.swatch div:last-child{padding:10px;font-size:12px}.swatch b{display:block;font-size:13px}.muted{color:var(--muted)}code{color:#f4c38f;background:#11161d;padding:2px 5px;border-radius:4px}.device{background:linear-gradient(145deg,#313943,#20262e 60%,#171c22);border:2px solid #080b0f;border-radius:18px;padding:18px;box-shadow:0 16px 35px #0008}.device-top{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #59616b;padding-bottom:12px;margin-bottom:16px}.logo{font-size:22px;font-weight:900;letter-spacing:.14em}.screen{width:min(100%,360px);aspect-ratio:1;margin:0 auto;background:#151c24;border:9px solid #87909a;border-radius:8px;padding:16px;color:var(--ivory);font:12px ui-monospace,monospace;box-shadow:inset 0 0 20px #000}.meter{height:15px;border:1px solid #74808d;margin:8px 0 16px;background:linear-gradient(90deg,var(--copper) 0 64%,#29313a 64%)}.big{font-size:42px;font-weight:bold;color:var(--copper);margin:8px 0}.screen-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}.screen-grid div{border-top:1px solid #48525d;padding-top:7px}.keys{display:flex;height:88px;gap:3px;margin-top:16px}.keys span{flex:1;background:var(--ivory);border-radius:0 0 5px 5px}.keys span:nth-child(2n){background:#20252d;border:1px solid #87909a;max-width:14px;height:60%;margin:0 -8px;z-index:2}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.card{background:#1b222b;border:1px solid var(--line);border-radius:12px;padding:16px}.tag{display:inline-block;font-size:10px;letter-spacing:.1em;color:var(--copper);border:1px solid #8a5939;border-radius:99px;padding:3px 8px;margin-bottom:8px}table{width:100%;border-collapse:collapse;font-size:14px}td,th{text-align:left;padding:10px;border-bottom:1px solid var(--line)}th{color:var(--nickel)}ul{padding-left:20px}li{margin:6px 0}.questions li{margin:12px 0}
+&lt;/style&gt;
+&lt;/head&gt;
+&lt;body&gt;&lt;main&gt;
+&lt;div class=&quot;eyebrow&quot;&gt;PRODUCT DESIGN REVIEW · WORKING PROPOSAL&lt;/div&gt;
+&lt;h1&gt;FM1U WebPlayer&lt;/h1&gt;
+&lt;p class=&quot;lead&quot;&gt;FM Tune — an original voice-input, pitch-correction and vocal-production instrument built around the physical M-VAVE FM-1 control layout.&lt;/p&gt;
+&lt;div class=&quot;panel&quot;&gt;&lt;b&gt;Scope boundary&lt;/b&gt;&lt;p&gt;This is the FM1U WebPlayer, not the M55 Pocket or M55 Media WebPlayer. Preserve the recognizable FM-1 landscape chassis, controls and exact 27-key layout. Rework only visual language, labels, colors and mini-display graphics. The references below are inspiration, not a request to reproduce any manufacturer's product design.&lt;/p&gt;&lt;/div&gt;
+&lt;h2&gt;1. Reference language&lt;/h2&gt;
+&lt;div class=&quot;grid&quot;&gt;
+&lt;div class=&quot;card&quot;&gt;&lt;span class=&quot;tag&quot;&gt;MICROPHONE INPUT&lt;/span&gt;&lt;h3&gt;Ribbon / velocity&lt;/h3&gt;&lt;p&gt;RCA 44-BX and 44-A: sculptural grille, chrome and warm bronze, strong physical presence.&lt;/p&gt;&lt;/div&gt;
+&lt;div class=&quot;card&quot;&gt;&lt;span class=&quot;tag&quot;&gt;VOCAL CAPTURE&lt;/span&gt;&lt;h3&gt;Studio condenser&lt;/h3&gt;&lt;p&gt;Neumann U47 / U87: nickel grille, dark body, restrained precision.&lt;/p&gt;&lt;/div&gt;
+&lt;div class=&quot;card&quot;&gt;&lt;span class=&quot;tag&quot;&gt;BROADCAST&lt;/span&gt;&lt;h3&gt;Dynamic microphones&lt;/h3&gt;&lt;p&gt;Electro-Voice RE20 / Shure SM7B: matte black, charcoal, professional voice production.&lt;/p&gt;&lt;/div&gt;
+&lt;div class=&quot;card&quot;&gt;&lt;span class=&quot;tag&quot;&gt;MONITORING&lt;/span&gt;&lt;h3&gt;Studio loudspeakers&lt;/h3&gt;&lt;p&gt;Yamaha NS-10M: black cabinet and off-white woofer. Genelec / PMC / JBL language: dark enclosures and metal trim.&lt;/p&gt;&lt;/div&gt;
+&lt;div class=&quot;card&quot;&gt;&lt;span class=&quot;tag&quot;&gt;DYNAMICS&lt;/span&gt;&lt;h3&gt;LA-2A / 1176&lt;/h3&gt;&lt;p&gt;Light grey aluminium, brushed metal, dark edges, analog meter typography.&lt;/p&gt;&lt;/div&gt;
+&lt;div class=&quot;card&quot;&gt;&lt;span class=&quot;tag&quot;&gt;CONSOLE&lt;/span&gt;&lt;h3&gt;Neve / API language&lt;/h3&gt;&lt;p&gt;Slate-grey panels, restrained blue/red accents, tactile two-tone knobs.&lt;/p&gt;&lt;/div&gt;
+&lt;/div&gt;
+&lt;h2&gt;2. Proposed color system&lt;/h2&gt;
+&lt;p class=&quot;muted&quot;&gt;RGB values supplied in the project moodboard. Pantone references are approximate associations, not measured physical matches.&lt;/p&gt;
+&lt;div class=&quot;swatches&quot;&gt;
+&lt;div class=&quot;swatch&quot;&gt;&lt;div class=&quot;color&quot; style=&quot;background:#23272e&quot;&gt;&lt;/div&gt;&lt;div&gt;&lt;b&gt;Studio charcoal&lt;/b&gt;#23272E · RGB 35, 39, 46&lt;br&gt;Chassis and dark surfaces&lt;/div&gt;&lt;/div&gt;
+&lt;div class=&quot;swatch&quot;&gt;&lt;div class=&quot;color&quot; style=&quot;background:#c6ccd4&quot;&gt;&lt;/div&gt;&lt;div&gt;&lt;b&gt;Brushed nickel&lt;/b&gt;#C6CCD4 · RGB 198, 204, 212&lt;br&gt;Bezel, trim and metal controls&lt;/div&gt;&lt;/div&gt;
+&lt;div class=&quot;swatch&quot;&gt;&lt;div class=&quot;color&quot; style=&quot;background:#eceef0&quot;&gt;&lt;/div&gt;&lt;div&gt;&lt;b&gt;Speaker ivory&lt;/b&gt;#ECEEF0 · RGB 236, 238, 240&lt;br&gt;White keys and high-contrast text&lt;/div&gt;&lt;/div&gt;
+&lt;div class=&quot;swatch&quot;&gt;&lt;div class=&quot;color&quot; style=&quot;background:#546c86&quot;&gt;&lt;/div&gt;&lt;div&gt;&lt;b&gt;Console slate blue&lt;/b&gt;#546C86 · RGB 84, 108, 134&lt;br&gt;Secondary controls and selection&lt;/div&gt;&lt;/div&gt;
+&lt;div class=&quot;swatch&quot;&gt;&lt;div class=&quot;color&quot; style=&quot;background:#c47a42&quot;&gt;&lt;/div&gt;&lt;div&gt;&lt;b&gt;Copper / VU amber&lt;/b&gt;#C47A42 · RGB 196, 122, 66&lt;br&gt;Meter activity and active notes&lt;/div&gt;&lt;/div&gt;
+&lt;div class=&quot;swatch&quot;&gt;&lt;div class=&quot;color&quot; style=&quot;background:#c44840&quot;&gt;&lt;/div&gt;&lt;div&gt;&lt;b&gt;Signal vermilion&lt;/b&gt;#C44840 · RGB 196, 72, 64&lt;br&gt;Clip, record and warning only&lt;/div&gt;&lt;/div&gt;
+&lt;/div&gt;
+&lt;div class=&quot;panel&quot;&gt;&lt;h3&gt;Suggested key treatment&lt;/h3&gt;&lt;p&gt;White keys: speaker ivory. Black keys: studio charcoal with a fine nickel edge. Held/active key: copper amber. Secondary selected state: slate blue. Vermilion reserved for clip, recording or warnings.&lt;/p&gt;&lt;div class=&quot;keys&quot;&gt;&lt;span&gt;&lt;/span&gt;&lt;span&gt;&lt;/span&gt;&lt;span&gt;&lt;/span&gt;&lt;span&gt;&lt;/span&gt;&lt;span&gt;&lt;/span&gt;&lt;span&gt;&lt;/span&gt;&lt;span&gt;&lt;/span&gt;&lt;span&gt;&lt;/span&gt;&lt;span&gt;&lt;/span&gt;&lt;span&gt;&lt;/span&gt;&lt;span&gt;&lt;/span&gt;&lt;span&gt;&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;
+&lt;h2&gt;3. Mini-display concept&lt;/h2&gt;
+&lt;div class=&quot;device&quot;&gt;
+ &lt;div class=&quot;device-top&quot;&gt;&lt;div&gt;&lt;div class=&quot;logo&quot;&gt;FM1U&lt;/div&gt;&lt;small&gt;VOICE PRODUCTION SYSTEM&lt;/small&gt;&lt;/div&gt;&lt;small&gt;INPUT ● · MIDI ○&lt;/small&gt;&lt;/div&gt;
+ &lt;div class=&quot;screen&quot;&gt;
+  &lt;div&gt;HOME / VOICE MONITOR&lt;/div&gt;&lt;div class=&quot;meter&quot;&gt;&lt;/div&gt;
+  &lt;div style=&quot;display:flex;justify-content:space-between&quot;&gt;&lt;span&gt;INPUT PEAK&lt;/span&gt;&lt;b&gt;−8.4 dB&lt;/b&gt;&lt;/div&gt;
+  &lt;div class=&quot;big&quot;&gt;A♭&lt;/div&gt;&lt;div&gt;DETECTED / TARGET PITCH&lt;/div&gt;
+  &lt;div class=&quot;screen-grid&quot;&gt;&lt;div&gt;KEY&lt;br&gt;&lt;b&gt;C MINOR&lt;/b&gt;&lt;/div&gt;&lt;div&gt;RETUNE&lt;br&gt;&lt;b&gt;24&lt;/b&gt;&lt;/div&gt;&lt;div&gt;MONITOR&lt;br&gt;&lt;b&gt;OFF&lt;/b&gt;&lt;/div&gt;&lt;div&gt;DSP&lt;br&gt;&lt;b&gt;NOT ACTIVE&lt;/b&gt;&lt;/div&gt;&lt;/div&gt;
+  &lt;div style=&quot;margin-top:22px;border-top:1px solid #48525d;padding-top:8px;color:#c47a42&quot;&gt;VU  ▰▰▰▰▰▱▱▱&lt;/div&gt;
+ &lt;/div&gt;
+&lt;/div&gt;
+&lt;p class=&quot;muted&quot;&gt;Illustrative screen composition only. Values are placeholders, not live readings or implemented DSP output. The TFT should feel like a compact hardware meter, not a shrunken webpage.&lt;/p&gt;
+&lt;h2&gt;4. Proposed screen pages&lt;/h2&gt;
+&lt;div class=&quot;grid&quot;&gt;
+&lt;div class=&quot;card&quot;&gt;&lt;span class=&quot;tag&quot;&gt;HOME&lt;/span&gt;&lt;h3&gt;Voice monitor&lt;/h3&gt;&lt;p&gt;Input VU/peak, detected pitch (once implemented), target note, key/scale, source and monitor state. Show DSP status honestly.&lt;/p&gt;&lt;/div&gt;
+&lt;div class=&quot;card&quot;&gt;&lt;span class=&quot;tag&quot;&gt;INPUT&lt;/span&gt;&lt;h3&gt;Microphone / input&lt;/h3&gt;&lt;p&gt;Mic, lavalier or file source; device and permission state; gain, RMS, peak and clipping. Original microphone capsule motif.&lt;/p&gt;&lt;/div&gt;
+&lt;div class=&quot;card&quot;&gt;&lt;span class=&quot;tag&quot;&gt;PITCH&lt;/span&gt;&lt;h3&gt;Pitch correction&lt;/h3&gt;&lt;p&gt;Detected note, confidence, target note, cents deviation, retune and flex. Clearly separate detected pitch from corrected output.&lt;/p&gt;&lt;/div&gt;
+&lt;div class=&quot;card&quot;&gt;&lt;span class=&quot;tag&quot;&gt;SCALE&lt;/span&gt;&lt;h3&gt;Key and scale&lt;/h3&gt;&lt;p&gt;Root note, scale mask, 12-note wheel or piano strip, held target-key state and fallback mode.&lt;/p&gt;&lt;/div&gt;
+&lt;div class=&quot;card&quot;&gt;&lt;span class=&quot;tag&quot;&gt;ECHO&lt;/span&gt;&lt;h3&gt;Delay / echo&lt;/h3&gt;&lt;p&gt;Delay time, feedback/repeats, wet/dry and timing. Mark unavailable until the DSP actually exists.&lt;/p&gt;&lt;/div&gt;
+&lt;div class=&quot;card&quot;&gt;&lt;span class=&quot;tag&quot;&gt;FX&lt;/span&gt;&lt;h3&gt;Vocal effects&lt;/h3&gt;&lt;p&gt;Available effects and bypass states. Do not expose controls that do not yet change the audio.&lt;/p&gt;&lt;/div&gt;
+&lt;div class=&quot;card&quot;&gt;&lt;span class=&quot;tag&quot;&gt;MIDI&lt;/span&gt;&lt;h3&gt;Control connectivity&lt;/h3&gt;&lt;p&gt;Input/output connection, channel, incoming note and CC activity, plus browser/OS capability state.&lt;/p&gt;&lt;/div&gt;
+&lt;/div&gt;
+&lt;h2&gt;5. Interaction and safety constraints&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;Microphone monitoring is OFF by default and requires explicit user activation.&lt;/li&gt;
+&lt;li&gt;No silent microphone-to-speaker routing or unintentional feedback path.&lt;/li&gt;
+&lt;li&gt;Do not imply pitch correction, echo or effects are active before the relevant DSP is implemented.&lt;/li&gt;
+&lt;li&gt;Keep every screen readable when the 1200 × 675 interface is scaled down to phone dimensions.&lt;/li&gt;
+&lt;li&gt;Keep the original FM-1 control positions and exact 27-key geometry.&lt;/li&gt;
+&lt;li&gt;Use original icons, meters, labels and panel details; do not copy proprietary artwork, presets, Antares branding or another product's exact trade dress.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2&gt;6. Questions for independent review&lt;/h2&gt;
+&lt;ol class=&quot;questions&quot;&gt;
+&lt;li&gt;Does the six-color palette feel coherent? Which color should dominate and which should be reduced?&lt;/li&gt;
+&lt;li&gt;Which identity should lead: broadcast console, vintage studio processor, or microphone/monitoring equipment?&lt;/li&gt;
+&lt;li&gt;Should the mini-display be primarily a VU meter, oscilloscope, pitch analyzer, or a hybrid?&lt;/li&gt;
+&lt;li&gt;What is the best HOME-screen information hierarchy for live vocal use?&lt;/li&gt;
+&lt;li&gt;Are the key colors and active states distinguishable at small phone scale?&lt;/li&gt;
+&lt;li&gt;Which page concepts are missing or unnecessary for a first testable release?&lt;/li&gt;
+&lt;li&gt;Which elements risk looking too close to a specific commercial product and should be made more original?&lt;/li&gt;
+&lt;/ol&gt;
+&lt;div class=&quot;panel&quot;&gt;&lt;b&gt;Review instruction&lt;/b&gt;&lt;p&gt;Return concrete recommendations, not a complete redesign. Separate high-priority usability corrections from optional visual refinements. Keep the physical FM-1 layout and 27-key count unchanged.&lt;/p&gt;&lt;/div&gt;
+&lt;/main&gt;&lt;/body&gt;&lt;/html&gt;</code></pre></section>
+<section><h2>docs/FUTURE_FEATURE_ROADMAP.md</h2><pre><code># FM1U future feature roadmap
+
+**Purpose:** one product backlog for features that may be shared by the Live Media Player and a future FM-1 firmware build. GarageBand/AUv3 remains a separate host adapter track. A feature is not considered implemented merely because its control is visible.
+
+## Product rules
+- Build the Live Media Player first; validate audible behavior before proposing hardware parity.
+- Keep DSP and parameter semantics portable. Browser UI, MIDI, AUv3 host lifecycle and FM-1 hardware controls are adapters.
+- Preserve the FM-1 landscape layout, TFT mini-display and exact 27-key model.
+- Internal memory slots only; no SD-card assumptions.
+- Monitoring remains OFF by default and requires explicit user activation.
+- No proprietary firmware, preset, logo, or protected DSP implementation is copied.
+- Each feature needs a measurable acceptance test, CPU/memory/latency cost, and a fallback/bypass behavior.
+
+## Priority 0 — vocal correction foundation
+| Feature | WebPlayer | Shared DSP | Future FM-1 firmware | Acceptance gate |
+|---|---|---|---|---|
+| Robust voiced/unvoiced F0 tracking | provisional prototype | improve portable estimator | reuse if budget permits | singing, consonants, breathy voice, vibrato, noise and silence fixtures |
+| Key / scale correction | UI and prototype target selection | quantizer primitive exists | same scale model | deterministic note-selection tests and hysteresis |
+| Absolute target-note mode | 27-key UI and MIDI concept | target policy required | 27-key input adapter | note hold/release, overlapping keys and MIDI Note Off tests |
+| Audible pitch shifter | not implemented | required new DSP module | port after profiling | blind listening, cents accuracy, transient quality and latency |
+| Retune / glide | control exists; no audible effect | slew primitive exists | shared parameter | measured step response and stable note transitions |
+| Flex / correction amount | control exists; no audible effect | parameter semantics to define | shared parameter | slow correction preserves intentional pitch movement |
+| Formant preservation | not implemented | algorithm evaluation | only if budget allows | vowel/formant stability across correction range |
+| Bypass / safety | UI prototype | click-safe DSP bypass required | hardware switch/state | no clicks, no unexpected monitor activation |
+
+## Priority 1 — core vocal production
+| Feature | Why it matters | WebPlayer path | Firmware consideration |
+|---|---|---|---|
+| Input conditioning: DC removal, high-pass, input trim | stable detector and headroom | AudioWorklet + DSP | codec/ADC path and fixed-point headroom |
+| Noise gate / expander | reduce room noise between phrases | DSP stage with adjustable threshold/hold/release | keep controls simple; measure pumping |
+| De-esser | control sibilance | detector + split-band or wide-band reduction | CPU cost; optional stage |
+| Compressor / leveler | consistent vocal level | envelope detector, ratio/knee/attack/release | high value, profile carefully |
+| Parametric EQ | tonal shaping | biquad bands and presets | low-cost biquads suit constrained targets |
+| Limiter / output protection | prevent overload | true-peak-aware design where feasible | essential output safety; oversampling only if measured |
+| Pitch confidence / correction activity meter | make processing explainable | TFT and web telemetry | high-value low-cost display data |
+
+## Priority 2 — musical and creative tools
+| Feature | User value | Constraints / dependencies |
+|---|---|---|
+| Scale library: major, natural/harmonic/melodic minor, modes, pentatonic, blues, chromatic, custom | broader musical use | versioned scale definitions and clear root-relative masks |
+| User-defined scale editor | unusual tunings and songs | compact UI; preset serialization |
+| Alternate tunings / reference pitch | ensembles and non-standard tuning | define A4 reference and cents semantics |
+| MIDI CC learn and remapping | integrate controllers and DAWs | port/channel arbitration; avoid collisions with existing CC 20–30 proposal |
+| Preset manager: 12 factory + 4 user slots | quick recall within device constraints | 12 fixed + 4 user; internal slots only |
+| Preset morph / parameter snapshots | smooth transitions | interpolation rules and parameter safety |
+| Harmony / interval voice generation | creative vocal production | requires polyphonic pitch shifter and careful CPU budget |
+| Doubler / micro-shift | width and thickness | stereo path and phase-correlation tests |
+| Vibrato / humanize | expressive correction | controls exist as metadata only; implement after pitch shifter |
+| Delay / echo / reverb | production effects | memory, feedback stability and latency; optional on hardware |
+| Chorus / modulation | creative width | stereo and CPU budget |
+| Tuner / calibration page | quick setup | derive from robust F0 and reference tuning |
+
+## Priority 3 — workflow and performance tools
+| Feature | WebPlayer | Firmware | Notes |
+|---|---|---|---|
+| Preset save/load/export/import | IndexedDB or downloadable preset file | internal slots | portable versioned JSON/binary schema |
+| Recording and WAV export | browser file workflow | only if storage/throughput verified | do not imply GarageBand audio bridge |
+| A/B compare and undo | browser UI | compact state recall | avoid blocking audio thread |
+| Loop / phrase capture | browser first | hardware only if RAM/storage budget permits | preallocate bounded buffers |
+| Step sequencer / phrase trigger | web sequencer | map ARP/SEQ/PLAY-STOP controls | MIDI clock and timing jitter tests |
+| MIDI clock / transport | browser/host support varies | USB/BLE support varies | feature-detect and test; no GarageBand assumptions |
+| MIDI mapping editor | web configuration | small TFT profile pages | bidirectional state reconciliation |
+| Device diagnostics | browser capability report | firmware diagnostic page | show actual supported interfaces only |
+| Firmware update / rollback | not a WebPlayer feature | later dedicated workflow | blocked by verified bootloader/recovery details |
+
+## Shared parameter contract — proposed, not frozen
+Use stable symbolic IDs, explicit units, ranges, defaults, and versioning. UI labels and encoder positions must never be treated as the API.
+
+Initial parameter groups:
+- input.gain_db, input.highpass_hz, input.gate.threshold_db
+- pitch.mode, pitch.root_pc, pitch.scale_id, pitch.scale_mask, pitch.target_midi
+- pitch.retune_ms, pitch.flex_cents, pitch.humanize_cents, pitch.vibrato_depth_cents, pitch.formant_mode
+- dynamics.compressor.threshold_db, dynamics.compressor.ratio, dynamics.deesser.amount
+- tone.eq.low_*, tone.eq.mid_*, tone.eq.high_*
+- fx.delay.*, fx.reverb.*, fx.doubler.*
+- output.level_db, output.limiter.enabled, system.bypass, system.monitor_enabled
+
+This list is a design proposal. Existing MIDI CC 20–30 mappings remain as currently documented until a versioned migration is deliberately approved. Do not silently repurpose CC numbers.
+
+## Validation matrix for every DSP feature
+1. Unit tests: finite values, boundary values, reset behavior and deterministic output.
+2. Audio fixtures: clean sine, sung vowels, consonants, breathy voice, vibrato, glissando, noise, silence, clipping and transients.
+3. Listening: artifacts, latency, sibilance, formant stability and bypass transparency.
+4. Real-time: worst-case CPU, memory, allocation count, block deadline and sample-rate changes.
+5. Cross-target: same reference vectors through native C, WebAssembly and hardware build.
+6. UX: understandable state on web TFT and the FM-1 mini-display; no false indication that analysis equals correction.
+
+## Explicit non-goals until validated
+- Do not claim real-time audible pitch correction before a shifter is implemented and listened to.
+- Do not claim GarageBand audio routing from MIDI.
+- Do not claim iOS Web MIDI/BLE support without device tests.
+- Do not promise all effects on FM-1 before CPU/RAM measurements.
+- Do not build around an SD card or undocumented firmware hooks.
+</code></pre></section>
+<section><h2>docs/GEMINI_PACK_V4_REVIEW.md</h2><pre><code># Gemini input pack v4 — independent review
+
+Reviewed: 2026-12-19  
+Source: `fm1une_0031_pack_v4(1).zip` (including its nested v3 archive)
+
+## Summary
+
+The archive is useful as a design-input bundle, but it is not a drop-in update for the current FM1UNE codebase. It contains a second pitch/sequence implementation, a separate live-voice AudioWorklet/controller, two preset banks, and a lightweight validation script. The current repository already has a more developed shared C11 DSP/WASM/native-adapter architecture. The proposed duplicate modules were therefore not copied wholesale.
+
+## Independently validated
+
+- The in-pack `scripts/verify_fm1une_pack.py` completed successfully against the v3 folder: `JSON_BANKS_OK (2 bestanden)` and `C11_ALL_OK`.
+- The supplied pitch-engine C sources compiled under `-std=c11 -O2 -Wall -Wextra -Wpedantic -Werror`; `test_pitch_engine.c` printed `ALL_TESTS_OK`.
+- The separate `latest/verify_fm1une_pack.py` copy assumes a different directory layout and does not run from the ZIP's `latest/` location without adjusting its root. The copy under `fm1une_0031_pack_v3/scripts/` is the runnable verifier.
+- The verifier's JSON check is shallow: it checks contract_version, non-empty preset arrays, read_only=true and presence of input.gain. It does not validate numeric ranges, units, duplicate IDs, required fields, or whether the application can consume the parameter names.
+
+## Adopted and improved
+
+### Voiced-confidence hysteresis and pitch-jump rejection
+
+The useful concept from `fm1_pitch_ext.c` was the separation between voiced-entry and voiced-exit confidence thresholds, plus rejection of suspicious octave-sized F0 jumps. A canonical implementation was added to `dsp-core/src/fm1_pitch.c` and is now consumed by:
+- WebPlayer AudioWorklet through the shared WASM ABI;
+- the native firmware runtime adapter through the same C function.
+
+The implementation uses 0.72 entry confidence, 0.55 exit confidence and requires three consistent high-confidence frames before accepting a jump greater than the configured 1.85 ratio. This avoids treating a single octave-tracking glitch as a new note while still permitting a stable register change. Native tests, firmware-adapter tests and native-versus-WASM reference-vector tests cover the behavior.
+
+This is algorithm-level parity only. It does not claim that an actual FM-1 firmware image or hardware audio path has been built or tested.
+
+## Not adopted as production code
+
+### Duplicate pitch engine and sequence core
+
+- `fm1_core.c/.h` duplicates the current sequence and pitch primitives, with different types and semantics. The existing sequence contract uses wider note storage and has a single canonical implementation.
+- `fm1_pitch_engine.c/.h` duplicates quantization and pitch slew rather than calling the current canonical C API.
+- The proposed retune slew is not behaving as its configuration suggests. With a 40 ms retune, 5 ms processing interval and a one-semitone correction, its first update returns the full target ratio (approximately 1.05947), i.e. it snaps rather than retuning over 40 ms. The current shared pitch-slew implementation remains authoritative.
+- The helper that converts Hz to cents and the scale-mask bit-toggle helper may be useful later, but there is no current shared UI/API requirement for them.
+
+### Separate live-voice controller and AudioWorklet
+
+Not copied into the main audio path because it is a second, incompatible signal chain:
+- it provides HPF, simple gate, ring-mod/telephone coloration, delay and ADT, but not the existing pitch shifter, compressor, four-band EQ or independent recording bus;
+- the controller parameter shape and units differ from the current WebPlayer contract;
+- the controller does not connect to the existing FM-1 pages/knob event model;
+- the audio graph always connects to the destination and has no independent record path;
+- it does not use the shared WASM DSP or a native firmware adapter.
+
+The effects are useful candidates for future shared-core ports, but should be implemented once in C and then called by both targets—not added as a second Web-only engine.
+
+### Fine-tune knob maps and instrument fields
+
+The page-dependent KNOB1–KNOB4 idea is useful, but the supplied map is not safe to wire directly:
+- HOME maps `input.gain` in dB, while the controller stores a linear gain scalar;
+- preset `output.gain` values are dB, while the controller's outputGain is linear;
+- several mapped fields (de-esser, character drive, MIDI channel, tuning reference, etc.) are not implemented in the supplied worklet;
+- the field names do not match the current versioned WebPlayer parameter messages.
+
+These controls should be regenerated from the canonical parameter contract when the next UI parameter pass is made.
+
+### Preset banks X01–X08 and H01–H06
+
+The 14 names and voicing directions are retained as design references, not installed as executable presets. The banks mix linear gain and dB values without an explicit unit schema and reference controls that the current engine does not expose. Installing them as live presets now would imply unsupported behavior and could set incorrect levels. They need a versioned schema, explicit units, range validation and a migration map before activation.
+
+The names are preserved here as creative references only:
+
+- Extended X01–X08: Broadcast Anchor; Intercom / Carbon; Whisper / Air; Vocal Doubler; Spectral Vocoder-Lite; Sub/Octave Bed; Phrase Looper / Echo; Microtonal Study.
+- Historical H01–H06: Ribbon 1950s; LPB Formant Bank; Shortwave Beacon; Tape Cassette; Choir Pad Guard; Trap Grid Lock.
+
+The archive does not establish that the names correspond to validated, audible implementations of those effects.
+
+## Current repository result
+
+- Shared pitch guard added to the canonical C11 core.
+- WebPlayer calls it through the self-contained WASM module; firmware runtime adapter calls the same C function.
+- The first-pass dual-head pitch shifter, input gain/high-pass/gate/compressor dynamics and four-band EQ have also since been ported into the canonical C11 core and are consumed through WASM and the native firmware adapter.
+- Native C, WASM and adapter tests cover guard transitions, pitch-shifter output and native-to-WASM sample parity.
+- Feature-parity checks and the parity matrix now include the guard.
+- YIN F0 estimation, output gain/ceiling and character effects remain explicitly marked as parity gaps; this review does not relabel them firmware-equivalent.
+
+## Next gate
+
+Do not mark any of the archive's presets or standalone effects as supported until they have been mapped to the canonical parameter contract and implemented/tested in both WebAssembly and native C adapters. Hardware firmware remains blocked on verified FM-1 SDK/ABI, audio I/O, memory map and recovery details.
+</code></pre></section>
+<section><h2>docs/GEMINI_TECHNICAL_REVIEW.md</h2><pre><code># Gemini ZIP v2 — technical review and adoption record
+
+Review date: 2026-12-19  
+Source: `fm1une_chat_export_v2.zip`  
+Target repository: `d5vnphr62h-lang/fm1une`
+
+## Decision
+
+The ZIP is treated as a proposal and reference snapshot, not as a replacement for the current WebPlayer. The current repository already contains a more developed live-audio chain, pitch analysis/correction, monitor/record routing, EQ, dynamics, and an existing portable pitch core. Replacing those files with the ZIP snapshot would regress functionality.
+
+## Adopted, with changes
+
+### Portable sequence contract
+
+The sequence concept is useful: 1–32 steps, MIDI notes with `-1` as rest, tie, per-step retune time, per-step FX marker, BPM, swing, and loop mode.
+
+Adopted in this branch:
+- `schemas/fm1une-sequence.schema.json`
+- `schemas/fm1une-sequence-P01.json`
+- `dsp-core/include/fm1_sequence.h`
+- `dsp-core/src/fm1_sequence.c`
+- `dsp-core/tests/test_fm1_sequence.c`
+
+The C implementation was rewritten to meet this repository's strict C11 compiler flags. It uses `int16_t` for note values so the invalid upper-bound check is meaningful, sanitizes non-finite timing values, calculates swung 16th-note durations, and provides deterministic next-step handling.
+
+The C FX enum values correspond to the schema strings in this order:
+`none`, `delay_throw`, `oct_down`, `oct_up`, `telephone`, `robot`.
+
+## Reviewed but not adopted
+
+### Full WebPlayer HTML/CSS/JS snapshot
+
+Not copied over the current app. It is a separate, simplified UI and audio implementation. The current branch already has a more capable FM-1 UI and DSP path. Importing the snapshot wholesale would overwrite working controls and signal processing.
+
+### Snapshot AudioWorklet sequencer
+
+Not treated as a functioning pitch sequencer yet. The code advances steps and posts `seq:state`, but the active sequence note is not connected to the pitch-correction target in the audio processing path. FX punch values are reported as state but do not trigger corresponding DSP effects. Therefore the sequencer transport is currently telemetry/state handling, not audible sequence playback.
+
+### MIDI router
+
+Syntax checks pass, but the app snapshot supplies no `onCc` callback when constructing the router, so the declared CC map is not connected to parameter updates in that app. Port routing and echo suppression also need hardware/device testing before adoption.
+
+### Preset schema and factory bank
+
+Not imported into the live preset system. Their parameter names and units differ from the current WebPlayer state model. The bank also marks `pitch_shift_implemented` false throughout, which is not an accurate description of the current WebPlayer's first-pass pitch-shifting implementation. A deliberate mapping/migration layer and capability semantics are required before these become authoritative presets.
+
+### FM-1 visual dimensions and controls
+
+The snapshot describes a 1200×675 chassis, 240×240 TFT and 27 keys. The HTML does create 16 white-key and 11 black-key slots, but these dimensions are design assumptions in the supplied material, not hardware measurements validated by this review. The visual shell is not copied over the existing interface.
+
+## Independent checks
+
+Performed against the ZIP contents:
+- `node --check` passed for `app.js`, `midi-router.js`, `validators.js`, and the snapshot AudioWorklet.
+- Both JSON example files parse.
+- The supplied `dsp-core/fm1_core.c` fails this repository's strict `-Werror` compile because `note` is `int8_t` and `note &gt; 127` is always false.
+- The README lists a `dsp-core/Makefile`, but that file is absent from the ZIP.
+- The supplied sequence example validates against the supplied sequence schema.
+
+Performed for the adopted implementation:
+- C11 compilation with `-Wall -Wextra -Wpedantic -Werror`.
+- Unit tests for invalid values, non-finite BPM, swing clamping, note/rest sanitization, tie handling, FX marker sanitization, retune bounds, swing timing, loop wrap, and non-loop termination.
+- JSON Schema validation of `P01` against the sequence schema.
+
+## Remaining integration work
+
+The sequence contract and portable timing helpers are now in the repository, but the browser AudioWorklet does not yet consume this C module. The next integration step must connect sequence note events to the existing pitch target without bypassing the current F0 confidence gate, flex/deadband, retune smoothing, or monitor/record bus parity. FX markers should remain metadata until their audible DSP actions are implemented and tested.
+
+No firmware flashing or physical FM-1 hardware validation is claimed by this review.
+
+## Subsequent shared-core implementation
+
+The review above records the ZIP snapshot as supplied and is intentionally not rewritten to imply that Gemini's original AudioWorklet was correct. After that review, this branch independently implemented:
+- the portable C11 absolute MIDI quantizer and absolute-note pitch-slew helper;
+- the self-contained WebAssembly ABI built from the same C sources used by native tests;
+- a native firmware adapter using those same pitch and sequence primitives;
+- WebPlayer AudioWorklet sequence transport using the shared WASM step-timing and next-index functions;
+- tie/rest semantics in both browser and native adapters.
+
+The WebPlayer now fails closed if the shared WASM module or required exports are missing. FX punch markers remain metadata only. The WebPlayer's YIN detector, output gain/ceiling and character effects remain browser-only and are listed as parity gaps in `docs/FEATURE_PARITY.md`. Input gain, high-pass, gate, compressor and four-band EQ have since been ported into the shared C core. The dual-head time-domain pitch shifter has since been ported into `dsp-core/src/fm1_pitch_shifter.c` and is now called by both the WASM WebPlayer adapter and native firmware adapter. This subsequent work does not retroactively validate the ZIP's original sequencer or MIDI-router implementation.
+</code></pre></section>
+<section><h2>docs/HANDOVER.md</h2><pre><code># Initial engineering handover
+
+## Source material received
+
+The accompanying bootstrap proposal contained a split architecture (DSP core, WASM/Web Audio, iOS bridge, standalone firmware), a C11 scale-snap/pitch-slew primitive, unit tests, build script, and dotfile templates.
+
+## What was carried forward
+
+- Scale-aware pitch-class snapping using a 12-bit scale mask.
+- A bounded pitch-ratio slew primitive with cents-based modulation input.
+- Tests for scale snapping, octave offset, and a small modulation range.
+- Separation between DSP, browser, firmware, and transport layers.
+
+## What was not accepted as verified
+
+- Proposed paths and build targets do not prove that the repository already contains those implementations.
+- The proposed WASM smoke test referenced exports and source files not included in the bootstrap.
+- A proposed ignore rule would have ignored the root Makefile; it was not copied.
+- A C++17 DSP core versus C11 firmware requires an explicit ABI/parameter contract.
+- No supplied hardware facts establish the FM-1 audio input path, DSP budget, BLE/USB implementation, or safe flashing procedure.
+
+## Next engineering tasks
+
+1. Confirm FM-1 hardware revision and available firmware SDK/toolchain.
+2. Build a real F0 detector and test it against clean/noisy/voiced/unvoiced fixtures.
+3. Design and benchmark the pitch-shifting stage independently of pitch detection.
+4. Define the shared parameter schema and MIDI state synchronization.
+5. Implement the Web Audio AudioWorklet and validate end-to-end latency.
+6. Only then derive the constrained firmware profile and test on hardware.
+</code></pre></section>
+<section><h2>docs/IOS_DIAGNOSTICS.md</h2><pre><code># iOS Safari diagnostics
+
+Open the WebPlayer with `?diag=1`, for example:
+
+`https://d5vnphr62h-lang.github.io/fm1une/?diag=1`
+
+The console is opt-in and does not change the normal FM1-physical-layout UI when the query parameter is absent.
+
+## Run order
+
+Use **Run All** from a direct tap. The diagnostic AudioContext is created/resumed before network requests so iOS Safari receives the audio-unlock gesture.
+
+1. **ENV / LIVE_APP** — secure context, audio-session type where exposed, latency, selected app route, live app AudioContext/worklet state, source, monitor, bypass and current RMS.
+2. **MIME / ADD_MODULE** — fetches the actual `fm1-media-processor.js`, rejects HTML fallback responses and checks JavaScript MIME plus `registerProcessor`; then calls `audioWorklet.addModule()` in an isolated diagnostic context.
+3. **PRESET** — fetches X01–X08 and H01–H06 JSON banks and checks HTTP status, contract/bank ID, exact slot coverage, read-only flags, profile scope and parameter shape.
+4. **TONE** — emits a 440 Hz tone directly from a regular AudioContext oscillator, outside the AudioWorklet.
+5. **FILE** — choose a local audio file in the console to test `decodeAudioData()` and a short direct playback.
+6. **MIC** — requests microphone access, captures a short analyser window and reports RMS/peak. Tracks are stopped after the measurement.
+
+Each test is isolated: a failed worklet or missing preset file does not prevent later checks from running.
+
+## Interpreting iOS results
+
+- Run the test from HTTPS. A non-secure context cannot use the required microphone/worklet APIs.
+- Tap **Run All** or **440 Hz Tone** directly. Do not trigger audio tests from an automatic page-load callback; iOS Safari requires user activation to resume audio.
+- The browser does not provide a portable API to force or reliably identify the physical output route. The console reports `navigator.audioSession.type` and AudioContext latency only where exposed. Confirm the selected wired/Bluetooth/speaker route in iOS Control Center and listen for the test tone.
+- A non-zero microphone RMS means samples reached the analyser. A near-zero RMS can mean silence, wrong input selection, denied permission, or no samples reaching the graph; speak close to the microphone during the sample window.
+- The microphone diagnostic uses a separate analyser graph and stops its stream in a `finally` block. It does not replace or reconfigure the live WebPlayer input.
+- The worklet check uses an isolated context and confirms module registration, not full DSP audio output. Start the actual WebPlayer separately to test the complete live signal chain.
+
+## Preset-bank boundary
+
+The X/H banks are validated as versioned read-only metadata. They are not yet selectable runtime presets. See [PRESET_BANK_AUDIT.md](./PRESET_BANK_AUDIT.md) before treating their values as executable controls.
+</code></pre></section></div>
