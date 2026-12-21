@@ -70,8 +70,10 @@ def render(spec, sr, seed):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", type=Path, default=OUT)
-    ap.add_argument("--git-sha", default=None)
+    ap.add_argument("--git-sha", required=True, help="Full 40-character source commit SHA")
     args = ap.parse_args()
+    if len(args.git_sha) != 40 or any(ch not in "0123456789abcdef" for ch in args.git_sha):
+        ap.error("--git-sha must be a full lowercase 40-character Git SHA")
     template = json.loads(TEMPLATE.read_text())
     matrix = json.loads(MATRIX.read_text())
     args.out.mkdir(parents=True, exist_ok=True)
@@ -112,8 +114,7 @@ def main():
             })
     manifest = {
       "schema_version":"1.0.0",
-      "pinned_git_sha":template["pinned_git_sha"],
-      "git_sha":args.git_sha or template["pinned_git_sha"],
+      "git_sha":args.git_sha,
       "generator_seed":seed,"prng_algorithm":"SplitMix64 counter-based (sample-index keyed)",
       "phase_aligned":True,"sample_time_rule":"t = n / sample_rate_hz",
       "voiced_window_rule":"reference_frame_window",
