@@ -39,7 +39,8 @@ def phase_at(phases, grid_rate, t):
     return phases[index] + (phases[index + 1] - phases[index]) * fraction
 
 def render(spec, sr, seed):
-    duration = float(spec.get("duration_ms", 1200.0)) / 1000.0
+    duration = max(float(spec.get("duration_ms", 1200.0)), 250.0) / 1000.0
+    transient_duration = float(spec.get("transient_ms", 18.0)) / 1000.0
     count = int(round(duration * sr))
     ratios = spec.get("harmonic_ratios", [1.0])
     f0 = float(spec.get("f0_ref_hz", 0.0))
@@ -52,7 +53,7 @@ def render(spec, sr, seed):
         t = n / float(sr)
         if spec["category"] == "short_transient":
             # 18 ms Hann-windowed deterministic broadband impulse; no periodic source.
-            dur = min(duration, 0.018)
+            dur = min(duration, transient_duration)
             env = 0.5 - 0.5 * math.cos(2.0 * math.pi * min(t / max(dur, 1e-9), 1.0)) if t < dur else 0.0
             value = env * noise_at(seed, n)
         else:
