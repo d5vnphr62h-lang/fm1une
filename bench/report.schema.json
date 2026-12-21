@@ -283,6 +283,30 @@
               "sanitizer_only"
             ]
           },
+          "dropout_pct_voiced_only": {
+            "type": ["number", "null"],
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Dropouts divided by eligible reference-voiced frames; explicitly excludes frames marked expected_guarded_drop."
+          },
+          "eligible_voiced_frames": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unvoiced_ref_frames": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "false_positive_frames": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "false_positive_pct_unvoiced_only": {
+            "type": ["number", "null"],
+            "minimum": 0,
+            "maximum": 100,
+            "description": "False voiced detections divided by reference-unvoiced frames."
+          },
           "expected_guarded_drop_frames": {
             "type": "integer",
             "minimum": 0
