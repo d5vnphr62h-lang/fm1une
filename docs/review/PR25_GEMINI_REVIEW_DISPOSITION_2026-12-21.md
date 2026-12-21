@@ -75,3 +75,15 @@ Added synthetic tests for 5 Hz vibrato around 220 Hz, deterministic moderate bro
 - Corrective test change: reset the corresponding filter state before the isolated NAN and INFINITY checks. This preserves the production DSP behavior and makes the test target the actual wrapper contract.
 - UBSan, report-schema validation and O2 eligibility were skipped by dependency gating after ASan failed. They are not passed or evaluated in this run.
 - No hardware, iOS, GarageBand, target-MCU timing or physical FM-1 validation is claimed.
+
+
+## CI evidence — exact PR-head run 50808939106
+
+- Commit: `caf7a56615890b9811f5c8f026b03160c3d47ec1`.
+- Fixture generation and provenance job: PASS. The job checked out the exact PR-head SHA, generated the deterministic fixture bundle, verified all WAV/label SHA-256 values, and uploaded the artifact.
+- ASan job: FAIL during the prerequisite `make test` suite, before the generated WAV fixture harness was run. The failing assertion is `dsp-core/tests/test_fm1_pitch_detect.c:45`, the 256-sample / 8 kHz / 220 Hz minimum-frame test. This is a functional assertion failure, not an ASan memory diagnostic.
+- Root cause: the 3.5-cycle guard was applied to the global CMND minimum before choosing the earliest local minimum within the candidate tolerance. A clean periodic frame can have a slightly deeper later multiple-period minimum; the guard then rejected the frame even though the selected earlier local minimum had sufficient observed cycles.
+- Corrective source change in commit `759dbec7cb183eab3e63f3d57e63d20c026110f4`: move the 3.5-cycle guard after candidate selection and apply it to the selected candidate period.
+- The 256-sample regression test already exists and should now exercise this exact correction. A new Actions run for the corrective commit has not yet been observed.
+- UBSan, sanitizer report schema validation and O2 eligibility were skipped by dependency gating. No sanitizer fixture corpus execution or sanitizer pass is claimed for this run.
+- No target-MCU, physical FM-1, iPhone, GarageBand or hardware result is claimed.
