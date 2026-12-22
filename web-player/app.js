@@ -416,7 +416,7 @@ async function createNativeMidiAccess(bridge){
   const descriptors=await bridge.requestAccess({sysex:false});
   const inputs=new Map(),outputs=new Map();
   const makePort=descriptor=>({
-    id:String(descriptor.id),name:String(descriptor.name||'MIDI device'),
+    id:String(descriptor.id),profileId:descriptor.profileId?String(descriptor.profileId):'',name:String(descriptor.name||'MIDI device'),
     manufacturer:descriptor.manufacturer||'',type:descriptor.type,
     state:descriptor.state||'connected',onmidimessage:null,
     send:descriptor.type==='output'?bytes=>{
