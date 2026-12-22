@@ -23,9 +23,9 @@ Requirements: Xcode with an iOS SDK and Simulator runtime, Swift 5.9+, and Xcode
 cd ios/NativeHost
 swift test
 xcodegen generate --spec project.yml
-xcodebuild -project FM1UNEHost.xcodeproj \\
-  -scheme FM1UNEHost \\
-  -destination 'generic/platform=iOS Simulator' \\
+xcodebuild -project FM1UNEHost.xcodeproj \
+  -scheme FM1UNEHost \
+  -destination 'generic/platform=iOS Simulator' \
   CODE_SIGNING_ALLOWED=NO build
 \`\`\`
 
