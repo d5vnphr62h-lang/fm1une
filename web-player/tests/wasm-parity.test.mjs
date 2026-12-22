@@ -33,13 +33,16 @@ const eqReset = exported('fm1_wasm_eq_reset');
 const eqProcess = exported('fm1_wasm_eq_process');
 const outputGain = exported('fm1_wasm_output_gain');
 const outputCeiling = exported('fm1_wasm_output_ceiling');
+const effectsConfigure = exported('fm1_wasm_effects_configure');
+const effectsReset = exported('fm1_wasm_effects_reset');
+const effectsProcess = exported('fm1_wasm_effects_process');
 const stepSamples = exported('fm1_wasm_sequence_step_samples');
 const resolveNote = exported('fm1_wasm_sequence_resolve_note');
 const nextIndex = exported('fm1_wasm_sequence_next_index');
 
 test('WASM exports the complete shared DSP ABI', () => {
   for (const [name, fn] of Object.entries({
-    quantize, guardReset, guardUpdate, resetPitch, pitchRatio, pitchShifterInit, pitchShifterReset, pitchShifterProcess, dynamicsConfigure, dynamicsReset, dynamicsProcess, eqConfigure, eqReset, eqProcess, outputGain, outputCeiling, stepSamples, nextIndex, resolveNote
+    quantize, guardReset, guardUpdate, resetPitch, pitchRatio, pitchShifterInit, pitchShifterReset, pitchShifterProcess, dynamicsConfigure, dynamicsReset, dynamicsProcess, eqConfigure, eqReset, eqProcess, outputGain, outputCeiling, effectsConfigure, effectsReset, effectsProcess, stepSamples, nextIndex, resolveNote
   })) assert.equal(typeof fn, 'function', name + ' export missing');
 });
 
@@ -142,6 +145,41 @@ test('WASM absolute-note pitch slew matches native C vectors', () => {
 
   resetPitch();
   assert.equal(pitchRatio(69, 72, 0, 0.005, NaN), 1);
+});
+
+test('WASM robot, telephone and feedback effects match native C vectors', () => {
+  assert.equal(effectsConfigure(48000), 1);
+  let robotMid = 0;
+  let robotTail = 0;
+  for (let i = 0; i < 4096; i++) {
+    const input = 0.4 * ((i % 31) - 15) / 15;
+    const value = effectsProcess(input, 1, 100, 0, 0);
+    if (i === 2048) robotMid = value;
+    if (i === 4095) robotTail = value;
+  }
+  assert.ok(Math.abs(robotMid - nativeVectors.robot_mid) < 1e-6);
+  assert.ok(Math.abs(robotTail - nativeVectors.robot_tail) < 1e-6);
+
+  assert.equal(effectsConfigure(48000), 1);
+  let telephoneMid = 0;
+  let telephoneTail = 0;
+  for (let i = 0; i < 8192; i++) {
+    const input = 0.5 * Math.sin(2 * Math.PI * 1000 * i / 48000);
+    const value = effectsProcess(input, 2, 127, 0, 0);
+    if (i === 3000) telephoneMid = value;
+    if (i === 8191) telephoneTail = value;
+  }
+  assert.ok(Math.abs(telephoneMid - nativeVectors.telephone_mid) < 1e-6);
+  assert.ok(Math.abs(telephoneTail - nativeVectors.telephone_tail) < 1e-6);
+
+  assert.equal(effectsConfigure(48000), 1);
+  const feedbackFirst = effectsProcess(1, 0, 127, 1, 0);
+  for (let i = 0; i < 13439; i++) effectsProcess(0, 0, 127, 1, 0);
+  const feedbackEcho = effectsProcess(0, 0, 127, 1, 0);
+  assert.ok(Math.abs(feedbackFirst - nativeVectors.feedback_first) < 1e-6);
+  assert.ok(Math.abs(feedbackEcho - nativeVectors.feedback_echo) < 1e-6);
+  effectsReset();
+  assert.equal(effectsProcess(0.5, 0, 127, 0, 1), 0.5);
 });
 
 test('WASM sequence timing and advance match native C vectors', () => {
