@@ -2,7 +2,7 @@ name: Deploy FM1UNE WebPlayer preview to GitHub Pages
 
 on:
   push:
-    branches: [main]
+    branches: [main, preview/webplayer-rms-float32-2026-12-22]
   workflow_dispatch:
 
 permissions:
