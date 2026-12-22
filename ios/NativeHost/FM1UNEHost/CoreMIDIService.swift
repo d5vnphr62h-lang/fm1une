@@ -14,6 +14,7 @@ final class CoreMIDIService {
     private var sources: [String: MIDIEndpointRef] = [:]
     private var destinations: [String: MIDIEndpointRef] = [:]
     private var sourceIDs: [MIDIUniqueID: String] = [:]
+    private var sourceContexts: [String: Unmanaged<CoreMIDISourceContext>] = [:]
 
     func start() throws -> [String: Any] {
         if !started {
@@ -51,8 +52,9 @@ final class CoreMIDIService {
 
     func close() {
         guard started else { return }
-        for source in sources.values {
+        for (id, source) in sources {
             MIDIPortDisconnectSource(inputPort, source)
+            sourceContexts.removeValue(forKey: id)?.release()
         }
         sources.removeAll()
         destinations.removeAll()
@@ -111,9 +113,14 @@ final class CoreMIDIService {
             let id = liveID(for: uniqueID)
             nextSources[id] = endpoint
             if sources[id] == nil {
-                let status = MIDIPortConnectSource(inputPort, endpoint, nil)
+                let context = CoreMIDISourceContext(id: id)
+                let retainedContext = Unmanaged.passRetained(context)
+                let status = MIDIPortConnectSource(inputPort, endpoint, retainedContext.toOpaque())
                 if status == noErr {
+                    sourceContexts[id] = retainedContext
                     onStateChange?(["action": "connected", "port": descriptor(endpoint, id: id, type: "input")])
+                } else {
+                    retainedContext.release()
                 }
             }
         }
@@ -131,6 +138,7 @@ final class CoreMIDIService {
 
         for (id, endpoint) in sources where nextSources[id] == nil {
             MIDIPortDisconnectSource(inputPort, endpoint)
+            sourceContexts.removeValue(forKey: id)?.release()
             onStateChange?(["action": "disconnected", "port": descriptor(endpoint, id: id, type: "input")])
             sourceIDs.removeValue(forKey: endpointUniqueID(endpoint))
         }
@@ -187,7 +195,8 @@ final class CoreMIDIService {
         return retained as String
     }
 
-    private nonisolated func receive(_ packetList: UnsafePointer<MIDIPacketList>) {
+    private nonisolated func receive(_ packetList: UnsafePointer<MIDIPacketList>, sourceRefCon: UnsafeMutableRawPointer?) {
+        let sourceID = sourceRefCon.map { Unmanaged<CoreMIDISourceContext>.fromOpaque($0).takeUnretainedValue().id }
         let count = Int(packetList.pointee.numPackets)
         guard count > 0 else { return }
         let firstAddress = UnsafeRawPointer(packetList).advanced(by: MemoryLayout<UInt32>.size)
@@ -199,31 +208,28 @@ final class CoreMIDIService {
                 Array(raw.prefix(length))
             }
             if let message = MIDIMessageValidator.normalize(bytes) {
-                let sourceEndpoint = MIDIEndpointRef(bitPattern: UInt(bitPattern: packet.pointee.timeStamp)) ?? 0
+                guard let sourceID else { continue }
                 let event: [String: Any] = [
-                    "portId": "source-pending",
+                    "portId": sourceID,
                     "data": message,
                     "receivedTime": ProcessInfo.processInfo.systemUptime * 1000
                 ]
                 DispatchQueue.main.async { [weak self] in
                     guard let self else { return }
-                    // Source endpoint is supplied by CoreMIDI's connection refCon in a
-                    // production callback. The v1 host resolves a sole FM-1 source below.
-                    let resolved = self.resolveInputID(fallback: sourceEndpoint)
-                    var payload = event
-                    payload["portId"] = resolved
-                    if resolved != nil { self.onMessage?(payload) }
+                    self.onMessage?(event)
                 }
             }
             packet = MIDIPacketNext(packet)
         }
     }
 
-    private func resolveInputID(fallback: MIDIEndpointRef) -> String? {
-        if fallback != 0, let match = sources.first(where: { $0.value == fallback }) { return match.key }
-        return sources.count == 1 ? sources.keys.first : nil
-    }
 }
+
+private final class CoreMIDISourceContext: @unchecked Sendable {
+    let id: String
+    init(id: String) { self.id = id }
+}
+
 
 enum BridgeError: Error {
     case coreMIDI(OSStatus)
