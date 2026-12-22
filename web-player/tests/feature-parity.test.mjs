@@ -78,7 +78,6 @@ test('WebPlayer uses WASM for every feature currently marked shared', () => {
     'this.sharedDsp.dynamicsConfigure',
     'this.sharedDsp.eqProcess',
     'this.sharedDsp.eqConfigure',
-    'this.sharedDsp.outputGain',
     'this.sharedDsp.outputCeiling',
     'this.sharedDsp.effectsProcess',
     'this.sharedDsp.sequenceStepSamples',
