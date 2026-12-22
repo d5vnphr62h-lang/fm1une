@@ -64,7 +64,10 @@ test('native CoreMIDI adapter exposes ports, forwards MIDI messages and sends ou
   assert.equal(received.currentTarget, input);
   assert.equal(received.timeStamp, 123);
   output.send([0xB0, 20, 64]);
-  assert.deepEqual(sent, [{ portId: 'fm1-out', bytes: [0xB0, 20, 64] }]);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].portId, 'fm1-out');
+  // The adapter runs in a VM realm; normalize the cross-realm byte array before comparison.
+  assert.deepEqual(Array.from(sent[0].bytes), [0xB0, 20, 64]);
   stateHandler({ action: 'disconnected', port: { id: 'fm1-in', type: 'input' } });
   assert.equal(access.inputs.has('fm1-in'), false);
 });
