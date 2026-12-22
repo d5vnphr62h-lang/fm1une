@@ -62,7 +62,8 @@ final class FM1MidiScriptBridge: NSObject, WKScriptMessageHandlerWithReply {
     private func isTrusted(_ message: WKScriptMessage) -> Bool {
         guard message.frameInfo.isMainFrame else { return false }
         let origin = message.frameInfo.securityOrigin
-        return origin.protocol == "https" && origin.host == trustedHost
+        let path = message.frameInfo.request.url?.path ?? ""
+        return origin.protocol == "https" && origin.host == trustedHost && path.hasPrefix("/fm1une/")
     }
 
     private func dispatch(_ payload: [String: Any], kind: String) {
