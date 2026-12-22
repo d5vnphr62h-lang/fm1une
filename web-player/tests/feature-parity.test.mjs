@@ -38,6 +38,8 @@ test('every feature labelled shared has a canonical portable C implementation', 
   assert.match(pitchShifter, /float fm1_pitch_shifter_process\(/);
   assert.match(dynamics, /float fm1_dynamics_process\(/);
   assert.match(eq, /float fm1_eq_process\(/);
+  assert.match(output, /float fm1_output_apply_gain\(/);
+  assert.match(output, /float fm1_output_apply_ceiling\(/);
   assert.match(sequence, /uint32_t fm1_sequence_step_samples\(/);
   assert.match(sequence, /int fm1_sequence_next_index\(/);
   assert.match(sequence, /int16_t fm1_sequence_resolve_note\(/);
