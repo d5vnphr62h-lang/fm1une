@@ -443,7 +443,7 @@ function bindKnobs(){
   });
 }
 function bindUi(){
-  $('source-mode').addEventListener('change',e=>{state.sourceMode=e.target.value;if(state.running)startAudio();});
+  $('source-mode').addEventListener('change',e=>{state.sourceMode=e.target.value;$('source-mode').closest('.media-strip').dataset.sourceMode=state.sourceMode;if(state.running)startAudio();});
   $('mic-device').addEventListener('change',e=>{state.deviceId=e.target.value;if(state.running)startAudio();});
   $('start-button').addEventListener('click',()=>{if(state.page==='SEQ'){toggleSequence();return;}state.running?stopAudio():startAudio();});
   $('record-button').addEventListener('click',()=>state.recording?stopRecording():startRecording());
