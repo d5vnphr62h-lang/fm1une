@@ -50,11 +50,11 @@ $(SEQUENCE_TEST): dsp-core/src/fm1_sequence.c dsp-core/tests/test_fm1_sequence.c
 
 $(WASM_ABI_TEST): dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/src/fm1_pitch_shifter.c dsp-core/src/fm1_dynamics.c dsp-core/src/fm1_eq.c dsp-core/src/fm1_output.c dsp-core/src/fm1_effects.c dsp-core/src/fm1_wasm.c dsp-core/tests/test_fm1_wasm.c dsp-core/include/fm1_output.h dsp-core/include/fm1_effects.h dsp-core/include/fm1_pitch.h dsp-core/include/fm1_sequence.h dsp-core/include/fm1_pitch_shifter.h dsp-core/include/fm1_dynamics.h dsp-core/include/fm1_eq.h dsp-core/include/fm1_output.h dsp-core/include/fm1_wasm.h
 	@mkdir -p $(BUILD_DIR)
-	$(CC) $(CFLAGS) -Idsp-core/include dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/src/fm1_pitch_shifter.c dsp-core/src/fm1_dynamics.c dsp-core/src/fm1_eq.c dsp-core/src/fm1_output.c dsp-core/src/fm1_wasm.c dsp-core/tests/test_fm1_wasm.c -lm -o $@
+	$(CC) $(CFLAGS) -Idsp-core/include dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/src/fm1_pitch_shifter.c dsp-core/src/fm1_dynamics.c dsp-core/src/fm1_eq.c dsp-core/src/fm1_output.c dsp-core/src/fm1_effects.c dsp-core/src/fm1_wasm.c dsp-core/tests/test_fm1_wasm.c -lm -o $@
 
 $(FIRMWARE_TEST): dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/src/fm1_pitch_shifter.c dsp-core/src/fm1_dynamics.c dsp-core/src/fm1_eq.c dsp-core/src/fm1_output.c dsp-core/src/fm1_effects.c dsp-core/src/fm1_pitch_detect.c firmware/portable/fm1_firmware_runtime.c firmware/tests/test_fm1_firmware_runtime.c dsp-core/include/fm1_pitch_detect.h dsp-core/include/fm1_pitch.h dsp-core/include/fm1_sequence.h dsp-core/include/fm1_eq.h dsp-core/include/fm1_output.h dsp-core/include/fm1_effects.h firmware/portable/fm1_firmware_runtime.h
 	@mkdir -p $(BUILD_DIR)
-	$(CC) $(CFLAGS) -Idsp-core/include -Ifirmware/portable dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/src/fm1_pitch_shifter.c dsp-core/src/fm1_dynamics.c dsp-core/src/fm1_eq.c dsp-core/src/fm1_output.c dsp-core/src/fm1_pitch_detect.c firmware/portable/fm1_firmware_runtime.c firmware/tests/test_fm1_firmware_runtime.c -lm -o $@
+	$(CC) $(CFLAGS) -Idsp-core/include -Ifirmware/portable dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/src/fm1_pitch_shifter.c dsp-core/src/fm1_dynamics.c dsp-core/src/fm1_eq.c dsp-core/src/fm1_output.c dsp-core/src/fm1_effects.c dsp-core/src/fm1_pitch_detect.c firmware/portable/fm1_firmware_runtime.c firmware/tests/test_fm1_firmware_runtime.c -lm -o $@
 
 $(PITCH_DETECT_TEST): dsp-core/src/fm1_pitch_detect.c dsp-core/tests/test_fm1_pitch_detect.c dsp-core/include/fm1_pitch_detect.h
 	@mkdir -p $(BUILD_DIR)
@@ -83,7 +83,7 @@ test: $(PITCH_TEST) $(PITCH_SHIFTER_TEST) $(DYNAMICS_TEST) $(EQ_TEST) $(OUTPUT_T
 
 wasm: dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/src/fm1_pitch_shifter.c dsp-core/src/fm1_dynamics.c dsp-core/src/fm1_eq.c dsp-core/src/fm1_output.c dsp-core/src/fm1_wasm.c dsp-core/include/fm1_pitch.h dsp-core/include/fm1_sequence.h dsp-core/include/fm1_pitch_shifter.h dsp-core/include/fm1_dynamics.h dsp-core/include/fm1_eq.h dsp-core/include/fm1_output.h dsp-core/include/fm1_wasm.h
 	command -v $(EMCC)
-	$(EMCC) -O3 -std=c11 -Wall -Wextra -Wpedantic -Werror -Idsp-core/include dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/src/fm1_pitch_shifter.c dsp-core/src/fm1_dynamics.c dsp-core/src/fm1_eq.c dsp-core/src/fm1_output.c dsp-core/src/fm1_wasm.c -s STANDALONE_WASM=1 -s EXPORTED_FUNCTIONS=$(WASM_EXPORTS) -s ERROR_ON_UNDEFINED_SYMBOLS=1 -Wl,--no-entry -o $(WASM_OUTPUT)
+	$(EMCC) -O3 -std=c11 -Wall -Wextra -Wpedantic -Werror -Idsp-core/include dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/src/fm1_pitch_shifter.c dsp-core/src/fm1_dynamics.c dsp-core/src/fm1_eq.c dsp-core/src/fm1_output.c dsp-core/src/fm1_effects.c dsp-core/src/fm1_wasm.c -s STANDALONE_WASM=1 -s EXPORTED_FUNCTIONS=$(WASM_EXPORTS) -s ERROR_ON_UNDEFINED_SYMBOLS=1 -Wl,--no-entry -o $(WASM_OUTPUT)
 
 wasm-test: test wasm
 	node --test web-player/tests/wasm-parity.test.mjs
