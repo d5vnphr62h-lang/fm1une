@@ -134,3 +134,14 @@ test('non-zero MIDI channels remain outside the channel-1 learn/input contract',
   assert.equal(ctx.midiLearnState.controls.length, 0);
   assert.equal(calls.held.length, 0);
 });
+
+test('channel-mode CCs in an older saved profile are ignored rather than applied to a knob', () => {
+  const input = { name: 'FM-1' };
+  const { ctx, calls } = setup([input]);
+  ctx.midiLearnProfiles['name:FM-1'] = {
+    controls: [{ channel: 0, cc: 123 }, { channel: 0, cc: 124 }, { channel: 0, cc: 125 }, { channel: 0, cc: 126 }]
+  };
+  ctx.onMidiMessage({ target: input, currentTarget: input, data: [0xB0, 123, 127] });
+  assert.equal(ctx.state.inputGain, 10);
+  assert.equal(calls.synced, 0);
+});
