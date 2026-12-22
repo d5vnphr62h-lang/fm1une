@@ -32,3 +32,13 @@ test('the 27-key musical input remains 16 white plus 11 black keys', () => {
   assert.match(app, /BLACK\.forEach/);
   assert.match(app, /function bindKey\(/);
 });
+
+
+test('page selection exposes its context and selected state to assistive technology', () => {
+  assert.match(html, /id="page-title"/);
+  assert.match(html, /id="page-hint"/);
+  assert.match(app, /const pageCopy=\{/);
+  assert.match(app, /setAttribute\('aria-pressed',String\(active\)\)/);
+  assert.match(css, /\.page-header\{/);
+  assert.match(css, /#page-hint\{/);
+});
