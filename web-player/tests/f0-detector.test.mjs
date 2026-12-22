@@ -32,6 +32,14 @@ function createProcessor(rate = 48000, module = null) {
   return new Processor({ processorOptions: { dspModule: module ?? sharedDspModule } });
 }
 
+test('YIN workspaces use binary32 storage to match the portable C detector', () => {
+  const processor = createProcessor();
+  assert.equal(processor.difference.constructor.name, 'Float32Array');
+  assert.equal(processor.cmnd.constructor.name, 'Float32Array');
+  assert.equal(processor.difference.BYTES_PER_ELEMENT, 4);
+  assert.equal(processor.cmnd.BYTES_PER_ELEMENT, 4);
+});
+
 test('AudioWorklet refuses to start without the shared DSP WebAssembly module', () => {
   const Processor = loadProcessorConstructor();
   assert.throws(() => new Processor(), /shared DSP WebAssembly module is required/);
