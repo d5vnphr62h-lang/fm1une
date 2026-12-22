@@ -40,9 +40,9 @@ jobs:
         run: xcodegen generate --spec ios/NativeHost/project.yml
       - name: Build iOS Simulator app
         run: |
-          xcodebuild \\
-            -project ios/NativeHost/FM1UNEHost.xcodeproj \\
-            -scheme FM1UNEHost \\
-            -destination 'generic/platform=iOS Simulator' \\
-            CODE_SIGNING_ALLOWED=NO \\
+          xcodebuild \
+            -project ios/NativeHost/FM1UNEHost.xcodeproj \
+            -scheme FM1UNEHost \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO \
             build
