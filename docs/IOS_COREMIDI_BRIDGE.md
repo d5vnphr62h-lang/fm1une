@@ -74,3 +74,13 @@ USB-C class-compliant USB-MIDI devices and Bluetooth MIDI endpoints should be en
 - No dependency on a third-party browser extension or undocumented browser injection.
 - No change to the FM-1's stock firmware or its MIDI map.
 - No change to the 27-key musical-input contract.
+
+## Platform references
+
+- Apple Core MIDI framework: https://developer.apple.com/documentation/coremidi
+- Apple MIDI Services and endpoint model: https://developer.apple.com/documentation/coremidi/midi-services
+- Apple WKWebView: https://developer.apple.com/documentation/webkit/wkwebview
+- Apple WKScriptMessageHandler: https://developer.apple.com/documentation/webkit/wkscriptmessagehandler
+- Apple WKUserContentController: https://developer.apple.com/documentation/webkit/wkusercontentcontroller
+
+These APIs support the proposed host/bridge architecture; their availability does not itself verify FM-1 USB-C or BLE compatibility. That still requires testing on the target iPhone and iOS build.
