@@ -76,7 +76,7 @@ test('inbound MIDI updates state without calling the outbound CC sender', () => 
 
   // Note ownership must include the live source-port identity so two
   // devices sending the same pitch cannot release one another's notes.
-  assert.match(handler, /const sourceKey=midiSourceKey\\(event\\.currentTarget\\|\\|event\\.target\\)/);
-  assert.match(handler, /'midi:'\\+sourceKey\\+':'\\+channel\\+':'\\+data1/);
-  assert.match(handler, /'midi:'\\+sourceKey/);
+  assert.match(handler, /const sourceKey=midiSourceKey\(event\.currentTarget\|\|event\.target\)/);
+  assert.match(handler, /'midi:'\+sourceKey\+':'\+channel\+':'\+data1/);
+  assert.match(handler, /'midi:'\+sourceKey/);
 });
