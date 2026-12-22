@@ -63,8 +63,10 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     this.samplesSinceAnalysis = 0;
     this.analysisSamples = 0;
     this.analysisFrame = new Float32Array(this.analysisSize);
-    this.difference = new Float64Array(Math.floor(this.analysisSize / 2));
-    this.cmnd = new Float64Array(Math.floor(this.analysisSize / 2));
+    // Match the portable C detector's float scratch buffers. Typed-array
+    // writes round each difference/CMND value to IEEE-754 binary32.
+    this.difference = new Float32Array(Math.floor(this.analysisSize / 2));
+    this.cmnd = new Float32Array(Math.floor(this.analysisSize / 2));
     this.feedbackBuffer = new Float32Array(Math.max(1, Math.floor(sampleRate * 0.28)));
     this.feedbackIndex = 0;
     this.robotPhase = 0;
@@ -286,7 +288,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
         bestLag = lag;
       }
     }
-    if (best > 0.35) {
+    if (best > Math.fround(0.35)) {
       this.sharedDsp.pitchGuardUpdate(0, 0);
       this.unvoicedFrames++;
       if (this.unvoicedFrames > 3) {
@@ -298,11 +300,11 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     }
 
     let candidate = bestLag;
-    const candidateTolerance = 0.02;
+    const candidateTolerance = Math.fround(0.02);
     for (let lag = minLag; lag < maxLag; lag++) {
       const leftCmnd = lag > minLag ? cmnd[lag - 1] : cmnd[lag];
       const isLocalMinimum = cmnd[lag] <= leftCmnd && cmnd[lag] <= cmnd[lag + 1];
-      if (isLocalMinimum && cmnd[lag] <= best + candidateTolerance) {
+      if (isLocalMinimum && cmnd[lag] <= Math.fround(best + candidateTolerance)) {
         candidate = lag;
         break;
       }
@@ -322,13 +324,19 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     const left = cmnd[candidate > minLag ? candidate - 1 : minLag];
     const center = cmnd[candidate];
     const right = cmnd[candidate < maxLag ? candidate + 1 : maxLag];
-    const denominator = left - 2 * center + right;
+    // Explicit binary32 rounding mirrors the C float expression sequence;
+    // Float32Array storage alone does not round scalar JS intermediates.
+    const denominator = Math.fround(
+      Math.fround(left - Math.fround(2 * center)) + right
+    );
     const correction = Math.abs(denominator) > 1e-12
-      ? Math.max(-1, Math.min(1, 0.5 * (left - right) / denominator))
+      ? Math.max(-1, Math.min(1, Math.fround(
+          Math.fround(Math.fround(0.5) * Math.fround(left - right)) / denominator
+        )))
       : 0;
-    const period = Math.max(minLag, Math.min(maxLag, candidate + correction));
-    const detectedF0Hz = sampleRate / period;
-    const confidence = Math.max(0, Math.min(1, 1 - center));
+    const period = Math.max(minLag, Math.min(maxLag, Math.fround(candidate + correction)));
+    const detectedF0Hz = Math.fround(sampleRate / period);
+    const confidence = Math.max(0, Math.min(1, Math.fround(1 - center)));
     const f0Hz = this.sharedDsp.pitchGuardUpdate(detectedF0Hz, confidence);
     if (!(f0Hz > 0)) {
       this.unvoicedFrames++;
