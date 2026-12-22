@@ -74,7 +74,4 @@ final class FM1MidiScriptBridge: NSObject, WKScriptMessageHandlerWithReply {
         webView.evaluateJavaScript(script, completionHandler: nil)
     }
 
-    deinit {
-        service.close()
-    }
 }
