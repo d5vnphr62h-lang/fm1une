@@ -26,6 +26,12 @@ jobs:
         uses: swift-actions/setup-swift@v2
         with:
           swift-version: "5.10"
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Test JavaScript bridge bootstrap
+        run: node --test web-player/tests/ios-native-host-bootstrap.test.mjs
       - name: Test shared MIDI validator
         run: swift test --package-path ios/NativeHost
 
