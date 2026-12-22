@@ -1,6 +1,11 @@
 const PITCH_RMS_FLOOR = 0.0025;
 
 class Fm1MediaProcessor extends AudioWorkletProcessor {
+  static isBelowPitchRmsFloor(rms) {
+    // C stores RMS as float before comparing with the float threshold.
+    return Math.fround(rms) < Math.fround(PITCH_RMS_FLOOR);
+  }
+
   constructor(options = {}) {
     super();
     const wasmModule = options.processorOptions?.dspModule;
@@ -245,7 +250,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       energy += sample * sample;
     }
     const rms = Math.sqrt(energy / n);
-    if (rms < PITCH_RMS_FLOOR) {
+    if (Fm1MediaProcessor.isBelowPitchRmsFloor(rms)) {
       this.sharedDsp.pitchGuardUpdate(0, 0);
       this.unvoicedFrames++;
       if (this.unvoicedFrames > 3) {
