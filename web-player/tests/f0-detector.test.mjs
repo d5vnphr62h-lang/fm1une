@@ -32,6 +32,24 @@ function createProcessor(rate = 48000, module = null) {
   return new Processor({ processorOptions: { dspModule: module ?? sharedDspModule } });
 }
 
+test('RMS floor uses C-compatible Float32 rounding at the exact threshold', () => {
+  const Processor = loadProcessorConstructor();
+  const below = 0.002499999711290002;
+  const threshold = 0.0024999999441206455; // Math.fround(0.0025)
+  const above = 0.002500000176951289;
+  assert.equal(Processor.isBelowPitchRmsFloor(below), true);
+  assert.equal(Processor.isBelowPitchRmsFloor(threshold), false);
+  assert.equal(Processor.isBelowPitchRmsFloor(above), false);
+});
+
+test('YIN workspaces use binary32 storage to match the portable C detector', () => {
+  const processor = createProcessor();
+  assert.equal(processor.difference.constructor.name, 'Float32Array');
+  assert.equal(processor.cmnd.constructor.name, 'Float32Array');
+  assert.equal(processor.difference.BYTES_PER_ELEMENT, 4);
+  assert.equal(processor.cmnd.BYTES_PER_ELEMENT, 4);
+});
+
 test('AudioWorklet refuses to start without the shared DSP WebAssembly module', () => {
   const Processor = loadProcessorConstructor();
   assert.throws(() => new Processor(), /shared DSP WebAssembly module is required/);
