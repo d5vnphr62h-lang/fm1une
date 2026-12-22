@@ -77,6 +77,7 @@ int main(void)
            "\"pitch_shift_mid\":%.9g,\"pitch_shift_tail\":%.9g,"
            "\"dynamics_mid\":%.9g,\"dynamics_tail\":%.9g,"
            "\"eq_mid\":%.9g,\"eq_tail\":%.9g,"
+           "\"output_gain_mid\":%.9g,\"output_ceiling_positive\":%.9g,\"output_ceiling_negative\":%.9g,"
            "\"guard_enter\":%.9g,\"guard_transient\":%.9g,\"guard_confirm\":%.9g,\"guard_follow\":%.9g,"
            "\"tie_hold\":%d,\"rest_clear\":%d,"
            "\"step_straight\":%u,\"step_swing_even\":%u,"
