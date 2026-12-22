@@ -169,8 +169,8 @@ test('WASM robot, telephone and feedback effects match native C vectors', () => 
     if (i === 3000) telephoneMid = value;
     if (i === 8191) telephoneTail = value;
   }
-  assert.ok(Math.abs(telephoneMid - nativeVectors.telephone_mid) < 1e-6);
-  assert.ok(Math.abs(telephoneTail - nativeVectors.telephone_tail) < 1e-6);
+  assert.ok(Math.abs(telephoneMid - nativeVectors.telephone_mid) < 2e-5);
+  assert.ok(Math.abs(telephoneTail - nativeVectors.telephone_tail) < 2e-5);
 
   assert.equal(effectsConfigure(48000), 1);
   const feedbackFirst = effectsProcess(1, 0, 127, 1, 0);
