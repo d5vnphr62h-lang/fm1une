@@ -450,10 +450,11 @@ function refreshMidi(){
   if(!midiAccess)return;
   midiInputs.forEach(i=>{i.onmidimessage=null;});midiInputs=[...midiAccess.inputs.values()];
   midiInputs.forEach(i=>i.onmidimessage=onMidiMessage);
-  if(midiLearnState&&!midiInputs.some(i=>midiInputKey(i)===midiLearnState.inputKey)){midiLearnState=null;$('midi-status').textContent='MIDI INPUT CHANGED · RESTART LEARN';}
+  const inputLost=Boolean(midiLearnState&&!midiInputs.some(i=>midiInputKey(i)===midiLearnState.inputKey));
+  if(inputLost)midiLearnState=null;
   const outputs=[...midiAccess.outputs.values()];midiOutput=outputs[0]||null;
   $('midi-led').classList.toggle('on',midiInputs.length+outputs.length>0);
-  $('midi-status').textContent=midiInputs.length+' IN / '+outputs.length+' OUT · NOTE INPUT READY';
+  $('midi-status').textContent=inputLost?'MIDI INPUT CHANGED · RESTART LEARN':midiInputs.length+' IN / '+outputs.length+' OUT · NOTE INPUT READY';
   $('midi-connect').textContent=midiInputs.length?(midiLearnProfiles[midiInputKey(midiInputs[0])]?'RELEARN KNOBS':'AUTO LEARN'):'NO MIDI INPUT';
 }
 function onMidiMessage(event){
