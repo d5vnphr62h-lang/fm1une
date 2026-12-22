@@ -29,6 +29,10 @@ int fm1_effects_configure(Fm1EffectsState *state,
     state->feedback_buffer = feedback_buffer;
     state->feedback_buffer_samples = required;
     state->sample_rate = sample_rate;
+    state->telephone_hp_coefficient =
+        expf(-2.0f * FM1_EFFECTS_PI * 280.0f / (float)sample_rate);
+    state->telephone_lp_coefficient =
+        1.0f - expf(-2.0f * FM1_EFFECTS_PI * 3400.0f / (float)sample_rate);
     state->initialized = 1u;
     return 1;
 }
@@ -71,15 +75,10 @@ float fm1_effects_process(Fm1EffectsState *state,
             state->robot_phase -= 2.0f * FM1_EFFECTS_PI;
         }
     } else if (!is_bypassed && algorithm == 2u) {
-        const float hp_coefficient =
-            expf(-2.0f * FM1_EFFECTS_PI * 280.0f / (float)state->sample_rate);
-        const float lp_coefficient =
-            1.0f - expf(-2.0f * FM1_EFFECTS_PI * 3400.0f /
-                        (float)state->sample_rate);
-        state->telephone_high = hp_coefficient *
+        state->telephone_high = state->telephone_hp_coefficient *
             (state->telephone_high + effected - state->telephone_input);
         state->telephone_input = effected;
-        state->telephone_low += lp_coefficient *
+        state->telephone_low += state->telephone_lp_coefficient *
             (state->telephone_high - state->telephone_low);
         effected = state->telephone_low;
     }
