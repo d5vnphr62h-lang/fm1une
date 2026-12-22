@@ -111,16 +111,19 @@ final class CoreMIDIService {
             guard endpoint != 0 else { continue }
             let uniqueID = endpointUniqueID(endpoint)
             let id = liveID(for: uniqueID, direction: "input")
-            nextSources[id] = endpoint
-            if sources[id] == nil {
+            if sources[id] != nil {
+                nextSources[id] = endpoint
+            } else {
                 let context = CoreMIDISourceContext(id: id)
                 let retainedContext = Unmanaged.passRetained(context)
                 let status = MIDIPortConnectSource(inputPort, endpoint, retainedContext.toOpaque())
                 if status == noErr {
                     sourceContexts[id] = retainedContext
+                    nextSources[id] = endpoint
                     onStateChange?(["action": "connected", "port": descriptor(endpoint, id: id, type: "input")])
                 } else {
                     retainedContext.release()
+                    sourceIDs.removeValue(forKey: "input:\(uniqueID)")
                 }
             }
         }
