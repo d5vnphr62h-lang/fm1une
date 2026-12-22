@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createMidiMessageHandler, releaseMidiNotesFromSource } from '../midi-note-ownership.js';
 
 const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const protocol = readFileSync(new URL('../../docs/MIDI_PROTOCOL.md', import.meta.url), 'utf8');
@@ -68,18 +69,12 @@ test('inbound MIDI updates state without calling the outbound CC sender', () => 
   const end = app.indexOf('function bindKnobs(){', start);
   assert.ok(start >= 0 && end > start, 'MIDI message handler boundaries missing');
   const handler = app.slice(start, end);
-  assert.match(handler, /if\(channel!==MIDI_CHANNEL\)return/);
-  assert.match(handler, /if\(kind===0xB0\)/);
-  assert.match(handler, /el\.value=String\(value\);syncControls\(\)/);
+  assert.match(handler, /midiMessageHandler\(event\)/,
+    'the live MIDI event handler must delegate to the tested protocol handler');
   assert.doesNotMatch(handler, /sendCc\(/,
     'inbound CC handling must not echo the same update through sendCc');
-
-  assert.match(handler, /midiInputIdentity\(event\.target\)/,
-    'each incoming note must be attributed to its physical input port');
-  assert.match(handler, /'midi:'\+sourcePortId\+':'\+channel\+':'\+data1/,
-    'same-channel/same-note events from different ports must have distinct ownership keys');
-  assert.match(app, /function releaseNotesFromSource\(sourcePortId\)/,
-    'disconnect cleanup must release only notes owned by the removed input');
+  assert.match(app, /releaseMidiNotesFromSource\(heldNotes,sourcePortId,releaseNote\)/,
+    'disconnect cleanup must use the tested source-ownership release helper');
   assert.match(app, /releaseNotesFromSource\(midiInputIdentity\(i\)\)/,
     'MIDI refresh must clean up disconnected source ownership');
 });
@@ -149,4 +144,58 @@ test('MIDI note ownership is isolated per physical input at runtime', async () =
   noteOff(inputB);
   assert.equal(context.heldNotes.size, 0,
     'the remaining input must be able to release its own note');
+});
+
+
+test('same-note holds from separate MIDI ports remain independently owned', () => {
+  const held = new Map();
+  const released = [];
+  const portA = { id: 'usb-a' };
+  const portB = { id: 'ble-b' };
+  const handler = createMidiMessageHandler({
+    channel: 0,
+    identifyInput: input => input.id,
+    holdNote: (id, note, source, sourcePortId) => held.set(id, { note, source, sourcePortId }),
+    releaseNote: id => { released.push(id); held.delete(id); },
+    handleControlChange: () => {}
+  });
+
+  handler({ target: portA, data: [0x90, 60, 100] });
+  handler({ target: portB, data: [0x90, 60, 100] });
+  assert.equal(held.size, 2);
+  assert.ok(held.has('midi:usb-a:0:60'));
+  assert.ok(held.has('midi:ble-b:0:60'));
+
+  handler({ target: portA, data: [0x80, 60, 0] });
+  assert.equal(held.size, 1, 'Note Off from port A must not release port B');
+  assert.ok(held.has('midi:ble-b:0:60'));
+
+  const count = releaseMidiNotesFromSource(held, 'ble-b', id => {
+    released.push(id);
+    held.delete(id);
+  });
+  assert.equal(count, 1);
+  assert.equal(held.size, 0);
+  assert.deepEqual(released, ['midi:usb-a:0:60', 'midi:ble-b:0:60']);
+});
+
+test('MIDI handler filters channels and treats velocity-zero Note On as Note Off', () => {
+  const held = new Map();
+  const cc = [];
+  const handler = createMidiMessageHandler({
+    channel: 0,
+    identifyInput: input => input.id,
+    holdNote: (id, note, source, sourcePortId) => held.set(id, { note, source, sourcePortId }),
+    releaseNote: id => held.delete(id),
+    handleControlChange: (controller, value) => cc.push([controller, value])
+  });
+  const input = { id: 'usb-a' };
+
+  handler({ target: input, data: [0x91, 62, 100] });
+  assert.equal(held.size, 0, 'non-selected MIDI channels must be ignored');
+  handler({ target: input, data: [0x90, 62, 100] });
+  handler({ target: input, data: [0x90, 62, 0] });
+  assert.equal(held.size, 0, 'velocity-zero Note On must release the matching note');
+  handler({ target: input, data: [0xB0, 22, 75] });
+  assert.deepEqual(cc, [[22, 75]]);
 });
