@@ -12,7 +12,7 @@ const slice = (from, to) => {
   return app.slice(start, end);
 };
 
-function setup(inputs = []) {
+function setup(inputs = [], storage = new Map()) {
   const elements = {};
   const calls = { saved: 0, held: [], released: [], synced: 0 };
   const ctx = vm.createContext({
@@ -23,14 +23,19 @@ function setup(inputs = []) {
     midiLearnState: null,
     midiLearnProfiles: {},
     midiInputs: inputs,
+    localStorage: {
+      getItem: key => storage.has(key) ? storage.get(key) : null,
+      setItem: (key, value) => { calls.saved++; storage.set(key, value); }
+    },
     $: id => (elements[id] ??= { textContent: '', value: '0' }),
-    saveMidiLearnProfiles: () => { calls.saved++; return true; },
     syncControls: () => { calls.synced++; },
     holdNote: (...args) => calls.held.push(args),
     releaseNote: (...args) => calls.released.push(args),
     captureMidiLearn: null,
     applyLearnedMidiControl: null
   });
+  vm.runInContext(slice('function loadMidiLearnProfiles', 'function midiInputKey'), ctx);
+  ctx.midiLearnProfiles = ctx.loadMidiLearnProfiles();
   vm.runInContext(slice('function midiInputKey', 'function applyLearnedMidiControl'), ctx);
   vm.runInContext(slice('function applyLearnedMidiControl', 'function refreshMidi'), ctx);
   vm.runInContext(slice('function onMidiMessage', 'function bindKnobs'), ctx);
@@ -49,7 +54,8 @@ test('CC120–127 channel-mode messages are excluded from encoder learning', () 
 
 test('four distinct ordinary CCs are learned in physical order and saved once', () => {
   const input = { name: 'FM-1' };
-  const { ctx, calls } = setup([input]);
+  const storage = new Map();
+  const { ctx, calls } = setup([input], storage);
   ctx.startMidiLearn();
   for (const cc of [20, 21, 22, 23]) {
     assert.equal(ctx.captureMidiLearn({ target: input }, 0, cc, 64), true);
@@ -57,6 +63,8 @@ test('four distinct ordinary CCs are learned in physical order and saved once', 
   assert.equal(ctx.midiLearnState, null);
   assert.deepEqual(Array.from(ctx.midiLearnProfiles['name:FM-1'].controls, x => x.cc), [20, 21, 22, 23]);
   assert.equal(calls.saved, 1);
+  const reloaded = setup([input], storage).ctx;
+  assert.deepEqual(Array.from(reloaded.midiLearnProfiles['name:FM-1'].controls, x => x.cc), [20, 21, 22, 23]);
 });
 
 test('repeated movement on the current CC updates its value without consuming another knob slot', () => {
