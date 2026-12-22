@@ -32,18 +32,36 @@ function createProcessor(rate = 48000, module = null) {
   return new Processor({ processorOptions: { dspModule: module ?? sharedDspModule } });
 }
 
+test('RMS floor uses C-compatible Float32 rounding at the exact threshold', () => {
+  const Processor = loadProcessorConstructor();
+  const below = 0.002499999711290002;
+  const threshold = 0.0024999999441206455; // Math.fround(0.0025)
+  const above = 0.002500000176951289;
+  assert.equal(Processor.isBelowPitchRmsFloor(below), true);
+  assert.equal(Processor.isBelowPitchRmsFloor(threshold), false);
+  assert.equal(Processor.isBelowPitchRmsFloor(above), false);
+});
+
+test('YIN workspaces use binary32 storage to match the portable C detector', () => {
+  const processor = createProcessor();
+  assert.equal(processor.difference.constructor.name, 'Float32Array');
+  assert.equal(processor.cmnd.constructor.name, 'Float32Array');
+  assert.equal(processor.difference.BYTES_PER_ELEMENT, 4);
+  assert.equal(processor.cmnd.BYTES_PER_ELEMENT, 4);
+});
+
 test('AudioWorklet refuses to start without the shared DSP WebAssembly module', () => {
   const Processor = loadProcessorConstructor();
   assert.throws(() => new Processor(), /shared DSP WebAssembly module is required/);
 });
 
-function feedTone(processor, hz, sampleCount = 8192, rate = 48000) {
+function feedTone(processor, hz, sampleCount = 8192, rate = 48000, amplitude = 0.25) {
   let cursor = 0;
   while (cursor < sampleCount) {
     const length = Math.min(128, sampleCount - cursor);
     const input = new Float32Array(length);
     for (let i = 0; i < length; i++, cursor++) {
-      input[i] = 0.25 * Math.sin(2 * Math.PI * hz * cursor / rate);
+      input[i] = amplitude * Math.sin(2 * Math.PI * hz * cursor / rate);
     }
     processor.process([[input]], [[new Float32Array(length)]]);
   }
@@ -60,6 +78,34 @@ for (const hz of [110, 220, 440, 880]) {
     assert.ok(result.confidence > 0.8);
   });
 }
+
+test('quiet vocal-level 220 Hz input below the former 0.008 RMS gate is still tracked', () => {
+  const processor = createProcessor();
+  // Default input gain and gate are intentional: this exercises the real worklet path.
+  const result = feedTone(processor, 220, 8192, 48000, 0.006);
+  assert.ok(result && result.f0Hz > 0, 'quiet voiced input should reach YIN');
+  assert.ok(Math.abs(result.f0Hz - 220) / 220 < 0.01,
+    'expected 220 Hz, received ' + result.f0Hz);
+  assert.ok(result.confidence > 0.8);
+});
+
+test('browser YIN selects the fundamental when the second harmonic dominates', () => {
+  const processor = createProcessor();
+  let cursor = 0;
+  while (cursor < 8192) {
+    const length = Math.min(128, 8192 - cursor);
+    const input = new Float32Array(length);
+    for (let i = 0; i < length; i++, cursor++) {
+      const phase = 2 * Math.PI * 110 * cursor / 48000;
+      input[i] = 0.10 * Math.sin(phase) + 0.50 * Math.sin(2 * phase);
+    }
+    processor.process([[input]], [[new Float32Array(length)]]);
+  }
+  const result = processor.messages.filter((message) => message.type === 'pitch').at(-1);
+  assert.ok(result && result.f0Hz > 0, 'harmonic-rich voiced input should be detected');
+  assert.ok(Math.abs(result.f0Hz - 110) < 2,
+    'expected fundamental 110 Hz, received ' + result.f0Hz);
+});
 
 test('silence is reported as unvoiced', () => {
   const processor = createProcessor();
@@ -108,6 +154,25 @@ test('explicit monitor enable passes attenuated input audio', () => {
   assert.ok(output.every((sample) => sample <= 0.25));
 });
 
+
+test('worklet meter reports monitor and record buses independently', () => {
+  const processor = createProcessor();
+  processor.port.onmessage({ data: {
+    type: 'params', version: 1, mode: 'scale', activeTargetMidi: null,
+    rootPc: 0, scaleMask: 0xAB5, inputGain: 127, outputLevel: 127,
+    gateThreshold: 0, compThreshold: 127, compRatio: 0, compMakeup: 0,
+    monitorEnabled: true, feedbackEnabled: false, bypass: true
+  }});
+  for (let block = 0; block < 8; block++) {
+    const input = new Float32Array(128).fill(0.1);
+    processor.process([[input]], [[new Float32Array(128)], [new Float32Array(128)]]);
+  }
+  const meter = processor.messages.filter((message) => message.type === 'meter').at(-1);
+  assert.ok(meter && meter.rms > 0, 'input meter should report the incoming signal');
+  assert.ok(meter.monitorRms > 0, 'enabled monitor bus should report non-zero output');
+  assert.ok(meter.recordRms > 0, 'record bus should report non-zero output');
+  assert.equal(meter.monitorEnabled, true);
+});
 
 test('record bus carries input while speaker monitor is disabled', () => {
   const processor = createProcessor();

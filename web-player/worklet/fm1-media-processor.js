@@ -1,4 +1,11 @@
+const PITCH_RMS_FLOOR = 0.0025;
+
 class Fm1MediaProcessor extends AudioWorkletProcessor {
+  static isBelowPitchRmsFloor(rms) {
+    // C stores RMS as float before comparing with the float threshold.
+    return Math.fround(rms) < Math.fround(PITCH_RMS_FLOOR);
+  }
+
   constructor(options = {}) {
     super();
     const wasmModule = options.processorOptions?.dspModule;
@@ -52,6 +59,8 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     };
     this.sampleCount = 0;
     this.sumSquares = 0;
+    this.monitorSumSquares = 0;
+    this.recordSumSquares = 0;
     this.peak = 0;
     this.analysisSize = 2048;
     this.analysisBuffer = new Float32Array(this.analysisSize * 2);
@@ -59,8 +68,10 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     this.samplesSinceAnalysis = 0;
     this.analysisSamples = 0;
     this.analysisFrame = new Float32Array(this.analysisSize);
-    this.difference = new Float64Array(Math.floor(this.analysisSize / 2));
-    this.cmnd = new Float64Array(Math.floor(this.analysisSize / 2));
+    // Match the portable C detector's float scratch buffers. Typed-array
+    // writes round each difference/CMND value to IEEE-754 binary32.
+    this.difference = new Float32Array(Math.floor(this.analysisSize / 2));
+    this.cmnd = new Float32Array(Math.floor(this.analysisSize / 2));
     this.feedbackBuffer = new Float32Array(Math.max(1, Math.floor(sampleRate * 0.28)));
     this.feedbackIndex = 0;
     this.robotPhase = 0;
@@ -239,7 +250,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       energy += sample * sample;
     }
     const rms = Math.sqrt(energy / n);
-    if (rms < 0.008) {
+    if (Fm1MediaProcessor.isBelowPitchRmsFloor(rms)) {
       this.sharedDsp.pitchGuardUpdate(0, 0);
       this.unvoicedFrames++;
       if (this.unvoicedFrames > 3) {
@@ -250,63 +261,87 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       return;
     }
 
-    // YIN difference function. Decimated comparisons keep the analysis bounded
-    // enough for a real-time worklet while retaining a 65–1000 Hz voice range.
+    // Keep the browser detector numerically aligned with fm1_pitch_detect_yin().
     const minLag = Math.max(2, Math.floor(sampleRate / 1000));
     const maxLag = Math.min(Math.floor(sampleRate / 65), Math.floor(n / 2) - 1);
     const difference = this.difference;
+    const cmnd = this.cmnd;
     difference.fill(0, 0, maxLag + 1);
-    const stride = 4;
-    for (let lag = minLag; lag <= maxLag; lag++) {
+    cmnd.fill(1, 0, maxLag + 1);
+
+    // C YIN accumulates every sample over the same bounded comparison window.
+    for (let lag = 1; lag <= maxLag; lag++) {
       let sum = 0;
-      for (let i = 0; i < n - maxLag; i += stride) {
+      for (let i = 0; i < n - maxLag; i++) {
         const delta = this.analysisFrame[i] - this.analysisFrame[i + lag];
         sum += delta * delta;
       }
       difference[lag] = sum;
     }
 
-    let running = 0;
-    const cmnd = this.cmnd;
-    cmnd.fill(1, 0, maxLag + 1);
-    for (let lag = minLag; lag <= maxLag; lag++) {
-      running += difference[lag];
-      cmnd[lag] = running > 0 ? difference[lag] * (lag - minLag + 1) / running : 1;
+    let cumulative = 0;
+    for (let lag = 1; lag <= maxLag; lag++) {
+      cumulative += difference[lag];
+      cmnd[lag] = cumulative > 0 ? difference[lag] * lag / cumulative : 1;
     }
 
-    let candidate = -1;
-    for (let lag = minLag + 1; lag < maxLag; lag++) {
-      if (cmnd[lag] < 0.15) {
-        while (lag + 1 <= maxLag && cmnd[lag + 1] < cmnd[lag]) lag++;
+    let bestLag = minLag;
+    let best = cmnd[minLag];
+    for (let lag = minLag + 1; lag <= maxLag; lag++) {
+      if (cmnd[lag] < best) {
+        best = cmnd[lag];
+        bestLag = lag;
+      }
+    }
+    if (best > Math.fround(0.35)) {
+      this.sharedDsp.pitchGuardUpdate(0, 0);
+      this.unvoicedFrames++;
+      if (this.unvoicedFrames > 3) {
+        this.pitchRatioTarget = 1;
+        this.sharedDsp.resetPitch();
+      }
+      this.port.postMessage({ type: 'pitch', f0Hz: 0, confidence: 0, midi: null, targetMidi: null, cents: 0, correctionRatio: this.pitchRatioTarget });
+      return;
+    }
+
+    let candidate = bestLag;
+    const candidateTolerance = Math.fround(0.02);
+    for (let lag = minLag; lag < maxLag; lag++) {
+      const leftCmnd = lag > minLag ? cmnd[lag - 1] : cmnd[lag];
+      const isLocalMinimum = cmnd[lag] <= leftCmnd && cmnd[lag] <= cmnd[lag + 1];
+      if (isLocalMinimum && cmnd[lag] <= Math.fround(best + candidateTolerance)) {
         candidate = lag;
         break;
       }
     }
-    if (candidate < 0) {
-      let best = 1;
-      for (let lag = minLag; lag <= maxLag; lag++) {
-        if (cmnd[lag] < best) { best = cmnd[lag]; candidate = lag; }
+
+    if (n / candidate < 3.5) {
+      this.sharedDsp.pitchGuardUpdate(0, 0);
+      this.unvoicedFrames++;
+      if (this.unvoicedFrames > 3) {
+        this.pitchRatioTarget = 1;
+        this.sharedDsp.resetPitch();
       }
-      if (candidate < 0 || best > 0.35) {
-        this.sharedDsp.pitchGuardUpdate(0, 0);
-        this.unvoicedFrames++;
-        if (this.unvoicedFrames > 3) {
-          this.pitchRatioTarget = 1;
-          this.sharedDsp.resetPitch();
-        }
-        this.port.postMessage({ type: 'pitch', f0Hz: 0, confidence: 0, midi: null, correctionRatio: this.pitchRatioTarget });
-        return;
-      }
+      this.port.postMessage({ type: 'pitch', f0Hz: 0, confidence: 0, midi: null, targetMidi: null, cents: 0, correctionRatio: this.pitchRatioTarget });
+      return;
     }
 
-    const left = cmnd[Math.max(minLag, candidate - 1)];
+    const left = cmnd[candidate > minLag ? candidate - 1 : minLag];
     const center = cmnd[candidate];
-    const right = cmnd[Math.min(maxLag, candidate + 1)];
-    const denominator = left - 2 * center + right;
-    const correction = Math.abs(denominator) > 1e-12 ? 0.5 * (left - right) / denominator : 0;
-    const period = candidate + Math.max(-1, Math.min(1, correction));
-    const detectedF0Hz = sampleRate / period;
-    const confidence = Math.max(0, Math.min(1, 1 - center));
+    const right = cmnd[candidate < maxLag ? candidate + 1 : maxLag];
+    // Explicit binary32 rounding mirrors the C float expression sequence;
+    // Float32Array storage alone does not round scalar JS intermediates.
+    const denominator = Math.fround(
+      Math.fround(left - Math.fround(2 * center)) + right
+    );
+    const correction = Math.abs(denominator) > 1e-12
+      ? Math.max(-1, Math.min(1, Math.fround(
+          Math.fround(Math.fround(0.5) * Math.fround(left - right)) / denominator
+        )))
+      : 0;
+    const period = Math.max(minLag, Math.min(maxLag, Math.fround(candidate + correction)));
+    const detectedF0Hz = Math.fround(sampleRate / period);
+    const confidence = Math.max(0, Math.min(1, Math.fround(1 - center)));
     const f0Hz = this.sharedDsp.pitchGuardUpdate(detectedF0Hz, confidence);
     if (!(f0Hz > 0)) {
       this.unvoicedFrames++;
@@ -438,11 +473,17 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       if (output) output[i] = audible ? capture : 0;
       // Independent capture bus carries the same pitch-corrected/effected signal as monitor.
       if (recordOutput) recordOutput[i] = capture;
+      const monitorSample = output ? output[i] : 0;
+      const recordSample = recordOutput ? recordOutput[i] : 0;
+      this.monitorSumSquares += monitorSample * monitorSample;
+      this.recordSumSquares += recordSample * recordSample;
 
       if (this.sampleCount >= 1024) {
         const rms = Math.sqrt(this.sumSquares / this.sampleCount);
-        this.port.postMessage({ type:'meter', rms, peak:this.peak, clipped:this.peak >= 0.99 });
-        this.sampleCount = 0; this.sumSquares = 0; this.peak = 0;
+        const monitorRms = Math.sqrt(this.monitorSumSquares / this.sampleCount);
+        const recordRms = Math.sqrt(this.recordSumSquares / this.sampleCount);
+        this.port.postMessage({ type:'meter', rms, peak:this.peak, monitorRms, recordRms, monitorEnabled:audible, clipped:this.peak >= 0.99 });
+        this.sampleCount = 0; this.sumSquares = 0; this.monitorSumSquares = 0; this.recordSumSquares = 0; this.peak = 0;
       }
       if (this.samplesSinceAnalysis >= this.analysisSize) {
         this.samplesSinceAnalysis = 0;
