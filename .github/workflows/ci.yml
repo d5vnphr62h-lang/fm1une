@@ -22,6 +22,7 @@ on:
       - feat/fm1une-webplayer-interface-2026-12-22
       - claude/midi-learn-fixes-on-pr34-2026-12-22
       - test/midi-auto-learn-behaviour-2026-12-23
+      - feat/ios-coremidi-bridge-contract-2026-12-23
   workflow_dispatch:
 
 permissions:
@@ -68,6 +69,8 @@ jobs:
         run: node --test web-player/tests/f0-detector.test.mjs
       - name: Test MIDI Auto Learn behaviour
         run: node --test web-player/tests/midi-learn-behaviour.test.mjs
+      - name: Test iOS MIDI capability fallback
+        run: node --test web-player/tests/ios-midi-capability.test.mjs
       - name: Test diagnostic console validators
         run: node --test web-player/tests/diag-console.test.mjs
       - name: Syntax-check diagnostic console
