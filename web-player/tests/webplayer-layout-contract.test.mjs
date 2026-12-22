@@ -53,3 +53,15 @@ test('source strip displays only the active microphone or file selector', () => 
   assert.match(css, /\.media-strip\[data-source-mode="mic"\]\s*>\s*\.media-field:nth-child\(4\),\s*\.media-strip\[data-source-mode="file"\]\s*>\s*\.media-field:nth-child\(3\)\s*\{\s*display:\s*none\s*\}/);
   assert.match(css, /data-source-mode\] > #output-route\{grid-column:6;grid-row:2\}/);
 });
+
+
+test('MIDI input accepts notes on every channel and supports persisted four-encoder Auto Learn', () => {
+  assert.match(app, /if\(kind===0x90&&data2>0\)/);
+  assert.doesNotMatch(app, /if\(channel!==MIDI_CHANNEL\)return/);
+  assert.match(app, /const MIDI_LEARN_COUNT=4/);
+  assert.match(app, /function startMidiLearn\(/);
+  assert.match(app, /function captureMidiLearn\(/);
+  assert.match(app, /function applyLearnedMidiControl\(/);
+  assert.match(app, /fm1une-midi-learn-v1/);
+  assert.match(app, /RELEARN KNOBS/);
+});
