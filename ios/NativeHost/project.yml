@@ -13,6 +13,10 @@ targets:
     platform: iOS
     sources:
       - path: FM1UNEHost
+        excludes:
+          - FM1MidiBridgeBootstrap.js
+    resources:
+      - path: FM1UNEHost/FM1MidiBridgeBootstrap.js
     dependencies:
       - package: FM1UNEBridgeCore
         product: FM1UNEBridgeCore
@@ -25,7 +29,6 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: FM1UNE
-        INFOPLIST_KEY_NSAppleMusicUsageDescription: "FM1UNE uses MIDI devices to control vocal processing."
         INFOPLIST_KEY_NSMicrophoneUsageDescription: "FM1UNE uses the microphone for live vocal processing."
         INFOPLIST_KEY_UIRequiresFullScreen: YES
         CODE_SIGNING_ALLOWED: NO
