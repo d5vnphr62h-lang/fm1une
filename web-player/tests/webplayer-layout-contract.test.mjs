@@ -27,7 +27,7 @@ test('the 27-key musical input remains 16 white plus 11 black keys', () => {
   assert.ok(white, 'white-key note map is present');
   assert.ok(black, 'black-key note map is present');
   assert.equal(white[1].split(',').length, 16);
-  assert.equal((black[1].match(/\[/g) || []).length, 11);
+  assert.equal((black[1].match(/\[\d+/g) || []).length, 11);
   assert.match(app, /WHITE\.forEach/);
   assert.match(app, /BLACK\.forEach/);
   assert.match(app, /function bindKey\(/);
