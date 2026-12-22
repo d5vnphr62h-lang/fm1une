@@ -54,7 +54,8 @@ final class HostViewController: UIViewController, WKNavigationDelegate, WKUIDele
     ) {
         guard let url = navigationAction.request.url,
               url.scheme == "https",
-              url.host == trustedHost else {
+              url.host == trustedHost,
+              url.path.hasPrefix("/fm1une/") else {
             decisionHandler(.cancel)
             return
         }
