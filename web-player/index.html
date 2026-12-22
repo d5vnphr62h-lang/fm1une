@@ -31,6 +31,10 @@
         </div>
 
         <div class="right-bank">
+          <div class="page-header" aria-live="polite">
+            <span id="page-title">HOME · MAIN CONTROLS</span>
+            <span id="page-hint">KNOBS 1–4 · INPUT / OUTPUT / RETUNE / FLEX</span>
+          </div>
           <div class="right-knob-row">
             <div class="knob-unit"><span class="knob-label">KNOB1</span><button class="knob-cap" data-knob="inputGain" aria-label="Input gain"><i class="knob-dot"></i></button><output id="inputGain-value">96</output></div>
             <div class="knob-unit"><span class="knob-label">KNOB2</span><button class="knob-cap" data-knob="retune" aria-label="Retune speed"><i class="knob-dot"></i></button><output id="retune-value">24</output></div>
@@ -38,16 +42,16 @@
             <div class="knob-unit"><span class="knob-label">KNOB4</span><button class="knob-cap" data-knob="humanize" aria-label="Humanize"><i class="knob-dot"></i></button><output id="humanize-value">12</output></div>
           </div>
           <div class="charcoal-matrix-plate button-matrix">
-            <button class="hardware-button" data-page="FX">FX</button>
-            <button class="hardware-button" data-page="PITCH">SEL</button>
-            <button class="hardware-button" data-page="ENV">ENV</button>
-            <button class="hardware-button" data-page="ECHO">LFO</button>
-            <button class="hardware-button" data-page="EQ">EDIT</button>
-            <button class="hardware-button" data-page="MIDI">GLO</button>
-            <button class="hardware-button active" data-page="HOME">HOME</button>
+            <button type="button" class="hardware-button" data-page="FX" aria-pressed="false">FX</button>
+            <button type="button" class="hardware-button" data-page="PITCH" aria-pressed="false">SEL</button>
+            <button type="button" class="hardware-button" data-page="ENV" aria-pressed="false">ENV</button>
+            <button type="button" class="hardware-button" data-page="ECHO" aria-pressed="false">LFO</button>
+            <button type="button" class="hardware-button" data-page="EQ" aria-pressed="false">EDIT</button>
+            <button type="button" class="hardware-button" data-page="MIDI" aria-pressed="false">GLO</button>
+            <button type="button" class="hardware-button active" data-page="HOME" aria-pressed="true">HOME</button>
             <button class="hardware-button" id="save-button">SAVE</button>
-            <button class="hardware-button" data-page="ARP">ARP</button>
-            <button class="hardware-button" data-page="SEQ">SEQ</button>
+            <button type="button" class="hardware-button" data-page="ARP" aria-pressed="false">ARP</button>
+            <button type="button" class="hardware-button" data-page="SEQ" aria-pressed="false">SEQ</button>
             <button class="hardware-button" id="start-button" aria-pressed="false">PLAY/STOP</button>
             <button class="hardware-button" id="record-button" aria-pressed="false">REC</button>
           </div>
