@@ -401,6 +401,16 @@ function setBypass(on,transmit=true){
 function hasNativeMidiBridge(bridge){
   return bridge?.version===1&&typeof bridge.requestAccess==='function'&&typeof bridge.send==='function'&&typeof bridge.setMessageHandler==='function'&&typeof bridge.setStateChangeHandler==='function';
 }
+function normalizeMidi1ChannelVoice(bytes){
+  let data;
+  try{data=Array.from(bytes);}catch{return null;}
+  if(data.length<2||data.some(x=>!Number.isInteger(x)||x<0||x>255))return null;
+  const status=data[0],kind=status&0xF0;
+  if(status<0x80||status>0xEF)return null;
+  const expected=(kind===0xC0||kind===0xD0)?2:3;
+  if(data.length!==expected||data.slice(1).some(x=>x>0x7F))return null;
+  return data;
+}
 async function createNativeMidiAccess(bridge){
   if(!hasNativeMidiBridge(bridge))return null;
   const descriptors=await bridge.requestAccess({sysex:false});
@@ -409,7 +419,11 @@ async function createNativeMidiAccess(bridge){
     id:String(descriptor.id),name:String(descriptor.name||'MIDI device'),
     manufacturer:descriptor.manufacturer||'',type:descriptor.type,
     state:descriptor.state||'connected',onmidimessage:null,
-    send:descriptor.type==='output'?bytes=>bridge.send(String(descriptor.id),Array.from(bytes)):undefined
+    send:descriptor.type==='output'?bytes=>{
+      const data=normalizeMidi1ChannelVoice(bytes);
+      if(!data)throw new TypeError('Invalid MIDI 1.0 channel-voice message');
+      return bridge.send(String(descriptor.id),data);
+    }:undefined
   });
   for(const descriptor of descriptors.inputs||[])inputs.set(String(descriptor.id),makePort({...descriptor,type:'input'}));
   for(const descriptor of descriptors.outputs||[])outputs.set(String(descriptor.id),makePort({...descriptor,type:'output'}));
@@ -417,7 +431,10 @@ async function createNativeMidiAccess(bridge){
   bridge.setMessageHandler(message=>{
     const port=inputs.get(String(message.portId));
     if(!port||port.state!=='connected'||typeof port.onmidimessage!=='function')return;
-    port.onmidimessage({data:Uint8Array.from(message.data||[]),target:port,currentTarget:port,timeStamp:Number(message.receivedTime)||0});
+    const data=normalizeMidi1ChannelVoice(message.data);
+    if(!data)return;
+    const receivedTime=Number(message.receivedTime);
+    port.onmidimessage({data:Uint8Array.from(data),target:port,currentTarget:port,timeStamp:Number.isFinite(receivedTime)&&receivedTime>=0?receivedTime:0});
   });
   bridge.setStateChangeHandler(change=>{
     const descriptor=change.port||{},map=descriptor.type==='output'?outputs:inputs,key=String(descriptor.id||'');
