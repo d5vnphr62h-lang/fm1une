@@ -1,3 +1,4 @@
+import { createMidiMessageHandler, releaseMidiNotesFromSource } from './midi-note-ownership.js';
 const WHITE = [48,50,52,53,55,57,59,60,62,64,65,67,69,71,72,74];
 const BLACK = [[49,6.25,'OP1'],[51,12.5,'OP2'],[54,18.75,'OP3'],[56,31.25,'OP4'],[58,37.5,'OP5'],[61,50,'OP6'],[63,56.25,'PIT'],[66,62.5,'GLD'],[68,75,'MONO'],[70,81.25,'POLY'],[73,93.75,'']];
 
@@ -180,9 +181,7 @@ function releaseNote(id){
   updateTarget();
 }
 function releaseNotesFromSource(sourcePortId){
-  for(const [id,entry] of heldNotes){
-    if(entry.source==='midi'&&entry.sourcePortId===sourcePortId)releaseNote(id);
-  }
+  releaseMidiNotesFromSource(heldNotes,sourcePortId,releaseNote);
 }
 function releaseAllNotes(){
   for(const id of [...heldNotes.keys()])releaseNote(id);
@@ -414,21 +413,21 @@ function refreshMidi(){
   $('midi-status').textContent=midiInputs.length+' IN / '+outputs.length+' OUT · CH 1';
   $('midi-connect').textContent=outputs.length?'MIDI CONNECTED':'NO MIDI OUTPUT';
 }
-function onMidiMessage(event){
-  const [status,data1,data2]=event.data,kind=status&0xF0,channel=status&0x0F;
-  if(channel!==MIDI_CHANNEL)return;
-  const sourcePortId=midiInputIdentity(event.target);
-  const noteKey='midi:'+sourcePortId+':'+channel+':'+data1;
-  if(kind===0x90&&data2>0){holdNote(noteKey,data1,'midi',sourcePortId);return;}
-  if(kind===0x80||(kind===0x90&&data2===0)){releaseNote(noteKey);return;}
-  if(kind===0xB0){
-    const pair=Object.entries(CC).find(([,cc])=>cc===data1);if(!pair)return;
-    const [id]=pair;if(id==='bypass'){setBypass(data2>0,false);return;}
-    const el=$(id);if(!el)return;
-    const value=id==='root'?data2%12:id==='scale'?Math.min(2,data2):data2;
-    el.value=String(value);syncControls();
-  }
+function handleMidiControlChange(controller,value){
+  const pair=Object.entries(CC).find(([,cc])=>cc===controller);if(!pair)return;
+  const [id]=pair;if(id==='bypass'){setBypass(value>0,false);return;}
+  const el=$(id);if(!el)return;
+  const next=id==='root'?value%12:id==='scale'?Math.min(2,value):value;
+  el.value=String(next);syncControls();
 }
+const midiMessageHandler=createMidiMessageHandler({
+  channel:MIDI_CHANNEL,
+  identifyInput:midiInputIdentity,
+  holdNote,
+  releaseNote,
+  handleControlChange:handleMidiControlChange
+});
+function onMidiMessage(event){midiMessageHandler(event);}
 function bindKnobs(){
   document.querySelectorAll('[data-knob]').forEach(knob=>{
     let startY=0,startValue=0;
