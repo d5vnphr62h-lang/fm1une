@@ -23,7 +23,6 @@ final class MIDIMessageValidatorTests: XCTestCase {
         XCTAssertNil(MIDIMessageValidator.normalize([0xC0, 7, 8]))
         XCTAssertNil(MIDIMessageValidator.normalize([0x90, 60, 128]))
     }
-}
 
     func testDecodesMIDI1ChannelVoiceUMPWord() {
         let noteOn = (UInt32(0x2) << 28) | (UInt32(0x90) << 16) | (UInt32(60) << 8) | 100
@@ -38,3 +37,4 @@ final class MIDIMessageValidatorTests: XCTestCase {
         let invalidData = (UInt32(0x2) << 28) | (UInt32(0x90) << 16) | (UInt32(60) << 8) | 128
         XCTAssertNil(MIDIMessageValidator.decodeMIDI1UMPWord(invalidData))
     }
+}
