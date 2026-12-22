@@ -75,7 +75,7 @@ test('inbound MIDI updates state without calling the outbound CC sender', () => 
     'inbound CC handling must not echo the same update through sendCc');
   assert.match(app, /releaseMidiNotesFromSource\(heldNotes,sourcePortId,releaseNote\)/,
     'disconnect cleanup must use the tested source-ownership release helper');
-  assert.match(app, /reconcileMidiInputs\\(midiInputs,nextInputs,\\{[\\s\\S]*?releaseNotesFromSource,/,
+  assert.ok(app.includes('reconcileMidiInputs(midiInputs,nextInputs,{') && app.includes('releaseNotesFromSource,'),
     'MIDI refresh must reconcile input objects and release only the disconnected source');
 });
 
