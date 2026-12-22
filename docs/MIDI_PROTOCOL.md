@@ -1,51 +1,91 @@
 # MIDI control protocol (proposal v0)
 
-This is a proposed project-level mapping, not a claim about stock FM-1 firmware or GarageBand behavior. Keep the mapping versioned and configurable.
+This is the FM1UNE project-level mapping. It is not the stock M-VAVE FM-1 V16 mapping and does not claim compatibility with every DAW. Keep it versioned and configurable.
 
-## Transport
+## Transport and channel
+- USB-MIDI 1.0 is the preferred wired control path where supported.
+- BLE-MIDI is optional; pairing, reconnect, packet timing and throughput require device testing.
+- MIDI carries control and musical metadata, not microphone audio.
+- The current browser prototype uses MIDI channel 1 only (status nibble 0). Channel selection is not implemented.
+- iOS Safari must not be assumed to expose Web MIDI. A verified companion/native bridge is required where the browser does not provide the API.
 
-- USB-MIDI 1.0: preferred wired control path where the FM-1 USB implementation supports it.
-- BLE-MIDI: optional wireless path; platform support and reconnection behavior must be tested.
-- MIDI carries control and musical metadata. It does not carry the microphone audio stream.
+## Current FM1UNE project CC map
 
-## Channel
+The values below describe the current WebPlayer source at the inspected PR #28 snapshot. They are provisional FM1UNE assignments, not stock-firmware assignments.
 
-The browser prototype sends and accepts Control Change messages on MIDI channel 1 only (status nibble 0). Other channels are ignored on input. Explicit channel selection is not implemented.
-
-## Control-change map
-
-| CC | Parameter | Range | Status in browser prototype 0.1 |
+| CC | Parameter | Range | Current WebPlayer behavior |
 |---:|---|---:|---|
-| 20 | Key/root | 0–11 | Implemented; key selector only |
-| 21 | Scale preset | 0–2 | Implemented subset: Major, Minor, Chromatic |
-| 22 | Retune | 0–127 | Implemented |
-| 23 | Flex | 0–127 | Implemented |
-| 24 | Humanize | 0–127 | Implemented |
-| 25 | Vibrato depth | 0–127 | Implemented |
-| 26 | Formant mode | 0–3 | Proposed only; not implemented |
-| 27 | Input gain | 0–127 | Control metadata only; no audio gain stage |
-| 28 | Output level | 0–127 | Control metadata only; no audio output stage |
-| 29 | Bypass | 0–1 | Outbound only; no DSP bypass or inbound UI sync |
-| 30 | Preset | 0–15 | Proposed only; not implemented |
+| 20 | Key/root | 0–11 | Inbound and outbound |
+| 21 | Scale preset | 0–2 | Inbound and outbound; Major, Minor, Chromatic |
+| 22 | Retune | 0–127 | Inbound and outbound |
+| 23 | Flex | 0–127 | Inbound and outbound |
+| 24 | Humanize | 0–127 | Inbound and outbound |
+| 25 | Vibrato depth | 0–127 | Inbound and outbound |
+| 26 | Unassigned | — | No implementation |
+| 27 | Input gain | 0–127 | Inbound and outbound |
+| 28 | Output level | 0–127 | Inbound and outbound |
+| 29 | Bypass | 0–1 | Inbound and outbound |
+| 30 | EQ high-pass | 0–127 | Inbound and outbound |
+| 31 | EQ low-mid | 0–127 | Inbound and outbound |
+| 32 | EQ presence | 0–127 | Inbound and outbound |
+| 33 | EQ air | 0–127 | Inbound and outbound |
+| 34 | Sequence BPM | 0–127 | Inbound and outbound |
+| 35 | Sequence swing | 0–127 | Inbound and outbound |
+| 36 | Sequence length | 0–127 | Inbound and outbound |
+| 37 | Sequence loop | 0–127 | Inbound and outbound |
 
-The 27-key on-screen keyboard sends MIDI Note On on pointer-down and the matching Note Off on pointer-up/cancel (channel 1, velocity 100). These notes are currently control events only; the WebPlayer stores the most recently held note as a target selection, but the AudioWorklet does not yet apply pitch correction. This target-note path is separate from CC key/scale quantization.
+**Collision correction:** CC30 is already assigned to FM1UNE EQ high-pass, not preset selection. CC26 is currently unassigned. CC7 is not part of this FM1UNE project map.
 
-## Bidirectional state
+The 27-key on-screen keyboard sends Note On on pointer-down and matching Note Off on pointer-up/cancel. All 27 keys remain musical note inputs; do not repurpose keys as mode buttons or context controls.
 
-- The prototype sends its implemented parameter snapshot after connection, if an output port exists.
-- Incoming supported CCs on channel 1 update corresponding UI controls without echoing the update.
-- This is not robust multi-device origin tracking. Repeated identical CC values are deduplicated per controller; rapid multi-source arbitration is not implemented.
-- The prototype automatically selects the first available output and listens to all available inputs. There is no port chooser.
-- A zero-input/zero-output state is reported as NO MIDI PORTS.
+## Current implementation boundaries
+- All available MIDI inputs are listened to; the first available MIDI output is selected automatically.
+- Incoming supported CCs update UI/DSP state without calling the outbound CC sender. This avoids the simple receive-to-send echo path.
+- Bypass is accepted inbound as well as sent outbound.
+- Incoming Note On/Off events select and release target notes.
+- There is no explicit input/output port chooser, configurable channel, or complete multi-device source arbitration.
+- Note ownership is keyed by channel and note, not physical input-port identity. Two separate input devices sending the same channel/note can collide.
+- There is no verified cross-platform state handshake or robust reconnect/resynchronization protocol.
+- The current app does not claim SysEx support.
 
-## SysEx (optional future extension)
+## Origin-aware synchronization design
+Future bidirectional routing should attach metadata to every normalized event:
+- origin: UI, FM1_HARDWARE, DAW, MIDI_INPUT, or INTERNAL;
+- sourcePortId: stable input/output identity where exposed;
+- channel, messageType, parameterId, value, and monotonic receive timestamp;
+- ownershipKey: for notes, at minimum source port + channel + note.
 
-Reserve a manufacturer-independent project message envelope only after selecting a legal project ID strategy. Include protocol version, message type, payload length, and checksum. Do not impersonate Antares or M-VAVE manufacturer IDs. No SysEx handshake is implemented in 0.1.
+Rules:
+1. Apply inbound MIDI to canonical parameter state without echoing the same event back to its source.
+2. Forward a parameter change only to explicitly selected destinations and only when its origin policy permits it.
+3. Keep Note On/Off ownership per source port; release only notes owned by that source on disconnect or focus loss.
+4. Do not throttle Note On, Note Off, panic, or transport messages.
+5. On reconnect, re-enumerate ports, invalidate stale destinations, release notes owned by disconnected ports, then perform explicit state resynchronization.
+6. Do not add a SysEx identity or manufacturer ID without a separately reviewed protocol and legal identifier strategy.
 
-## Future proposal (not implemented)
+## Continuous-controller rate limiting
+For continuous CC controls, use a last-value-wins queue per output port + channel + controller. A provisional BLE target is one update per parameter every 20 ms (within the 15–30 ms design range). This is a design target, not a measured device limit.
+- Coalesce intermediate knob/slider values while a send is pending.
+- Send the newest value at the next eligible interval.
+- Keep discrete state changes and note/transport messages immediate.
+- Reset/discard pending sends when an output disconnects.
+- Record queue drops/coalesces in diagnostics; never log from the AudioWorklet render path.
 
-The full project mapping may reserve CC 26 for formant mode and CC 30 for preset selection. A configurable channel and explicit port selection may be added after host compatibility testing. Do not treat this proposal as an implemented contract.
+## Versioned parameter descriptor
+Each parameter should ultimately have one machine-readable descriptor shared by browser, native adapters and tests: id, cc, minimum, maximum, default, curve, unit, direction, persistence, and supported origins.
+The descriptor is the source for validation and serialization. UI labels and physical FM-1 control assignments remain adapter metadata. Do not change current CC assignments while introducing this descriptor.
 
-## Implementation boundary
+## V16 and community-firmware claims — deliberately not adopted
+The supplied meta-analysis mentions V16 FX CC 70–93, CC7 master volume, eight-part operation, simultaneous USB/BLE/3.5 mm MIDI, and other firmware-specific behavior. These claims are not verified here against an authoritative V16 manual or protocol capture. They must not be imported into the FM1UNE map or treated as established stock-firmware behavior.
 
-The current browser prototype includes AudioWorklet capture/metering and a provisional YIN-based fundamental-frequency estimator for a 65–1000 Hz range. It does not yet include a pitch shifter or completed vocal DSP. BLE-MIDI-specific behavior and standalone FM-1 firmware remain unverified/unimplemented. Microphone access is used for analysis and an explicitly gated monitor path.
+Do not move FM1UNE controls to CC70–93, do not assign CC7 as FM1UNE master volume, and do not infer a three-port simultaneous-routing guarantee. Validate any stock-firmware mapping independently before adding a hardware profile.
+
+## Required verification
+- Unit tests for parameter range/curve conversion and descriptor uniqueness.
+- Multi-input tests with identical notes from different source ports.
+- RX-to-state tests proving inbound CCs are not echoed.
+- TX tests for per-parameter coalescing and immediate Note On/Off.
+- Disconnect tests proving source-owned notes are released and stale queues discarded.
+- Port-selection and reconnect/resync tests on supported desktop Chromium.
+- Separate Android USB/BLE and iOS bridge tests.
+- Measure GarageBand behavior on the target iOS version; MIDI control does not transport vocal audio.
