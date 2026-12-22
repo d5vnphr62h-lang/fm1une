@@ -14,15 +14,19 @@ function arrayBody(name) {
 function noteValues(name) {
   const body = arrayBody(name);
   if (name === 'BLACK') {
-    return [...body.matchAll(/\\[\\s*(\\d+)\\s*,/g)].map((match) => Number(match[1]));
+    return body.split('],[').map((tuple) => {
+      const match = tuple.match(/^\[?(\d+),/);
+      assert.ok(match, 'black-key tuple must begin with a MIDI note number');
+      return Number(match[1]);
+    });
   }
   return body.split(',').map((value) => Number(value.trim()));
 }
 
 function ccMap() {
-  const match = app.match(/const CC = \\{([^}]+)\\};/);
+  const match = app.match(/const CC = \{([^}]+)\};/);
   assert.ok(match, 'CC map declaration missing');
-  return Object.fromEntries([...match[1].matchAll(/(\\w+)\\s*:\\s*(\\d+)/g)]
+  return Object.fromEntries([...match[1].matchAll(/(\w+)\s*:\s*(\d+)/g)]
     .map(([, key, value]) => [key, Number(value)]));
 }
 
@@ -33,11 +37,11 @@ test('the 27-key surface remains exclusively a musical keyboard', () => {
   assert.equal(black.length, 11, 'expected 11 black keys');
   assert.equal(new Set([...white, ...black]).size, 27, 'all 27 MIDI note numbers must be unique');
 
-  assert.match(app, /midiOutput\\.send\\(\\[0x90\\|MIDI_CHANNEL,note,100\\]\\)/,
+  assert.match(app, /midiOutput\.send\(\[0x90\|MIDI_CHANNEL,note,100\]\)/,
     'UI key-down must send Note On');
-  assert.match(app, /midiOutput\\.send\\(\\[0x80\\|MIDI_CHANNEL,entry\\.note,0\\]\\)/,
+  assert.match(app, /midiOutput\.send\(\[0x80\|MIDI_CHANNEL,entry\.note,0\]\)/,
     'UI key-up must send matching Note Off');
-  assert.match(app, /function bindKey\\(button,baseNote\\)/,
+  assert.match(app, /function bindKey\(button,baseNote\)/,
     'each key must be bound through the musical note handler');
 });
 
@@ -53,8 +57,8 @@ test('the FM1UNE CC assignments remain stable and collision-free', () => {
   assert.equal(new Set(Object.values(actual)).size, Object.keys(actual).length,
     'each parameter must have a unique CC number');
 
-  assert.match(protocol, /\\| 30 \\| EQ high-pass \\|/);
-  assert.match(protocol, /\\| 26 \\| Unassigned \\|/);
+  assert.match(protocol, /\| 30 \| EQ high-pass \|/);
+  assert.match(protocol, /\| 26 \| Unassigned \|/);
   assert.match(protocol, /CC30 is already assigned to FM1UNE EQ high-pass/);
   assert.match(protocol, /CC7 is not part of this FM1UNE project map/);
 });
@@ -64,13 +68,13 @@ test('inbound MIDI updates state without calling the outbound CC sender', () => 
   const end = app.indexOf('function bindKnobs(){', start);
   assert.ok(start >= 0 && end > start, 'MIDI message handler boundaries missing');
   const handler = app.slice(start, end);
-  assert.match(handler, /if\\(channel!==MIDI_CHANNEL\\)return/);
-  assert.match(handler, /if\\(kind===0xB0\\)/);
-  assert.match(handler, /el\\.value=String\\(value\\);syncControls\\(\\)/);
-  assert.doesNotMatch(handler, /sendCc\\(/,
+  assert.match(handler, /if\(channel!==MIDI_CHANNEL\)return/);
+  assert.match(handler, /if\(kind===0xB0\)/);
+  assert.match(handler, /el\.value=String\(value\);syncControls\(\)/);
+  assert.doesNotMatch(handler, /sendCc\(/,
     'inbound CC handling must not echo the same update through sendCc');
 
   // Current limitation: inbound note ownership is keyed by channel + note,
   // not by physical source-port identity.
-  assert.match(handler, /'midi:'\\+channel\\+':'\\+data1/);
+  assert.match(handler, /'midi:'\+channel\+':'\+data1/);
 });
