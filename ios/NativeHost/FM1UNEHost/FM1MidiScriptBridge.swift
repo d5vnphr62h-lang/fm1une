@@ -10,8 +10,8 @@ final class FM1MidiScriptBridge: NSObject, WKScriptMessageHandlerWithReply {
     init(webView: WKWebView) {
         self.webView = webView
         super.init()
-        service.onMessage = { [weak self] event in self?.dispatch(event, function: "message") }
-        service.onStateChange = { [weak self] event in self?.dispatch(event, function: "state") }
+        service.onMessage = { [weak self] event in self?.dispatch(event, kind: "message") }
+        service.onStateChange = { [weak self] event in self?.dispatch(event, kind: "state") }
     }
 
     func userContentController(
@@ -32,16 +32,19 @@ final class FM1MidiScriptBridge: NSObject, WKScriptMessageHandlerWithReply {
         do {
             switch type {
             case "requestAccess":
-                let result = try service.start()
-                replyHandler(result, nil)
+                replyHandler(try service.start(), nil)
             case "send":
                 guard let portID = body["portId"] as? String,
                       let rawBytes = body["bytes"] as? [NSNumber] else {
                     replyHandler(nil, "INVALID_REQUEST")
                     return
                 }
-                let bytes = rawBytes.map { $0.uint8Value }
-                try service.send(portID: portID, bytes: bytes)
+                let values = rawBytes.map(\.doubleValue)
+                guard values.allSatisfy({ $0.isFinite && $0.rounded() == $0 && (0...255).contains($0) }) else {
+                    replyHandler(nil, "INVALID_MIDI_MESSAGE")
+                    return
+                }
+                try service.send(portID: portID, bytes: values.map { UInt8($0) })
                 replyHandler(true, nil)
             case "close":
                 service.close()
@@ -62,11 +65,11 @@ final class FM1MidiScriptBridge: NSObject, WKScriptMessageHandlerWithReply {
         return origin.protocol == "https" && origin.host == trustedHost
     }
 
-    private func dispatch(_ payload: [String: Any], function: String) {
+    private func dispatch(_ payload: [String: Any], kind: String) {
         guard let webView,
               let data = try? JSONSerialization.data(withJSONObject: payload, options: [.fragmentsAllowed]),
               let json = String(data: data, encoding: .utf8) else { return }
-        let script = "window.__fm1MidiNativeDispatch && window.__fm1MidiNativeDispatch(\(json), '\(function)');"
+        let script = "window.__fm1MidiNativeDispatch && window.__fm1MidiNativeDispatch(\\(json), '\\(kind)');"
         webView.evaluateJavaScript(script, completionHandler: nil)
     }
 
