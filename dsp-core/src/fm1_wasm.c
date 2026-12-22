@@ -5,6 +5,7 @@
 #include "fm1_pitch_shifter.h"
 #include "fm1_dynamics.h"
 #include "fm1_eq.h"
+#include "fm1_output.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -15,6 +16,16 @@ static Fm1PitchShifter pitch_shifter;
 static Fm1PitchGuard pitch_guard;
 static Fm1DynamicsState dynamics_state;
 static Fm1EqState eq_state;
+
+float fm1_wasm_output_gain(float input, unsigned output_level)
+{
+    return fm1_output_apply_gain(input, output_level);
+}
+
+float fm1_wasm_output_ceiling(float input)
+{
+    return fm1_output_apply_ceiling(input);
+}
 
 void fm1_wasm_pitch_guard_reset(void)
 {
