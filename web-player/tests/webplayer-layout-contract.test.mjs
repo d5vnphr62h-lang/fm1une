@@ -47,7 +47,6 @@ test('page selection exposes its context and selected state to assistive technol
 test('source strip displays only the active microphone or file selector', () => {
   assert.match(html, /class="media-strip" data-source-mode="mic"/);
   assert.match(app, /dataset\.sourceMode=state\.sourceMode/);
-  assert.match(css, /\.media-strip\[data-source-mode="mic"\]\s*>\s*\.media-field:nth-child\(4\)\s*\{\s*display:\s*none\s*\}/);
-  assert.match(css, /\.media-strip\[data-source-mode="file"\]\s*>\s*\.media-field:nth-child\(3\)\s*\{\s*display:\s*none\s*\}/);
+  assert.match(css, /\.media-strip\[data-source-mode="mic"\]\s*>\s*\.media-field:nth-child\(4\),\s*\.media-strip\[data-source-mode="file"\]\s*>\s*\.media-field:nth-child\(3\)\s*\{\s*display:\s*none\s*\}/);
   assert.match(css, /data-source-mode\] > #output-route\{grid-column:6;grid-row:2\}/);
 });
