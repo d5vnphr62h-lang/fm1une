@@ -109,7 +109,8 @@ test('MIDI note ownership is isolated per physical input at runtime', async () =
     $: () => null,
     updateTarget() {},
     syncControls() {},
-    setBypass() {}
+    setBypass() {},
+    releaseMidiNotesFromSource
   };
   const functions = [
     'midiInputIdentity',
@@ -118,7 +119,14 @@ test('MIDI note ownership is isolated per physical input at runtime', async () =
     'releaseNotesFromSource',
     'onMidiMessage'
   ].map(extractFunction).join('\n');
-  runInNewContext(functions + '\nglobalThis.api={onMidiMessage,releaseNotesFromSource};', context);
+  runInNewContext(functions + '\nglobalThis.api={onMidiMessage,releaseNotesFromSource,midiInputIdentity,holdNote,releaseNote};', context);
+  context.midiMessageHandler = createMidiMessageHandler({
+    channel: 0,
+    identifyInput: context.api.midiInputIdentity,
+    holdNote: context.api.holdNote,
+    releaseNote: context.api.releaseNote,
+    handleControlChange: () => {}
+  });
 
   const inputA = {id: 'physical-input-A'};
   const inputB = {id: 'physical-input-B'};
