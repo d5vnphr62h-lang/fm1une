@@ -74,7 +74,12 @@ test('inbound MIDI updates state without calling the outbound CC sender', () => 
   assert.doesNotMatch(handler, /sendCc\(/,
     'inbound CC handling must not echo the same update through sendCc');
 
-  // Current limitation: inbound note ownership is keyed by channel + note,
-  // not by physical source-port identity.
-  assert.match(handler, /'midi:'\+channel\+':'\+data1/);
+  assert.match(handler, /midiInputIdentity\(event\.target\)/,
+    'each incoming note must be attributed to its physical input port');
+  assert.match(handler, /'midi:'\+sourcePortId\+':'\+channel\+':'\+data1/,
+    'same-channel/same-note events from different ports must have distinct ownership keys');
+  assert.match(app, /function releaseNotesFromSource\(sourcePortId\)/,
+    'disconnect cleanup must release only notes owned by the removed input');
+  assert.match(app, /releaseNotesFromSource\(midiInputIdentity\(i\)\)/,
+    'MIDI refresh must clean up disconnected source ownership');
 });
