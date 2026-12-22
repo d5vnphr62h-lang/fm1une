@@ -12,6 +12,11 @@ static int nearf(float a, float b, float tolerance)
 
 int main(void)
 {
+    /* The FM-1's nominal 44.1 kHz hardware clock is approximately 44,118 Hz. */
+    const uint32_t device_delay_samples = fm1_effects_required_delay_samples(44118u);
+    assert(device_delay_samples == 12353u);
+    assert((size_t)device_delay_samples * sizeof(float) == 49412u);
+
     const uint32_t delay_samples = fm1_effects_required_delay_samples(48000u);
     assert(delay_samples == 13440u);
     assert(fm1_effects_required_delay_samples(7999u) == 0u);
@@ -20,6 +25,10 @@ int main(void)
     float *delay = (float *)calloc(delay_samples, sizeof(float));
     assert(delay != NULL);
     Fm1EffectsState state;
+    assert(fm1_effects_configure(&state, 44118u, delay,
+                                 device_delay_samples - 1u) == 0);
+    assert(fm1_effects_configure(&state, 44118u, delay,
+                                 device_delay_samples) == 1);
     assert(fm1_effects_configure(&state, 48000u, delay,
                                  delay_samples - 1u) == 0);
     assert(fm1_effects_configure(&state, 48000u, delay,
