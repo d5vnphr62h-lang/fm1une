@@ -112,7 +112,6 @@ final class CoreMIDIService {
         for index in 0..<MIDIGetNumberOfSources() {
             let endpoint = MIDIGetSource(index)
             guard endpoint != 0 else { continue }
-            let uniqueID = endpointUniqueID(endpoint)
             let id = liveID(for: endpoint, direction: "input")
             if sources[id] != nil {
                 nextSources[id] = endpoint
@@ -134,7 +133,6 @@ final class CoreMIDIService {
         for index in 0..<MIDIGetNumberOfDestinations() {
             let endpoint = MIDIGetDestination(index)
             guard endpoint != 0 else { continue }
-            let uniqueID = endpointUniqueID(endpoint)
             let id = liveID(for: endpoint, direction: "output")
             nextDestinations[id] = endpoint
             if destinations[id] == nil {
