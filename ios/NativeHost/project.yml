@@ -1,0 +1,31 @@
+name: FM1UNEHost
+options:
+  bundleIdPrefix: com.fm1une
+  deploymentTarget:
+    iOS: "15.0"
+  createIntermediateGroups: true
+packages:
+  FM1UNEBridgeCore:
+    path: .
+targets:
+  FM1UNEHost:
+    type: application
+    platform: iOS
+    sources:
+      - path: FM1UNEHost
+    dependencies:
+      - package: FM1UNEBridgeCore
+        product: FM1UNEBridgeCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.fm1une.nativehost
+        PRODUCT_NAME: FM1UNE
+        SWIFT_VERSION: "5.0"
+        IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: FM1UNE
+        INFOPLIST_KEY_NSAppleMusicUsageDescription: "FM1UNE uses MIDI devices to control vocal processing."
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "FM1UNE uses the microphone for live vocal processing."
+        INFOPLIST_KEY_UIRequiresFullScreen: YES
+        CODE_SIGNING_ALLOWED: NO
