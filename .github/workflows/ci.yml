@@ -2,9 +2,19 @@ name: FM1U WebPlayer CI
 
 on:
   pull_request:
-    branches: [main, feat/live-input-gate-compressor, feat/portable-sequencer-core]
+    branches:
+      - main
+      - feat/live-input-gate-compressor
+      - feat/portable-sequencer-core
+      - firmware/multi-source-live-audio-ingress-2026-12-21
   push:
-    branches: [main, feat/portable-sequencer-core, feat/shared-dsp-web-firmware]
+    branches:
+      - main
+      - feat/portable-sequencer-core
+      - feat/shared-dsp-web-firmware
+      - fix/browser-c-yin-parity-2026-12-21
+      - integration/fm1une-meta-and-ci-on-pr28
+  workflow_dispatch:
 
 permissions:
   contents: read
