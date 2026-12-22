@@ -473,7 +473,8 @@ function loadMidiLearnProfiles(){
 function saveMidiLearnProfiles(){
   try{localStorage.setItem('fm1une-midi-learn-v1',JSON.stringify(midiLearnProfiles));return true;}catch{return false;}
 }
-function midiInputKey(input){return input?.id?'id:'+input.id:input?.name?'name:'+input.name:'unknown-midi-input';}
+function midiInputKey(input){return input?.profileId?'profile:'+input.profileId:input?.name?'name:'+input.name:input?.id?'id:'+input.id:'unknown-midi-input';}
+function midiSourceKey(input){return input?.id?'id:'+input.id:midiInputKey(input);}
 function midiProfileFor(input){return midiLearnProfiles[midiInputKey(input)]||(input?.name?midiLearnProfiles['name:'+input.name]:null)||null;}
 function preferredMidiInput(){return midiInputs.find(x=>/FM.?1|M.?VAVE/i.test(x.name||''))||midiInputs[0];}
 function startMidiLearn(){
@@ -516,9 +517,9 @@ function refreshMidi(){
   const previousInputs=midiInputs.slice();
   midiInputs.forEach(i=>{i.onmidimessage=null;});midiInputs=[...midiAccess.inputs.values()];
   midiInputs.forEach(i=>i.onmidimessage=onMidiMessage);
-  const activeInputKeys=new Set(midiInputs.map(midiInputKey));
+  const activeInputKeys=new Set(midiInputs.map(midiSourceKey));
   for(const input of previousInputs){
-    const key=midiInputKey(input);
+    const key=midiSourceKey(input);
     if(activeInputKeys.has(key))continue;
     for(const [noteId,note] of heldNotes){if(note.source==='midi:'+key)releaseNote(noteId);}
   }
@@ -532,7 +533,7 @@ function refreshMidi(){
 function onMidiMessage(event){
   const [status,data1,data2]=event.data,kind=status&0xF0,channel=status&0x0F;
   if(channel!==MIDI_CHANNEL)return;
-  const sourceKey=midiInputKey(event.currentTarget||event.target);
+  const sourceKey=midiSourceKey(event.currentTarget||event.target);
   if(kind===0x90&&data2>0){holdNote('midi:'+sourceKey+':'+channel+':'+data1,data1,'midi:'+sourceKey);return;}
   if(kind===0x80||(kind===0x90&&data2===0)){releaseNote('midi:'+sourceKey+':'+channel+':'+data1);return;}
   if(kind===0xB0){
