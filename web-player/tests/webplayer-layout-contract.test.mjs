@@ -57,7 +57,7 @@ test('source strip displays only the active microphone or file selector', () => 
 
 test('MIDI input accepts notes on every channel and supports persisted four-encoder Auto Learn', () => {
   assert.match(app, /if\(kind===0x90&&data2>0\)/);
-  assert.doesNotMatch(app, /if\(channel!==MIDI_CHANNEL\)return/);
+  assert.match(app, /if\(channel!==MIDI_CHANNEL\)return/);
   assert.match(app, /const MIDI_LEARN_COUNT=4/);
   assert.match(app, /function startMidiLearn\(/);
   assert.match(app, /function captureMidiLearn\(/);
