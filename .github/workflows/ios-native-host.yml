@@ -1,0 +1,48 @@
+name: FM1UNE Native iOS Host
+
+on:
+  pull_request:
+    branches:
+      - feat/ios-coremidi-bridge-contract-2026-12-23
+  push:
+    branches:
+      - feat/ios-native-coremidi-host-2026-12-23
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fm1une-ios-native-\${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  swift-core-tests:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Swift
+        uses: swift-actions/setup-swift@v2
+        with:
+          swift-version: "5.10"
+      - name: Test shared MIDI validator
+        run: swift test --package-path ios/NativeHost
+
+  ios-simulator-build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        run: xcodegen generate --spec ios/NativeHost/project.yml
+      - name: Build iOS Simulator app
+        run: |
+          xcodebuild \\
+            -project ios/NativeHost/FM1UNEHost.xcodeproj \\
+            -scheme FM1UNEHost \\
+            -destination 'generic/platform=iOS Simulator' \\
+            CODE_SIGNING_ALLOWED=NO \\
+            build
