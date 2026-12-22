@@ -137,6 +137,9 @@ const state = {
 };
 let audioContext=null,workletNode=null,sourceNode=null,mediaStream=null,fileAudio=null,fileObjectUrl=null,recordDestination=null,mediaRecorder=null,recordChunks=[];
 let midiAccess=null,midiOutput=null,midiInputs=[],meterFrame=0,startGeneration=0;
+const MIDI_LEARN_COUNT=4;
+let midiLearnState=null;
+let midiLearnProfiles=loadMidiLearnProfiles();
 const keyElements=new Map();
 const heldNotes=new Map();
 
@@ -402,21 +405,63 @@ async function connectMidi(){
     midiAccess.onstatechange=refreshMidi;
   }catch(e){$('midi-status').textContent=e.name==='NotAllowedError'?'MIDI PERMISSION DENIED':'MIDI ERROR';}
 }
+function loadMidiLearnProfiles(){
+  try{const parsed=JSON.parse(localStorage.getItem('fm1une-midi-learn-v1')||'{}');return parsed&&typeof parsed==='object'?parsed:{};}catch{return {};}
+}
+function saveMidiLearnProfiles(){
+  try{localStorage.setItem('fm1une-midi-learn-v1',JSON.stringify(midiLearnProfiles));return true;}catch{return false;}
+}
+function midiInputKey(input){return input?.id||input?.name||'unknown-midi-input';}
+function startMidiLearn(){
+  if(!midiInputs.length){$('midi-status').textContent='NO MIDI INPUT · CONNECT DEVICE';return;}
+  const input=midiInputs[0],key=midiInputKey(input);
+  midiLearnState={inputKey:key,inputName:input.name||'FM-1 MIDI',controls:[]};
+  $('midi-connect').textContent='LEARNING 0/4';
+  $('midi-status').textContent='AUTO LEARN · TURN KNOB 1';
+}
+function captureMidiLearn(event,channel,cc,value){
+  if(!midiLearnState||midiInputKey(event.currentTarget)!==midiLearnState.inputKey)return false;
+  const controls=midiLearnState.controls;
+  const existing=controls.findIndex(x=>x.channel===channel&&x.cc===cc);
+  if(existing>=0){controls[existing].lastValue=value;return true;}
+  if(controls.length>=MIDI_LEARN_COUNT)return false;
+  controls.push({channel,cc,lastValue:value});
+  const count=controls.length;
+  $('midi-connect').textContent='LEARNING '+count+'/4';
+  if(count<MIDI_LEARN_COUNT){$('midi-status').textContent='AUTO LEARN · TURN KNOB '+(count+1);return true;}
+  midiLearnProfiles[midiLearnState.inputKey]={inputName:midiLearnState.inputName,controls:controls.map(({channel,cc})=>({channel,cc})),learnedAt:new Date().toISOString()};
+  const saved=saveMidiLearnProfiles();midiLearnState=null;
+  $('midi-connect').textContent='RELEARN KNOBS';
+  $('midi-status').textContent=saved?'4 KNOBS LEARNED · PROFILE SAVED':'4 KNOBS LEARNED · SESSION ONLY';
+  return true;
+}
+function applyLearnedMidiControl(event,channel,cc,value){
+  const profile=midiLearnProfiles[midiInputKey(event.currentTarget)];
+  const index=profile?.controls?.findIndex(x=>x.channel===channel&&x.cc===cc)??-1;
+  if(index<0)return false;
+  const id=(PAGE_KNOBS[state.page]||PAGE_KNOBS.HOME)[index];if(!id)return false;
+  const el=$(id);if(!el)return false;
+  const max=id==='root'?11:id==='scale'?2:127;
+  const next=Math.max(0,Math.min(max,id==='root'?value%12:id==='scale'?Math.min(2,value):value));
+  state[id]=next;el.value=String(next);if($(id+'-value'))$(id+'-value').textContent=String(next);
+  syncControls();return true;
+}
 function refreshMidi(){
   if(!midiAccess)return;
   midiInputs.forEach(i=>{i.onmidimessage=null;});midiInputs=[...midiAccess.inputs.values()];
   midiInputs.forEach(i=>i.onmidimessage=onMidiMessage);
   const outputs=[...midiAccess.outputs.values()];midiOutput=outputs[0]||null;
   $('midi-led').classList.toggle('on',midiInputs.length+outputs.length>0);
-  $('midi-status').textContent=midiInputs.length+' IN / '+outputs.length+' OUT · CH 1';
-  $('midi-connect').textContent=outputs.length?'MIDI CONNECTED':'NO MIDI OUTPUT';
+  $('midi-status').textContent=midiInputs.length+' IN / '+outputs.length+' OUT · NOTE INPUT READY';
+  $('midi-connect').textContent=midiInputs.length?(midiLearnProfiles[midiInputKey(midiInputs[0])]?'RELEARN KNOBS':'AUTO LEARN'):'NO MIDI INPUT';
 }
 function onMidiMessage(event){
   const [status,data1,data2]=event.data,kind=status&0xF0,channel=status&0x0F;
-  if(channel!==MIDI_CHANNEL)return;
   if(kind===0x90&&data2>0){holdNote('midi:'+channel+':'+data1,data1,'midi');return;}
   if(kind===0x80||(kind===0x90&&data2===0)){releaseNote('midi:'+channel+':'+data1);return;}
   if(kind===0xB0){
+    if(captureMidiLearn(event,channel,data1,data2))return;
+    if(applyLearnedMidiControl(event,channel,data1,data2))return;
     const pair=Object.entries(CC).find(([,cc])=>cc===data1);if(!pair)return;
     const [id]=pair;if(id==='bypass'){setBypass(data2>0,false);return;}
     const el=$(id);if(!el)return;
@@ -449,7 +494,7 @@ function bindUi(){
   $('monitor-button').addEventListener('click',()=>setMonitor(!state.monitorEnabled));
   $('feedback-button').addEventListener('click',()=>setFeedback(!state.feedbackEnabled));
   $('bypass-button').addEventListener('click',()=>setBypass(!state.bypass));
-  $('midi-connect').addEventListener('click',connectMidi);
+  $('midi-connect').addEventListener('click',()=>{if(!midiAccess){connectMidi();return;}startMidiLearn();});
   ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup','seqBpm','seqSwing','seqLength','seqLoop'].forEach(id=>$(id).addEventListener('input',()=>{syncControls();sendCc(id,$(id).value);}));
   $('oct-down').addEventListener('click',()=>{state.octaveShift=Math.max(-2,state.octaveShift-1);updateTarget();});
   $('oct-up').addEventListener('click',()=>{state.octaveShift=Math.min(2,state.octaveShift+1);updateTarget();});
