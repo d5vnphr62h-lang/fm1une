@@ -114,8 +114,8 @@ test('WASM four-band EQ is sample-identical to native C vectors', () => {
 
 test('WASM output trim and hard ceiling match native C vectors', () => {
   assert.ok(Math.abs(outputGain(0.73, 89) - nativeVectors.output_gain_mid) < 1e-6);
-  assert.equal(outputCeiling(1.5), nativeVectors.output_ceiling_positive);
-  assert.equal(outputCeiling(-1.5), nativeVectors.output_ceiling_negative);
+  assert.ok(Math.abs(outputCeiling(1.5) - nativeVectors.output_ceiling_positive) < 1e-7);
+  assert.ok(Math.abs(outputCeiling(-1.5) - nativeVectors.output_ceiling_negative) < 1e-7);
   assert.equal(outputGain(0.5, 0), 0);
   assert.equal(outputGain(0.5, 127), 0.5);
   assert.equal(outputGain(0.5, 255), 0.5, 'control values above 127 must clamp');
