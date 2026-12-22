@@ -3,8 +3,10 @@
 #include "fm1_pitch_shifter.h"
 #include "fm1_dynamics.h"
 #include "fm1_eq.h"
+#include "fm1_effects.h"
 
 #include <stdio.h>
+#include <math.h>
 
 int main(void)
 {
@@ -57,6 +59,32 @@ int main(void)
     const float output_ceiling_positive = fm1_wasm_output_ceiling(1.5f);
     const float output_ceiling_negative = fm1_wasm_output_ceiling(-1.5f);
 
+    float effects_delay[13440];
+    Fm1EffectsState native_effects;
+    (void)fm1_effects_configure(&native_effects, 48000u, effects_delay, 13440u);
+    float robot_mid = 0.0f, robot_tail = 0.0f;
+    for (unsigned i = 0u; i < 4096u; ++i) {
+        const float input = 0.4f * (float)((int)(i % 31u) - 15) / 15.0f;
+        const float value = fm1_effects_process(&native_effects, input, 1u, 100u, 0u, 0u);
+        if (i == 2048u) robot_mid = value;
+        if (i == 4095u) robot_tail = value;
+    }
+    (void)fm1_effects_configure(&native_effects, 48000u, effects_delay, 13440u);
+    float telephone_mid = 0.0f, telephone_tail = 0.0f;
+    for (unsigned i = 0u; i < 8192u; ++i) {
+        const float input = 0.5f * sinf(2.0f * 3.14159265358979323846f *
+                                        1000.0f * (float)i / 48000.0f);
+        const float value = fm1_effects_process(&native_effects, input, 2u, 127u, 0u, 0u);
+        if (i == 3000u) telephone_mid = value;
+        if (i == 8191u) telephone_tail = value;
+    }
+    (void)fm1_effects_configure(&native_effects, 48000u, effects_delay, 13440u);
+    const float feedback_first = fm1_effects_process(&native_effects, 1.0f, 0u, 127u, 1u, 0u);
+    for (unsigned i = 0u; i < 13439u; ++i) {
+        (void)fm1_effects_process(&native_effects, 0.0f, 0u, 127u, 1u, 0u);
+    }
+    const float feedback_echo = fm1_effects_process(&native_effects, 0.0f, 0u, 127u, 1u, 0u);
+
     fm1_wasm_pitch_ratio_reset();
     const float ramp_first = fm1_wasm_pitch_ratio_update(69u, 72, 127u, 0.005f, 0.0f);
 
@@ -78,6 +106,8 @@ int main(void)
            "\"dynamics_mid\":%.9g,\"dynamics_tail\":%.9g,"
            "\"eq_mid\":%.9g,\"eq_tail\":%.9g,"
            "\"output_gain_mid\":%.9g,\"output_ceiling_positive\":%.9g,\"output_ceiling_negative\":%.9g,"
+           "\"robot_mid\":%.9g,\"robot_tail\":%.9g,\"telephone_mid\":%.9g,\"telephone_tail\":%.9g,"
+           "\"feedback_first\":%.9g,\"feedback_echo\":%.9g,"
            "\"guard_enter\":%.9g,\"guard_transient\":%.9g,\"guard_confirm\":%.9g,\"guard_follow\":%.9g,"
            "\"tie_hold\":%d,\"rest_clear\":%d,"
            "\"step_straight\":%u,\"step_swing_even\":%u,"
@@ -90,6 +120,8 @@ int main(void)
            (double)dynamics_mid, (double)dynamics_tail,
            (double)eq_mid, (double)eq_tail,
            (double)output_gain_mid, (double)output_ceiling_positive, (double)output_ceiling_negative,
+           (double)robot_mid, (double)robot_tail, (double)telephone_mid, (double)telephone_tail,
+           (double)feedback_first, (double)feedback_echo,
            (double)guard_enter, (double)guard_transient, (double)guard_confirm, (double)guard_follow,
            fm1_wasm_sequence_resolve_note(60, 67, 1u),
            fm1_wasm_sequence_resolve_note(60, -1, 0u),

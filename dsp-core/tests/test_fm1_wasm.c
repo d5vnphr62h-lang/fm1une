@@ -61,6 +61,20 @@ int main(void)
     assert(fm1_wasm_output_ceiling(-2.0f) == -0.89125f);
     assert(fm1_wasm_output_ceiling(INFINITY) == 0.0f);
 
+    assert(fm1_wasm_effects_configure(48000u) == 1);
+    assert(fm1_wasm_effects_configure(7999u) == 0);
+    fm1_wasm_effects_reset();
+    assert(fm1_wasm_effects_process(0.5f, 1u, 127u, 0u, 0u) == 0.0f);
+    assert(isfinite(fm1_wasm_effects_process(0.5f, 2u, 127u, 0u, 0u)));
+    fm1_wasm_effects_reset();
+    assert(nearf(fm1_wasm_effects_process(1.0f, 0u, 127u, 1u, 0u),
+                 tanhf(1.35f) / 1.35f, 1e-6f));
+    for (unsigned i = 0u; i < 13439u; ++i) {
+        (void)fm1_wasm_effects_process(0.0f, 0u, 127u, 1u, 0u);
+    }
+    assert(nearf(fm1_wasm_effects_process(0.0f, 0u, 127u, 1u, 0u),
+                 tanhf(0.55f * 1.35f) / 1.35f, 1e-5f));
+
     fm1_wasm_pitch_ratio_reset();
     float ratio = 1.0f;
     for (unsigned i = 0u; i < 300u; ++i) {
