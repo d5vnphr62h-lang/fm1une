@@ -33,6 +33,9 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       eqProcess: getExport('fm1_wasm_eq_process'),
       outputGain: getExport('fm1_wasm_output_gain'),
       outputCeiling: getExport('fm1_wasm_output_ceiling'),
+      effectsConfigure: getExport('fm1_wasm_effects_configure'),
+      effectsReset: getExport('fm1_wasm_effects_reset'),
+      effectsProcess: getExport('fm1_wasm_effects_process'),
       sequenceResolveNote: getExport('fm1_wasm_sequence_resolve_note'),
       sequenceStepSamples: getExport('fm1_wasm_sequence_step_samples'),
       sequenceNextIndex: getExport('fm1_wasm_sequence_next_index')
@@ -44,6 +47,9 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     this.sharedDsp.pitchGuardReset();
     if (!this.sharedDsp.pitchShifterInit(sampleRate)) {
       throw new Error('FM1UNE shared pitch shifter does not support this sample rate');
+    }
+    if (!this.sharedDsp.effectsConfigure(sampleRate)) {
+      throw new Error('FM1UNE shared character effects do not support this sample rate');
     }
     this.sequence = null;
     this.sequenceIndex = 0;
@@ -74,12 +80,6 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     // writes round each difference/CMND value to IEEE-754 binary32.
     this.difference = new Float32Array(Math.floor(this.analysisSize / 2));
     this.cmnd = new Float32Array(Math.floor(this.analysisSize / 2));
-    this.feedbackBuffer = new Float32Array(Math.max(1, Math.floor(sampleRate * 0.28)));
-    this.feedbackIndex = 0;
-    this.robotPhase = 0;
-    this.telephoneLow = 0;
-    this.telephoneHigh = 0;
-    this.telephoneInput = 0;
     this.pitchRatio = 1;
     this.pitchRatioTarget = 1;
     this.unvoicedFrames = 0;
@@ -405,7 +405,6 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     if (!input) { output?.fill(0); recordOutput?.fill(0); return true; }
     this.advanceSequence(input.length);
 
-    const outputGain = this.params.outputLevel / 127;
     // Pitch estimation and the selected audible character effect share this live path.
     const audible = this.params.monitorEnabled;
     const feedbackAllowed = this.params.feedbackEnabled;
@@ -442,33 +441,11 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       this.samplesSinceAnalysis++;
       // Build the capture/effects signal independently of the speaker monitor.
       // The shared C pitch-slew state supplies the retune-smoothed ratio per analysis frame.
-      let effected = processingEnabled ? this.sharedDsp.eqProcess(this.pitchShiftSample(sample)) : sample;
-      if (!this.params.bypass && this.params.algorithm === 1) {
-        effected *= Math.sin(this.robotPhase);
-        this.robotPhase += 2 * Math.PI * 42 / sampleRate;
-        if (this.robotPhase >= 2 * Math.PI) this.robotPhase -= 2 * Math.PI;
-      } else if (!this.params.bypass && this.params.algorithm === 2) {
-        const hpCoefficient = Math.exp(-2 * Math.PI * 280 / sampleRate);
-        const lpCoefficient = 1 - Math.exp(-2 * Math.PI * 3400 / sampleRate);
-        this.telephoneHigh = hpCoefficient * (this.telephoneHigh + effected - this.telephoneInput);
-        this.telephoneInput = effected;
-        this.telephoneLow += lpCoefficient * (this.telephoneHigh - this.telephoneLow);
-        effected = this.telephoneLow;
-      }
-      let capture = this.sharedDsp.outputGain(effected, this.params.outputLevel);
-      if (!this.params.bypass && feedbackAllowed) {
-        const delayed = this.feedbackBuffer[this.feedbackIndex];
-        const feedback = Math.max(0, Math.min(0.55, outputGain * 0.55));
-        capture += delayed * feedback;
-        this.feedbackBuffer[this.feedbackIndex] = Math.max(-1, Math.min(1, effected + delayed * feedback));
-      } else {
-        this.feedbackBuffer[this.feedbackIndex] = 0;
-      }
-      this.feedbackIndex = (this.feedbackIndex + 1) % this.feedbackBuffer.length;
-      if (!this.params.bypass) {
-        const drive = this.params.algorithm === 1 ? 2.8 : (feedbackAllowed ? 1.35 : 1.15);
-        capture = Math.tanh(capture * drive) / drive;
-      }
+      const effected = processingEnabled ? this.sharedDsp.eqProcess(this.pitchShiftSample(sample)) : sample;
+      const capture = this.sharedDsp.effectsProcess(
+        effected, this.params.algorithm, this.params.outputLevel,
+        feedbackAllowed ? 1 : 0, this.params.bypass ? 1 : 0
+      );
       // Final peak protection is independent of monitor mute and bounds REC output.
       capture = this.sharedDsp.outputCeiling(capture);
       // Monitoring is a separate gate; muting the iPhone speaker never mutes REC.
