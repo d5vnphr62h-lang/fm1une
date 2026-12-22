@@ -31,6 +31,9 @@ test('the 27-key musical input remains 16 white plus 11 black keys', () => {
   assert.match(app, /WHITE\.forEach/);
   assert.match(app, /BLACK\.forEach/);
   assert.match(app, /function bindKey\(/);
+  assert.match(app, /BLACK\.forEach\(\(\[note,pos\]\)=>\{/);
+  assert.match(app, /b\.setAttribute\('aria-label','Note '\+note\)/);
+  assert.doesNotMatch(app, /b\.innerHTML=.*label/);
 });
 
 
