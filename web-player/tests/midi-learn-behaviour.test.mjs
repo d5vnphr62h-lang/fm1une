@@ -175,3 +175,16 @@ test('disconnecting one MIDI input releases only notes owned by that input', () 
   assert.equal(ctx.midiInputs.length, 1);
   assert.equal(ctx.midiInputs[0].id, 'coremidi:source:2');
 });
+
+
+test('persistent profile identity is independent of a reconnecting session port id', () => {
+  const firstSession = { id: 'session-a:source-1', profileId: 'fm1-hardware-identity', name: 'FM-1' };
+  const secondSession = { id: 'session-b:source-9', profileId: 'fm1-hardware-identity', name: 'FM-1' };
+  const { ctx } = setup([firstSession]);
+  ctx.midiLearnProfiles['profile:fm1-hardware-identity'] = {
+    controls: [{ channel: 0, cc: 20 }, { channel: 0, cc: 21 }, { channel: 0, cc: 22 }, { channel: 0, cc: 23 }]
+  };
+  assert.equal(ctx.midiInputKey(firstSession), ctx.midiInputKey(secondSession));
+  assert.notEqual(ctx.midiSourceKey(firstSession), ctx.midiSourceKey(secondSession));
+  assert.equal(ctx.midiProfileFor(secondSession).controls[0].cc, 20);
+});
