@@ -16,7 +16,7 @@ Rule: a feature is not called shared/complete until the same portable implementa
 | Input gain, 70 Hz high-pass, gate/expander and compressor | AudioWorklet calls WASM dynamics API | Native firmware runtime adapter | `dsp-core/src/fm1_dynamics.c` | Shared and tested; raw 0–127 parameter mapping is canonical |
 | Output trim and hard peak ceiling | AudioWorklet calls WASM output ABI | Native firmware runtime adapter | `dsp-core/src/fm1_output.c` | Shared and tested; 0–127 linear trim followed by -1 dBFS hard clamp, not a true-peak limiter |
 | Four-band EQ | AudioWorklet calls WASM EQ API | Native firmware runtime adapter | `dsp-core/src/fm1_eq.c` | Shared and tested: high-pass, low-mid, presence and air shelf; four biquad sections with canonical 0–127 mapping |
-| Robot / telephone / feedback effects | JavaScript AudioWorklet | Not implemented | Web-only legacy implementation | Not at parity |
+| Robot / telephone / feedback effects | AudioWorklet calls WASM effects API | Native firmware runtime adapter with caller-owned delay memory | `dsp-core/src/fm1_effects.c` | Shared and tested; 42 Hz ring modulation, 280 Hz high-pass / 3.4 kHz low-pass telephone shaping, 280 ms feedback delay and matching saturation |
 | Microphone/file capture, monitor and recording | Browser adapter | Hardware audio path unverified | Platform adapters | Platform-specific; firmware blocked on hardware facts |
 | 27-key visual control surface | Browser UI | Physical 27-key map not verified | UI/HAL adapters | Visual constraint retained; physical map unverified |
 | Firmware build / flashing | Not applicable | No verified vendor target | Hardware SDK required | Not buildable/flashable |
@@ -28,13 +28,13 @@ Rule: a feature is not called shared/complete until the same portable implementa
 - Emscripten build of a self-contained WebAssembly module from the same C sources.
 - Node WebAssembly parity tests compare quantization, pitch ratio, pitch guard transitions, pitch-shifter, dynamics and EQ output samples, sequence timing/advance and tie/rest resolution directly against a native C reference-vector executable.
 - AudioWorklet startup fails closed if the shared WASM module or required exports are missing.
-- WebPlayer uses the shared WASM functions for scale quantization, pitch-ratio retune, voiced-confidence hysteresis/octave-jump guard, dual-head pitch shifting, input dynamics, four-band EQ and sequence timing/advance.
-- Output trim and the existing -1 dBFS hard ceiling now use the same portable C functions in WebAssembly and the native firmware adapter; the feedback/character effects remain platform-side.
+- WebPlayer uses the shared WASM functions for scale quantization, pitch-ratio retune, voiced-confidence hysteresis/octave-jump guard, dual-head pitch shifting, input dynamics, four-band EQ, output trim, robot/telephone character and feedback effects, and sequence timing/advance.
+- Output trim and the existing -1 dBFS hard ceiling use the same portable C functions in WebAssembly and the native firmware adapter. Robot, telephone and feedback processing now use the same C implementation in both adapters; the native firmware caller supplies the 280 ms delay workspace.
 - `web-player/tests/feature-parity.test.mjs` verifies that every row labelled shared has canonical C, WASM and firmware-adapter call sites.
 
 ## Required migration order
 
-1. Port output trim, peak ceiling and the existing robot/telephone/feedback effects where they are appropriate for the device budget.
+1. Profile the shared robot/telephone/feedback effects against the actual FM-1 CPU, RAM and audio budget; the firmware adapter requires caller-owned delay memory (at 48 kHz: 13,440 floats / 53,760 bytes).
 2. Add recorded-voice/noise/transient fixtures and compare native C, WASM and hardware output.
 3. Only then assess whether the exact FM-1 hardware can run the complete profile; measure CPU, RAM, latency and thermal behavior.
 
