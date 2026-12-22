@@ -54,7 +54,25 @@ function saveUserPreset(){const index=selectedPreset>=12?selectedPreset-12:selec
 }
 function setPage(page){
   state.page=page;
-  document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x.dataset.page===page));
+  const pageCopy={
+    HOME:['HOME · MAIN CONTROLS','KNOBS 1–4 · INPUT / OUTPUT / RETUNE / FLEX'],
+    PITCH:['PITCH · CORRECTION','KNOBS 1–4 · RETUNE / FLEX / HUMANIZE / VIBRATO'],
+    FX:['FX · CHARACTER','KNOBS 1–4 · OUTPUT / RETUNE / VIBRATO / HUMANIZE'],
+    ENV:['ENV · DYNAMICS','KNOBS 1–4 · GATE / COMP THRESHOLD / RATIO / MAKEUP'],
+    ECHO:['LFO · MODULATION','KNOBS 1–4 · OUTPUT / VIBRATO / HUMANIZE / RETUNE'],
+    EQ:['EDIT · EQUALIZER','KNOBS 1–4 · HIGH-PASS / LOW-MID / PRESENCE / AIR'],
+    MIDI:['GLO · MIDI CONTROL','KNOBS 1–4 · INPUT / OUTPUT / RETUNE / VIBRATO'],
+    ARP:['ARP · ARPEGGIATOR','NOT IMPLEMENTED · NO ARPEGGIATOR OUTPUT'],
+    SEQ:['SEQ · STEP SEQUENCER','KNOBS 1–4 · BPM / SWING / LENGTH / LOOP']
+  };
+  const copy=pageCopy[page]||pageCopy.HOME;
+  $('page-title').textContent=copy[0];
+  $('page-hint').textContent=copy[1];
+  document.querySelectorAll('[data-page]').forEach(x=>{
+    const active=x.dataset.page===page;
+    x.classList.toggle('active',active);
+    x.setAttribute('aria-pressed',String(active));
+  });
   const ids=PAGE_KNOBS[page]||PAGE_KNOBS.HOME;
   const labels={inputGain:'INPUT GAIN',outputLevel:'OUTPUT LEVEL',retune:'RETUNE',flex:'FLEX',humanize:'HUMANIZE',vibrato:'VIBRATO',root:'KEY ROOT',scale:'SCALE',gateThreshold:'GATE THRESH',compThreshold:'COMP THRESH',compRatio:'COMP RATIO',compMakeup:'MAKEUP GAIN',eqHighpass:'HIGH-PASS',eqLowMid:'LOW-MID',eqPresence:'PRESENCE',eqAir:'AIR',seqBpm:'SEQ BPM',seqSwing:'SEQ SWING',seqLength:'SEQ LENGTH',seqLoop:'SEQ LOOP'};
   document.querySelectorAll('.right-knob-row [data-knob]').forEach((el,i)=>{
