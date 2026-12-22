@@ -296,3 +296,17 @@ button:focus-visible,select:focus-visible,input:focus-visible{
   .media-strip{grid-template-columns:112px minmax(0,1.25fr) minmax(0,1.25fr) minmax(0,1.2fr) 56px 66px 132px;gap:3px 4px;padding:4px 5px}
   .fm1u-mark{font-size:8px}
 }
+
+
+/* Compact transport switches should not stretch across the wide source tracks. */
+.media-strip > #midi-connect,
+.media-strip > #bypass-button,
+.media-strip > #monitor-button{
+  width:108px;
+  justify-self:start;
+}
+@media (max-width:900px){
+  .media-strip > #midi-connect,
+  .media-strip > #bypass-button,
+  .media-strip > #monitor-button{width:96px}
+}
