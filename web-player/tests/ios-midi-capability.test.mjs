@@ -44,7 +44,7 @@ test('native CoreMIDI adapter exposes ports, forwards MIDI messages and sends ou
     version: 1,
     async requestAccess() {
       return {
-        inputs: [{ id: 'fm1-in', name: 'FM-1', type: 'input' }],
+        inputs: [{ id: 'fm1-in', profileId: 'fm1-stable-profile', name: 'FM-1', type: 'input' }],
         outputs: [{ id: 'fm1-out', name: 'FM-1 OUT', type: 'output' }]
       };
     },
@@ -56,6 +56,7 @@ test('native CoreMIDI adapter exposes ports, forwards MIDI messages and sends ou
   const access = await context.createNativeMidiAccess(bridge);
   const input = access.inputs.get('fm1-in');
   const output = access.outputs.get('fm1-out');
+  assert.equal(input.profileId, 'fm1-stable-profile');
   let received = null;
   input.onmidimessage = event => { received = event; };
   messageHandler({ portId: 'fm1-in', data: [0x90, 60, 100], receivedTime: 123 });
