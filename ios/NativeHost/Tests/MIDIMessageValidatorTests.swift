@@ -24,3 +24,17 @@ final class MIDIMessageValidatorTests: XCTestCase {
         XCTAssertNil(MIDIMessageValidator.normalize([0x90, 60, 128]))
     }
 }
+
+    func testDecodesMIDI1ChannelVoiceUMPWord() {
+        let noteOn = (UInt32(0x2) << 28) | (UInt32(0x90) << 16) | (UInt32(60) << 8) | 100
+        XCTAssertEqual(MIDIMessageValidator.decodeMIDI1UMPWord(noteOn), [0x90, 60, 100])
+
+        let programChange = (UInt32(0x2) << 28) | (UInt32(0xC0) << 16) | (UInt32(7) << 8)
+        XCTAssertEqual(MIDIMessageValidator.decodeMIDI1UMPWord(programChange), [0xC0, 7])
+    }
+
+    func testRejectsNonMIDI1UMPAndMalformedChannelVoiceWords() {
+        XCTAssertNil(MIDIMessageValidator.decodeMIDI1UMPWord(UInt32(0x4) << 28))
+        let invalidData = (UInt32(0x2) << 28) | (UInt32(0x90) << 16) | (UInt32(60) << 8) | 128
+        XCTAssertNil(MIDIMessageValidator.decodeMIDI1UMPWord(invalidData))
+    }
