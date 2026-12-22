@@ -30,6 +30,7 @@ Rule: a feature is not called shared/complete until the same portable implementa
 - AudioWorklet startup fails closed if the shared WASM module or required exports are missing.
 - WebPlayer uses the shared WASM functions for scale quantization, pitch-ratio retune, voiced-confidence hysteresis/octave-jump guard, dual-head pitch shifting, input dynamics, four-band EQ, output trim, robot/telephone character and feedback effects, and sequence timing/advance.
 - Output trim and the existing -1 dBFS hard ceiling use the same portable C functions in WebAssembly and the native firmware adapter. Robot, telephone and feedback processing now use the same C implementation in both adapters; the native firmware caller supplies the 280 ms delay workspace.
+- Robot/telephone/feedback native unit tests cover deterministic ring modulation, telephone filter response, the exact 280 ms feedback delay, bypass semantics and non-finite input; native C reference vectors are compared against WebAssembly.
 - `web-player/tests/feature-parity.test.mjs` verifies that every row labelled shared has canonical C, WASM and firmware-adapter call sites.
 
 ## Required migration order
