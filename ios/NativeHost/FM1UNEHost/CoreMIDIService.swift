@@ -13,7 +13,7 @@ final class CoreMIDIService {
     private var started = false
     private var sources: [String: MIDIEndpointRef] = [:]
     private var destinations: [String: MIDIEndpointRef] = [:]
-    private var sourceIDs: [MIDIUniqueID: String] = [:]
+    private var sourceIDs: [String: String] = [:]
     private var sourceContexts: [String: Unmanaged<CoreMIDISourceContext>] = [:]
 
     func start() throws -> [String: Any] {
@@ -110,7 +110,7 @@ final class CoreMIDIService {
             let endpoint = MIDIGetSource(index)
             guard endpoint != 0 else { continue }
             let uniqueID = endpointUniqueID(endpoint)
-            let id = liveID(for: uniqueID)
+            let id = liveID(for: uniqueID, direction: "input")
             nextSources[id] = endpoint
             if sources[id] == nil {
                 let context = CoreMIDISourceContext(id: id)
@@ -129,7 +129,7 @@ final class CoreMIDIService {
             let endpoint = MIDIGetDestination(index)
             guard endpoint != 0 else { continue }
             let uniqueID = endpointUniqueID(endpoint)
-            let id = liveID(for: uniqueID)
+            let id = liveID(for: uniqueID, direction: "output")
             nextDestinations[id] = endpoint
             if destinations[id] == nil {
                 onStateChange?(["action": "connected", "port": descriptor(endpoint, id: id, type: "output")])
@@ -140,11 +140,11 @@ final class CoreMIDIService {
             MIDIPortDisconnectSource(inputPort, endpoint)
             sourceContexts.removeValue(forKey: id)?.release()
             onStateChange?(["action": "disconnected", "port": descriptor(endpoint, id: id, type: "input")])
-            sourceIDs.removeValue(forKey: endpointUniqueID(endpoint))
+            sourceIDs.removeValue(forKey: "input:\(endpointUniqueID(endpoint))")
         }
         for (id, endpoint) in destinations where nextDestinations[id] == nil {
             onStateChange?(["action": "disconnected", "port": descriptor(endpoint, id: id, type: "output")])
-            sourceIDs.removeValue(forKey: endpointUniqueID(endpoint))
+            sourceIDs.removeValue(forKey: "output:\(endpointUniqueID(endpoint))")
         }
 
         sources = nextSources
@@ -175,10 +175,11 @@ final class CoreMIDIService {
         return value
     }
 
-    private func liveID(for uniqueID: MIDIUniqueID) -> String {
-        if let existing = sourceIDs[uniqueID] { return existing }
+    private func liveID(for uniqueID: MIDIUniqueID, direction: String) -> String {
+        let key = "\(direction):\(uniqueID)"
+        if let existing = sourceIDs[key] { return existing }
         let id = UUID().uuidString.lowercased()
-        sourceIDs[uniqueID] = id
+        sourceIDs[key] = id
         return id
     }
 
