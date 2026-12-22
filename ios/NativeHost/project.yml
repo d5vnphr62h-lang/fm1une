@@ -15,6 +15,7 @@ targets:
       - path: FM1UNEHost
         excludes:
           - FM1MidiBridgeBootstrap.js
+          - Info.plist
     resources:
       - path: FM1UNEHost/FM1MidiBridgeBootstrap.js
     dependencies:
@@ -27,8 +28,6 @@ targets:
         SWIFT_VERSION: "5.0"
         IPHONEOS_DEPLOYMENT_TARGET: "15.0"
         TARGETED_DEVICE_FAMILY: "1,2"
-        GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: FM1UNE
-        INFOPLIST_KEY_NSMicrophoneUsageDescription: "FM1UNE uses the microphone for live vocal processing."
-        INFOPLIST_KEY_UIRequiresFullScreen: YES
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: FM1UNEHost/Info.plist
         CODE_SIGNING_ALLOWED: NO
