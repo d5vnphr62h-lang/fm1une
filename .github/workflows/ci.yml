@@ -1,6 +1,7 @@
 name: FM1U WebPlayer CI
 
 on:
+  # Stacked integration branch is synchronized with the PR #28 YIN/RMS base.
   pull_request:
     branches:
       - main
