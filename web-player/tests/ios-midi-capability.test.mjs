@@ -71,3 +71,20 @@ test('native CoreMIDI adapter exposes ports, forwards MIDI messages and sends ou
   stateHandler({ action: 'disconnected', port: { id: 'fm1-in', type: 'input' } });
   assert.equal(access.inputs.has('fm1-in'), false);
 });
+
+
+test('native bridge accepts only complete MIDI 1.0 channel-voice messages', () => {
+  const valid = [0x90, 60, 100];
+  assert.deepEqual(Array.from(context.normalizeMidi1ChannelVoice(valid)), valid);
+  assert.deepEqual(Array.from(context.normalizeMidi1ChannelVoice([0xC0, 7])), [0xC0, 7]);
+  for (const invalid of [
+    [0xF0, 1, 2],
+    [0x90, 60],
+    [0xC0, 7, 8],
+    [0x90, 60, 128],
+    [0x90, 60, -1],
+    [0x90, 60, 1.5]
+  ]) {
+    assert.equal(context.normalizeMidi1ChannelVoice(invalid), null);
+  }
+});
