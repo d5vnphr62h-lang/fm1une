@@ -6,6 +6,7 @@
 #include "fm1_pitch_shifter.h"
 #include "fm1_dynamics.h"
 #include "fm1_eq.h"
+#include "fm1_output.h"
 #include "fm1_pitch_detect.h"
 
 #include <stdint.h>
@@ -53,6 +54,8 @@ int fm1_fw_runtime_eq_configure(Fm1FirmwareRuntime *runtime,
                                   unsigned air);
 float fm1_fw_runtime_eq_process(Fm1FirmwareRuntime *runtime,
                                 float input);
+float fm1_fw_runtime_output_gain(float input, unsigned output_level);
+float fm1_fw_runtime_output_ceiling(float input);
 
 int fm1_fw_runtime_dynamics_configure(Fm1FirmwareRuntime *runtime,
                                        uint32_t sample_rate,
