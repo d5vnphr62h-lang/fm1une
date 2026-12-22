@@ -347,3 +347,28 @@ button:focus-visible,select:focus-visible,input:focus-visible{
   #page-title{font-size:9px}
   #page-hint{font-size:7px}
 }
+
+
+/* Source-aware strip: show only the active capture selector and reclaim its column. */
+.media-strip[data-source-mode="mic"],
+.media-strip[data-source-mode="file"]{
+  grid-template-columns:130px minmax(0,1.2fr) minmax(0,1.2fr) 62px 74px 150px;
+}
+.media-strip[data-source-mode="mic"] > .media-field:nth-child(4),
+.media-strip[data-source-mode="file"] > .media-field:nth-child(3){display:none}
+.media-strip[data-source-mode="mic"] > .media-field:nth-child(5),
+.media-strip[data-source-mode="file"] > .media-field:nth-child(5){grid-column:4;grid-row:1}
+.media-strip[data-source-mode="mic"] > .media-field:nth-child(6),
+.media-strip[data-source-mode="file"] > .media-field:nth-child(6){grid-column:5;grid-row:1}
+.media-strip[data-source-mode="mic"] > .media-field:nth-child(3),
+.media-strip[data-source-mode="file"] > .media-field:nth-child(4){grid-column:3;grid-row:1}
+.media-strip[data-source-mode="mic"] > .media-field:nth-child(2),
+.media-strip[data-source-mode="file"] > .media-field:nth-child(2){grid-column:2;grid-row:1}
+.media-strip[data-source-mode] > #output-route{grid-column:6;grid-row:2}
+.media-strip[data-source-mode] > .top-status{grid-column:6;grid-row:1}
+@media(max-width:900px){
+  .media-strip[data-source-mode="mic"],
+  .media-strip[data-source-mode="file"]{
+    grid-template-columns:112px minmax(0,1.2fr) minmax(0,1.2fr) 56px 66px 132px;
+  }
+}
