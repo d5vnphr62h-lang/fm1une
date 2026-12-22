@@ -31,13 +31,15 @@ const dynamicsProcess = exported('fm1_wasm_dynamics_process');
 const eqConfigure = exported('fm1_wasm_eq_configure');
 const eqReset = exported('fm1_wasm_eq_reset');
 const eqProcess = exported('fm1_wasm_eq_process');
+const outputGain = exported('fm1_wasm_output_gain');
+const outputCeiling = exported('fm1_wasm_output_ceiling');
 const stepSamples = exported('fm1_wasm_sequence_step_samples');
 const resolveNote = exported('fm1_wasm_sequence_resolve_note');
 const nextIndex = exported('fm1_wasm_sequence_next_index');
 
 test('WASM exports the complete shared DSP ABI', () => {
   for (const [name, fn] of Object.entries({
-    quantize, guardReset, guardUpdate, resetPitch, pitchRatio, pitchShifterInit, pitchShifterReset, pitchShifterProcess, dynamicsConfigure, dynamicsReset, dynamicsProcess, eqConfigure, eqReset, eqProcess, stepSamples, nextIndex, resolveNote
+    quantize, guardReset, guardUpdate, resetPitch, pitchRatio, pitchShifterInit, pitchShifterReset, pitchShifterProcess, dynamicsConfigure, dynamicsReset, dynamicsProcess, eqConfigure, eqReset, eqProcess, outputGain, outputCeiling, stepSamples, nextIndex, resolveNote
   })) assert.equal(typeof fn, 'function', name + ' export missing');
 });
 
@@ -108,6 +110,18 @@ test('WASM four-band EQ is sample-identical to native C vectors', () => {
   assert.ok(Math.abs(middle - nativeVectors.eq_mid) < 1e-5);
   assert.ok(Math.abs(tail - nativeVectors.eq_tail) < 1e-5);
   eqReset();
+});
+
+test('WASM output trim and hard ceiling match native C vectors', () => {
+  assert.ok(Math.abs(outputGain(0.73, 89) - nativeVectors.output_gain_mid) < 1e-6);
+  assert.equal(outputCeiling(1.5), nativeVectors.output_ceiling_positive);
+  assert.equal(outputCeiling(-1.5), nativeVectors.output_ceiling_negative);
+  assert.equal(outputGain(0.5, 0), 0);
+  assert.equal(outputGain(0.5, 127), 0.5);
+  assert.equal(outputGain(0.5, 255), 0.5, 'control values above 127 must clamp');
+  assert.equal(outputGain(NaN, 127), 0);
+  assert.equal(outputCeiling(Infinity), 0);
+  assert.equal(outputCeiling(0.5), 0.5);
 });
 
 test('WASM absolute-note pitch slew matches native C vectors', () => {
