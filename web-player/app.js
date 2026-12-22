@@ -414,13 +414,13 @@ function saveMidiLearnProfiles(){
 function midiInputKey(input){return input?.id||input?.name||'unknown-midi-input';}
 function startMidiLearn(){
   if(!midiInputs.length){$('midi-status').textContent='NO MIDI INPUT · CONNECT DEVICE';return;}
-  const input=midiInputs[0],key=midiInputKey(input);
+  const input=midiInputs.find(x=>/FM.?1|M.?VAVE/i.test(x.name||''))||midiInputs[0],key=midiInputKey(input);
   midiLearnState={inputKey:key,inputName:input.name||'FM-1 MIDI',controls:[]};
   $('midi-connect').textContent='LEARNING 0/4';
   $('midi-status').textContent='AUTO LEARN · TURN KNOB 1';
 }
 function captureMidiLearn(event,channel,cc,value){
-  if(!midiLearnState||midiInputKey(event.currentTarget)!==midiLearnState.inputKey)return false;
+  if(!midiLearnState||midiInputKey(event.target)!==midiLearnState.inputKey)return false;
   const controls=midiLearnState.controls;
   const existing=controls.findIndex(x=>x.channel===channel&&x.cc===cc);
   if(existing>=0){controls[existing].lastValue=value;return true;}
