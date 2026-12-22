@@ -310,3 +310,40 @@ button:focus-visible,select:focus-visible,input:focus-visible{
   .media-strip > #bypass-button,
   .media-strip > #monitor-button{width:96px}
 }
+
+
+/* Page context for the four assignable FM-1 encoders. */
+.page-header{
+  min-height:24px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  padding:0 9px 7px;
+  border-bottom:1px solid #546c8666;
+  color:#e2a36f;
+  font:800 10px/1.1 ui-monospace,monospace;
+  letter-spacing:.08em;
+}
+#page-title{white-space:nowrap}
+#page-hint{
+  min-width:0;
+  overflow:hidden;
+  color:#aab4bf;
+  font-size:8px;
+  font-weight:500;
+  letter-spacing:.03em;
+  text-align:right;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.right-bank .right-knob-row{flex:0 0 auto}
+.button-matrix [data-page][aria-pressed=true]{
+  outline:2px solid #e2a36f;
+  outline-offset:2px;
+}
+@media(max-width:900px){
+  .page-header{padding-left:5px;padding-right:5px;gap:6px}
+  #page-title{font-size:9px}
+  #page-hint{font-size:7px}
+}
