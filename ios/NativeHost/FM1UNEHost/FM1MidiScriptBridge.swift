@@ -69,7 +69,7 @@ final class FM1MidiScriptBridge: NSObject, WKScriptMessageHandlerWithReply {
         guard let webView,
               let data = try? JSONSerialization.data(withJSONObject: payload, options: [.fragmentsAllowed]),
               let json = String(data: data, encoding: .utf8) else { return }
-        let script = "window.__fm1MidiNativeDispatch && window.__fm1MidiNativeDispatch(\\(json), '\\(kind)');"
+        let script = "window.__fm1MidiNativeDispatch && window.__fm1MidiNativeDispatch(\(json), '\(kind)');"
         webView.evaluateJavaScript(script, completionHandler: nil)
     }
 
