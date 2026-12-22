@@ -25,7 +25,7 @@ The host injects a versioned object only for the trusted FM1UNE origin:
 - `setStateChangeHandler(callback)`: reports endpoint add/remove/state changes.
 - `close()`: unregisters callbacks and closes the logical session.
 
-Each port descriptor contains `id`, `name`, `manufacturer` when available, `type` (input/output), and `state`. Each incoming message contains `portId`, raw MIDI bytes, and a monotonic receive timestamp. The web adapter resolves `portId` to a stable port object and dispatches the same normalized event shape used by the current MIDI router.
+Each port descriptor contains `id`, `name`, `manufacturer` when available, `type` (input/output), and `state`. `id` is an opaque live-session routing identifier and may change after a host restart or endpoint re-enumeration. An optional `profileId` is a stable, opaque hardware identity for persisted Auto Learn profiles; derive it from CoreMIDI identity metadata without exposing raw endpoint identifiers. If a trustworthy stable identity is unavailable, omit `profileId` and let the webplayer use its legacy name fallback. A profile identity is not a firmware-version claim: firmware-specific mapping still requires verified observed MIDI traces. Each incoming message contains `portId`, raw MIDI bytes, and a monotonic receive timestamp. The web adapter resolves `portId` to a live port object and dispatches the same normalized event shape used by the current MIDI router.
 
 The first version supports MIDI 1.0 channel voice messages only. SysEx is disabled. Validate message length/status and port identity on both sides; do not accept arbitrary JavaScript or URL commands from page content.
 
@@ -58,7 +58,9 @@ USB-C class-compliant USB-MIDI devices and Bluetooth MIDI endpoints should be en
 - Bridge absent + iPhone/iPad user agent: UI explains that a native MIDI bridge is required.
 - Bridge absent + desktop/Android environment: generic Web MIDI unavailable message is shown.
 - Permission denied, disconnected source and disconnected destination produce distinct states.
-- Incoming Note On/Off retain source-port ownership; disconnect releases only notes owned by that port.
+- Incoming Note On/Off retain source-port ownership even when two inputs send the same note; disconnect releases only notes owned by that live port.
+- Persistent Auto Learn profile identity is separate from the live session port ID; reconnecting endpoints do not silently inherit another endpoint's held-note state.
+- JavaScript validates complete MIDI 1.0 channel-voice message lengths/status/data bytes and rejects SysEx/system messages in v1.
 - Incoming CC is applied without echoing the same message back to its source.
 - 27 on-screen keys continue to emit only Note On/Off; no key is repurposed for MIDI Learn.
 
