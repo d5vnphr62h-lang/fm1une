@@ -4,9 +4,6 @@ on:
   pull_request:
     branches:
       - feat/ios-coremidi-bridge-contract-2026-12-23
-  push:
-    branches:
-      - feat/ios-native-coremidi-host-2026-12-23
   workflow_dispatch:
 
 permissions:
