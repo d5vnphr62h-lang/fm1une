@@ -11,6 +11,7 @@ on:
       - integration/fm1une-meta-and-ci-on-pr28
       - fix/browser-c-yin-parity-2026-12-21
       - test/midi-auto-learn-behaviour-2026-12-23
+      - claude/midi-learn-fixes-on-pr34-2026-12-22
   push:
     branches:
       - main
