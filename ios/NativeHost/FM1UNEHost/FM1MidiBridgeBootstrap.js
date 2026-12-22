@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  if (location.origin !== 'https://d5vnphr62h-lang.github.io') return;
+  if (location.origin !== 'https://d5vnphr62h-lang.github.io' || !location.pathname.startsWith('/fm1une/')) return;
   if (window.fm1MidiBridge?.version === 1) return;
 
   const handler = window.webkit?.messageHandlers?.fm1Midi;
