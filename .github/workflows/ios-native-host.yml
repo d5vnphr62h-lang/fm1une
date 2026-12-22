@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: fm1une-ios-native-\${{ github.ref }}
+  group: fm1une-ios-native-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
