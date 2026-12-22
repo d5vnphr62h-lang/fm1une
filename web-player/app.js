@@ -1,4 +1,4 @@
-import { reconcileMidiInputs } from './midi-port-lifecycle.js';
+import { listMidiPorts, reconcileMidiInputs } from './midi-port-lifecycle.js';
 import { createMidiMessageHandler, releaseMidiNotesFromSource } from './midi-note-ownership.js';
 const WHITE = [48,50,52,53,55,57,59,60,62,64,65,67,69,71,72,74];
 const BLACK = [[49,6.25,'OP1'],[51,12.5,'OP2'],[54,18.75,'OP3'],[56,31.25,'OP4'],[58,37.5,'OP5'],[61,50,'OP6'],[63,56.25,'PIT'],[66,62.5,'GLD'],[68,75,'MONO'],[70,81.25,'POLY'],[73,93.75,'']];
@@ -401,13 +401,13 @@ async function connectMidi(){
 }
 function refreshMidi(){
   if(!midiAccess)return;
-  const nextInputs=[...midiAccess.inputs.values()].filter(i=>i.state!=='disconnected');
+  const nextInputs=listMidiPorts(midiAccess.inputs).filter(i=>i.state!=='disconnected');
   midiInputs=reconcileMidiInputs(midiInputs,nextInputs,{
     identifyInput:midiInputIdentity,
     releaseNotesFromSource,
     onMessage:onMidiMessage
   });
-  const outputs=[...midiAccess.outputs.values()].filter(o=>o.state!=='disconnected');midiOutput=outputs[0]||null;
+  const outputs=listMidiPorts(midiAccess.outputs).filter(o=>o.state!=='disconnected');midiOutput=outputs[0]||null;
   $('midi-led').classList.toggle('on',midiInputs.length+outputs.length>0);
   $('midi-status').textContent=midiInputs.length+' IN / '+outputs.length+' OUT · CH 1';
   $('midi-connect').textContent=outputs.length?'MIDI CONNECTED':'NO MIDI OUTPUT';
