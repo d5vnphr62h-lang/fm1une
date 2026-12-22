@@ -1,3 +1,5 @@
+import { listMidiPorts, reconcileMidiInputs } from './midi-port-lifecycle.js';
+import { createMidiMessageHandler, releaseMidiNotesFromSource } from './midi-note-ownership.js';
 const WHITE = [48,50,52,53,55,57,59,60,62,64,65,67,69,71,72,74];
 const BLACK = [[49,6.25,'OP1'],[51,12.5,'OP2'],[54,18.75,'OP3'],[56,31.25,'OP4'],[58,37.5,'OP5'],[61,50,'OP6'],[63,56.25,'PIT'],[66,62.5,'GLD'],[68,75,'MONO'],[70,81.25,'POLY'],[73,93.75,'']];
 
@@ -121,6 +123,8 @@ let audioContext=null,workletNode=null,sourceNode=null,mediaStream=null,fileAudi
 let midiAccess=null,midiOutput=null,midiInputs=[],meterFrame=0,startGeneration=0;
 const keyElements=new Map();
 const heldNotes=new Map();
+const midiInputTokens=new WeakMap();
+let midiInputTokenCounter=0;
 
 function fit(){
   const w=innerWidth,h=innerHeight,portrait=h>w,aw=portrait?h:w,ah=portrait?w:h;
@@ -166,8 +170,8 @@ function updateTarget(){
   keyElements.forEach((el,note)=>el.classList.toggle('active',[...heldNotes.values()].some(v=>v.note===note)));
   syncWorkletParams();drawTft();
 }
-function holdNote(id,note,source){
-  heldNotes.delete(id);heldNotes.set(id,{note,source});
+function holdNote(id,note,source,sourcePortId=null){
+  heldNotes.delete(id);heldNotes.set(id,{note,source,sourcePortId});
   if(source==='ui'&&midiOutput)midiOutput.send([0x90|MIDI_CHANNEL,note,100]);
   updateTarget();
 }
@@ -177,8 +181,18 @@ function releaseNote(id){
   if(entry.source==='ui'&&midiOutput)midiOutput.send([0x80|MIDI_CHANNEL,entry.note,0]);
   updateTarget();
 }
+function releaseNotesFromSource(sourcePortId){
+  releaseMidiNotesFromSource(heldNotes,sourcePortId,releaseNote);
+}
 function releaseAllNotes(){
   for(const id of [...heldNotes.keys()])releaseNote(id);
+}
+function midiInputIdentity(input){
+  if(input?.id)return String(input.id);
+  if(!input||typeof input!=='object')return 'unidentified-input';
+  let token=midiInputTokens.get(input);
+  if(!token){token='object-'+(++midiInputTokenCounter);midiInputTokens.set(input,token);}
+  return token;
 }
 function buildKeybed(){
   const white=$('white-keys'),black=$('black-keys');
@@ -387,26 +401,32 @@ async function connectMidi(){
 }
 function refreshMidi(){
   if(!midiAccess)return;
-  midiInputs.forEach(i=>{i.onmidimessage=null;});midiInputs=[...midiAccess.inputs.values()];
-  midiInputs.forEach(i=>i.onmidimessage=onMidiMessage);
-  const outputs=[...midiAccess.outputs.values()];midiOutput=outputs[0]||null;
+  const nextInputs=listMidiPorts(midiAccess.inputs).filter(i=>i.state!=='disconnected');
+  midiInputs=reconcileMidiInputs(midiInputs,nextInputs,{
+    identifyInput:midiInputIdentity,
+    releaseNotesFromSource,
+    onMessage:onMidiMessage
+  });
+  const outputs=listMidiPorts(midiAccess.outputs).filter(o=>o.state!=='disconnected');midiOutput=outputs[0]||null;
   $('midi-led').classList.toggle('on',midiInputs.length+outputs.length>0);
   $('midi-status').textContent=midiInputs.length+' IN / '+outputs.length+' OUT · CH 1';
   $('midi-connect').textContent=outputs.length?'MIDI CONNECTED':'NO MIDI OUTPUT';
 }
-function onMidiMessage(event){
-  const [status,data1,data2]=event.data,kind=status&0xF0,channel=status&0x0F;
-  if(channel!==MIDI_CHANNEL)return;
-  if(kind===0x90&&data2>0){holdNote('midi:'+channel+':'+data1,data1,'midi');return;}
-  if(kind===0x80||(kind===0x90&&data2===0)){releaseNote('midi:'+channel+':'+data1);return;}
-  if(kind===0xB0){
-    const pair=Object.entries(CC).find(([,cc])=>cc===data1);if(!pair)return;
-    const [id]=pair;if(id==='bypass'){setBypass(data2>0,false);return;}
-    const el=$(id);if(!el)return;
-    const value=id==='root'?data2%12:id==='scale'?Math.min(2,data2):data2;
-    el.value=String(value);syncControls();
-  }
+function handleMidiControlChange(controller,value){
+  const pair=Object.entries(CC).find(([,cc])=>cc===controller);if(!pair)return;
+  const [id]=pair;if(id==='bypass'){setBypass(value>0,false);return;}
+  const el=$(id);if(!el)return;
+  const next=id==='root'?value%12:id==='scale'?Math.min(2,value):value;
+  el.value=String(next);syncControls();
 }
+const midiMessageHandler=createMidiMessageHandler({
+  channel:MIDI_CHANNEL,
+  identifyInput:midiInputIdentity,
+  holdNote,
+  releaseNote,
+  handleControlChange:handleMidiControlChange
+});
+function onMidiMessage(event){midiMessageHandler(event);}
 function bindKnobs(){
   document.querySelectorAll('[data-knob]').forEach(knob=>{
     let startY=0,startValue=0;
