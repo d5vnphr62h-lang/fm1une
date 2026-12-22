@@ -412,9 +412,10 @@ function saveMidiLearnProfiles(){
   try{localStorage.setItem('fm1une-midi-learn-v1',JSON.stringify(midiLearnProfiles));return true;}catch{return false;}
 }
 function midiInputKey(input){return input?.name?'name:'+input.name:input?.id||'unknown-midi-input';}
+function preferredMidiInput(){return midiInputs.find(x=>/FM.?1|M.?VAVE/i.test(x.name||''))||midiInputs[0];}
 function startMidiLearn(){
   if(!midiInputs.length){$('midi-status').textContent='NO MIDI INPUT · CONNECT DEVICE';return;}
-  const input=midiInputs.find(x=>/FM.?1|M.?VAVE/i.test(x.name||''))||midiInputs[0],key=midiInputKey(input);
+  const input=preferredMidiInput(),key=midiInputKey(input);
   midiLearnState={inputKey:key,inputName:input.name||'FM-1 MIDI',controls:[]};
   $('midi-connect').textContent='LEARNING 0/4';
   $('midi-status').textContent='AUTO LEARN · TURN KNOB 1';
@@ -422,6 +423,7 @@ function startMidiLearn(){
 function captureMidiLearn(event,channel,cc,value){
   if(!midiLearnState||midiInputKey(event.target)!==midiLearnState.inputKey)return false;
   const controls=midiLearnState.controls;
+  if(cc>=120)return false; // channel mode messages (All Notes Off etc.) are not knobs
   const existing=controls.findIndex(x=>x.channel===channel&&x.cc===cc);
   if(existing>=0){controls[existing].lastValue=value;return true;}
   if(controls.length>=MIDI_LEARN_COUNT)return false;
@@ -455,7 +457,7 @@ function refreshMidi(){
   const outputs=[...midiAccess.outputs.values()];midiOutput=outputs[0]||null;
   $('midi-led').classList.toggle('on',midiInputs.length+outputs.length>0);
   $('midi-status').textContent=inputLost?'MIDI INPUT CHANGED · RESTART LEARN':midiInputs.length+' IN / '+outputs.length+' OUT · NOTE INPUT READY';
-  $('midi-connect').textContent=midiInputs.length?(midiLearnProfiles[midiInputKey(midiInputs[0])]?'RELEARN KNOBS':'AUTO LEARN'):'NO MIDI INPUT';
+  $('midi-connect').textContent=midiInputs.length?(midiLearnProfiles[midiInputKey(preferredMidiInput())]?'RELEARN KNOBS':'AUTO LEARN'):'NO MIDI INPUT';
 }
 function onMidiMessage(event){
   const [status,data1,data2]=event.data,kind=status&0xF0,channel=status&0x0F;
