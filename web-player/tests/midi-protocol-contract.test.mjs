@@ -12,7 +12,11 @@ function arrayBody(name) {
 }
 
 function noteValues(name) {
-  return [...arrayBody(name).matchAll(/(?:^|,|\\[)\\s*(\\d+)/g)].map((match) => Number(match[1]));
+  const body = arrayBody(name);
+  if (name === 'BLACK') {
+    return [...body.matchAll(/\\[\\s*(\\d+)\\s*,/g)].map((match) => Number(match[1]));
+  }
+  return body.split(',').map((value) => Number(value.trim()));
 }
 
 function ccMap() {
@@ -66,7 +70,7 @@ test('inbound MIDI updates state without calling the outbound CC sender', () => 
   assert.doesNotMatch(handler, /sendCc\\(/,
     'inbound CC handling must not echo the same update through sendCc');
 
-  // This is the current limitation, not the desired final architecture:
-  // inbound note ownership is keyed by channel + note, not source-port identity.
+  // Current limitation: inbound note ownership is keyed by channel + note,
+  // not by physical source-port identity.
   assert.match(handler, /'midi:'\\+channel\\+':'\\+data1/);
 });
