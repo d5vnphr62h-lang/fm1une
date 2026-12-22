@@ -398,17 +398,56 @@ function setBypass(on,transmit=true){
   state.bypass=Boolean(on);$('bypass-button').setAttribute('aria-pressed',String(on));
   $('bypass-button').textContent=on?'BYPASS ON':'BYPASS';if(transmit)sendCc('bypass',on?1:0);syncWorkletParams();drawTft();
 }
-function midiUnavailableMessage(nav){
-  if(typeof nav?.requestMIDIAccess==='function')return '';
+function hasNativeMidiBridge(bridge){
+  return bridge?.version===1&&typeof bridge.requestAccess==='function'&&typeof bridge.send==='function'&&typeof bridge.setMessageHandler==='function'&&typeof bridge.setStateChangeHandler==='function';
+}
+async function createNativeMidiAccess(bridge){
+  if(!hasNativeMidiBridge(bridge))return null;
+  const descriptors=await bridge.requestAccess({sysex:false});
+  const inputs=new Map(),outputs=new Map();
+  const makePort=descriptor=>({
+    id:String(descriptor.id),name:String(descriptor.name||'MIDI device'),
+    manufacturer:descriptor.manufacturer||'',type:descriptor.type,
+    state:descriptor.state||'connected',onmidimessage:null,
+    send:descriptor.type==='output'?bytes=>bridge.send(String(descriptor.id),Array.from(bytes)):undefined
+  });
+  for(const descriptor of descriptors.inputs||[])inputs.set(String(descriptor.id),makePort({...descriptor,type:'input'}));
+  for(const descriptor of descriptors.outputs||[])outputs.set(String(descriptor.id),makePort({...descriptor,type:'output'}));
+  const access={inputs,outputs,onstatechange:null,close:()=>bridge.close?.()};
+  bridge.setMessageHandler(message=>{
+    const port=inputs.get(String(message.portId));
+    if(!port||port.state!=='connected'||typeof port.onmidimessage!=='function')return;
+    port.onmidimessage({data:Uint8Array.from(message.data||[]),target:port,currentTarget:port,timeStamp:Number(message.receivedTime)||0});
+  });
+  bridge.setStateChangeHandler(change=>{
+    const descriptor=change.port||{},map=descriptor.type==='output'?outputs:inputs,key=String(descriptor.id||'');
+    if(!key)return;
+    let port=map.get(key);
+    if(change.action==='disconnected'){
+      if(!port)return;
+      port.state='disconnected';map.delete(key);
+    }else if(change.action==='connected'){
+      port=makePort(descriptor);map.set(key,port);
+    }else return;
+    access.onstatechange?.({port});
+  });
+  return access;
+}
+function midiUnavailableMessage(nav,bridge){
+  if(hasNativeMidiBridge(bridge)||typeof nav?.requestMIDIAccess==='function')return '';
   const ua=String(nav?.userAgent||'');
   const iosDevice=/iPhone|iPad|iPod/i.test(ua)||(nav?.platform==='MacIntel'&&Number(nav?.maxTouchPoints)>1);
   return iosDevice?'iOS BROWSER · NATIVE MIDI BRIDGE REQUIRED':'WEB MIDI UNAVAILABLE · USE MIDI-CAPABLE BROWSER';
 }
 async function connectMidi(){
-  if(!navigator.requestMIDIAccess){$('midi-status').textContent=midiUnavailableMessage(navigator);return;}
   try{
-    midiAccess=await navigator.requestMIDIAccess({sysex:false});refreshMidi();
-    midiAccess.onstatechange=refreshMidi;
+    if(hasNativeMidiBridge(window.fm1MidiBridge)){
+      midiAccess=await createNativeMidiAccess(window.fm1MidiBridge);
+    }else{
+      if(!navigator.requestMIDIAccess){$('midi-status').textContent=midiUnavailableMessage(navigator,window.fm1MidiBridge);return;}
+      midiAccess=await navigator.requestMIDIAccess({sysex:false});
+    }
+    refreshMidi();midiAccess.onstatechange=refreshMidi;
   }catch(e){$('midi-status').textContent=e.name==='NotAllowedError'?'MIDI PERMISSION DENIED':'MIDI ERROR';}
 }
 function loadMidiLearnProfiles(){
