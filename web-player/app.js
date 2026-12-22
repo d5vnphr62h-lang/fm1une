@@ -1,5 +1,5 @@
 const WHITE = [48,50,52,53,55,57,59,60,62,64,65,67,69,71,72,74];
-const BLACK = [[49,6.25,'OP1'],[51,12.5,'OP2'],[54,18.75,'OP3'],[56,31.25,'OP4'],[58,37.5,'OP5'],[61,50,'OP6'],[63,56.25,'PIT'],[66,62.5,'GLD'],[68,75,'MONO'],[70,81.25,'POLY'],[73,93.75,'']];
+const BLACK = [[49,6.25],[51,12.5],[54,18.75],[56,31.25],[58,37.5],[61,50],[63,56.25],[66,62.5],[68,75],[70,81.25],[73,93.75]];
 
 const FACTORY_PRESETS = [
   {name:'Studio Clean',root:0,scale:0,retune:18,flex:70,humanize:42,vibrato:12,inputGain:92,outputLevel:96,feedbackEnabled:false},
@@ -54,7 +54,25 @@ function saveUserPreset(){const index=selectedPreset>=12?selectedPreset-12:selec
 }
 function setPage(page){
   state.page=page;
-  document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x.dataset.page===page));
+  const pageCopy={
+    HOME:['HOME · MAIN CONTROLS','KNOBS 1–4 · INPUT / OUTPUT / RETUNE / FLEX'],
+    PITCH:['PITCH · CORRECTION','KNOBS 1–4 · RETUNE / FLEX / HUMANIZE / VIBRATO'],
+    FX:['FX · CHARACTER','KNOBS 1–4 · OUTPUT / RETUNE / VIBRATO / HUMANIZE'],
+    ENV:['ENV · DYNAMICS','KNOBS 1–4 · GATE / COMP THRESHOLD / RATIO / MAKEUP'],
+    ECHO:['LFO · MODULATION','KNOBS 1–4 · OUTPUT / VIBRATO / HUMANIZE / RETUNE'],
+    EQ:['EDIT · EQUALIZER','KNOBS 1–4 · HIGH-PASS / LOW-MID / PRESENCE / AIR'],
+    MIDI:['GLO · MIDI CONTROL','KNOBS 1–4 · INPUT / OUTPUT / RETUNE / VIBRATO'],
+    ARP:['ARP · ARPEGGIATOR','NOT IMPLEMENTED · NO ARPEGGIATOR OUTPUT'],
+    SEQ:['SEQ · STEP SEQUENCER','KNOBS 1–4 · BPM / SWING / LENGTH / LOOP']
+  };
+  const copy=pageCopy[page]||pageCopy.HOME;
+  $('page-title').textContent=copy[0];
+  $('page-hint').textContent=copy[1];
+  document.querySelectorAll('[data-page]').forEach(x=>{
+    const active=x.dataset.page===page;
+    x.classList.toggle('active',active);
+    x.setAttribute('aria-pressed',String(active));
+  });
   const ids=PAGE_KNOBS[page]||PAGE_KNOBS.HOME;
   const labels={inputGain:'INPUT GAIN',outputLevel:'OUTPUT LEVEL',retune:'RETUNE',flex:'FLEX',humanize:'HUMANIZE',vibrato:'VIBRATO',root:'KEY ROOT',scale:'SCALE',gateThreshold:'GATE THRESH',compThreshold:'COMP THRESH',compRatio:'COMP RATIO',compMakeup:'MAKEUP GAIN',eqHighpass:'HIGH-PASS',eqLowMid:'LOW-MID',eqPresence:'PRESENCE',eqAir:'AIR',seqBpm:'SEQ BPM',seqSwing:'SEQ SWING',seqLength:'SEQ LENGTH',seqLoop:'SEQ LOOP'};
   document.querySelectorAll('.right-knob-row [data-knob]').forEach((el,i)=>{
@@ -119,6 +137,9 @@ const state = {
 };
 let audioContext=null,workletNode=null,sourceNode=null,mediaStream=null,fileAudio=null,fileObjectUrl=null,recordDestination=null,mediaRecorder=null,recordChunks=[];
 let midiAccess=null,midiOutput=null,midiInputs=[],meterFrame=0,startGeneration=0;
+const MIDI_LEARN_COUNT=4;
+let midiLearnState=null;
+let midiLearnProfiles=loadMidiLearnProfiles();
 const keyElements=new Map();
 const heldNotes=new Map();
 
@@ -186,9 +207,8 @@ function buildKeybed(){
     const b=document.createElement('button');b.type='button';b.className='white-key';b.dataset.note=String(note);b.setAttribute('aria-label','Note '+note);
     white.appendChild(b);keyElements.set(note,b);bindKey(b,note);
   });
-  BLACK.forEach(([note,pos,label])=>{
-    const b=document.createElement('button');b.type='button';b.className='black-key';b.style.left=pos+'%';b.dataset.note=String(note);b.setAttribute('aria-label','Note '+note+(label?' '+label:''));
-    b.innerHTML='<span class="slot"></span><span class="sub">'+label+'</span>';
+  BLACK.forEach(([note,pos])=>{
+    const b=document.createElement('button');b.type='button';b.className='black-key';b.style.left=pos+'%';b.dataset.note=String(note);b.setAttribute('aria-label','Note '+note);
     black.appendChild(b);keyElements.set(note,b);bindKey(b,note);
   });
   [25,43.75,68.75,87.5].forEach(pos=>{const dot=document.createElement('span');dot.className='key-dot';dot.style.left=pos+'%';black.appendChild(dot);});
@@ -385,14 +405,57 @@ async function connectMidi(){
     midiAccess.onstatechange=refreshMidi;
   }catch(e){$('midi-status').textContent=e.name==='NotAllowedError'?'MIDI PERMISSION DENIED':'MIDI ERROR';}
 }
+function loadMidiLearnProfiles(){
+  try{const parsed=JSON.parse(localStorage.getItem('fm1une-midi-learn-v1')||'{}');return parsed&&typeof parsed==='object'?parsed:{};}catch{return {};}
+}
+function saveMidiLearnProfiles(){
+  try{localStorage.setItem('fm1une-midi-learn-v1',JSON.stringify(midiLearnProfiles));return true;}catch{return false;}
+}
+function midiInputKey(input){return input?.name?'name:'+input.name:input?.id||'unknown-midi-input';}
+function startMidiLearn(){
+  if(!midiInputs.length){$('midi-status').textContent='NO MIDI INPUT · CONNECT DEVICE';return;}
+  const input=midiInputs.find(x=>/FM.?1|M.?VAVE/i.test(x.name||''))||midiInputs[0],key=midiInputKey(input);
+  midiLearnState={inputKey:key,inputName:input.name||'FM-1 MIDI',controls:[]};
+  $('midi-connect').textContent='LEARNING 0/4';
+  $('midi-status').textContent='AUTO LEARN · TURN KNOB 1';
+}
+function captureMidiLearn(event,channel,cc,value){
+  if(!midiLearnState||midiInputKey(event.target)!==midiLearnState.inputKey)return false;
+  const controls=midiLearnState.controls;
+  const existing=controls.findIndex(x=>x.channel===channel&&x.cc===cc);
+  if(existing>=0){controls[existing].lastValue=value;return true;}
+  if(controls.length>=MIDI_LEARN_COUNT)return false;
+  controls.push({channel,cc,lastValue:value});
+  const count=controls.length;
+  $('midi-connect').textContent='LEARNING '+count+'/4';
+  if(count<MIDI_LEARN_COUNT){$('midi-status').textContent='AUTO LEARN · TURN KNOB '+(count+1);return true;}
+  midiLearnProfiles[midiLearnState.inputKey]={inputName:midiLearnState.inputName,controls:controls.map(({channel,cc})=>({channel,cc})),learnedAt:new Date().toISOString()};
+  const saved=saveMidiLearnProfiles();midiLearnState=null;
+  $('midi-connect').textContent='RELEARN KNOBS';
+  $('midi-status').textContent=saved?'4 KNOBS LEARNED · PROFILE SAVED':'4 KNOBS LEARNED · SESSION ONLY';
+  return true;
+}
+function applyLearnedMidiControl(event,channel,cc,value){
+  const profile=midiLearnProfiles[midiInputKey(event.currentTarget)];
+  const index=profile?.controls?.findIndex(x=>x.channel===channel&&x.cc===cc)??-1;
+  if(index<0)return false;
+  const id=(PAGE_KNOBS[state.page]||PAGE_KNOBS.HOME)[index];if(!id)return false;
+  const el=$(id);if(!el)return false;
+  const max=id==='root'?11:id==='scale'?2:127;
+  const next=Math.max(0,Math.min(max,id==='root'?value%12:id==='scale'?Math.min(2,value):value));
+  state[id]=next;el.value=String(next);if($(id+'-value'))$(id+'-value').textContent=String(next);
+  syncControls();return true;
+}
 function refreshMidi(){
   if(!midiAccess)return;
   midiInputs.forEach(i=>{i.onmidimessage=null;});midiInputs=[...midiAccess.inputs.values()];
   midiInputs.forEach(i=>i.onmidimessage=onMidiMessage);
+  const inputLost=Boolean(midiLearnState&&!midiInputs.some(i=>midiInputKey(i)===midiLearnState.inputKey));
+  if(inputLost)midiLearnState=null;
   const outputs=[...midiAccess.outputs.values()];midiOutput=outputs[0]||null;
   $('midi-led').classList.toggle('on',midiInputs.length+outputs.length>0);
-  $('midi-status').textContent=midiInputs.length+' IN / '+outputs.length+' OUT · CH 1';
-  $('midi-connect').textContent=outputs.length?'MIDI CONNECTED':'NO MIDI OUTPUT';
+  $('midi-status').textContent=inputLost?'MIDI INPUT CHANGED · RESTART LEARN':midiInputs.length+' IN / '+outputs.length+' OUT · NOTE INPUT READY';
+  $('midi-connect').textContent=midiInputs.length?(midiLearnProfiles[midiInputKey(midiInputs[0])]?'RELEARN KNOBS':'AUTO LEARN'):'NO MIDI INPUT';
 }
 function onMidiMessage(event){
   const [status,data1,data2]=event.data,kind=status&0xF0,channel=status&0x0F;
@@ -400,6 +463,8 @@ function onMidiMessage(event){
   if(kind===0x90&&data2>0){holdNote('midi:'+channel+':'+data1,data1,'midi');return;}
   if(kind===0x80||(kind===0x90&&data2===0)){releaseNote('midi:'+channel+':'+data1);return;}
   if(kind===0xB0){
+    if(captureMidiLearn(event,channel,data1,data2))return;
+    if(applyLearnedMidiControl(event,channel,data1,data2))return;
     const pair=Object.entries(CC).find(([,cc])=>cc===data1);if(!pair)return;
     const [id]=pair;if(id==='bypass'){setBypass(data2>0,false);return;}
     const el=$(id);if(!el)return;
@@ -425,14 +490,14 @@ function bindKnobs(){
   });
 }
 function bindUi(){
-  $('source-mode').addEventListener('change',e=>{state.sourceMode=e.target.value;if(state.running)startAudio();});
+  $('source-mode').addEventListener('change',e=>{state.sourceMode=e.target.value;$('source-mode').closest('.media-strip').dataset.sourceMode=state.sourceMode;if(state.running)startAudio();});
   $('mic-device').addEventListener('change',e=>{state.deviceId=e.target.value;if(state.running)startAudio();});
   $('start-button').addEventListener('click',()=>{if(state.page==='SEQ'){toggleSequence();return;}state.running?stopAudio():startAudio();});
   $('record-button').addEventListener('click',()=>state.recording?stopRecording():startRecording());
   $('monitor-button').addEventListener('click',()=>setMonitor(!state.monitorEnabled));
   $('feedback-button').addEventListener('click',()=>setFeedback(!state.feedbackEnabled));
   $('bypass-button').addEventListener('click',()=>setBypass(!state.bypass));
-  $('midi-connect').addEventListener('click',connectMidi);
+  $('midi-connect').addEventListener('click',()=>{if(!midiAccess){connectMidi();return;}startMidiLearn();});
   ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup','seqBpm','seqSwing','seqLength','seqLoop'].forEach(id=>$(id).addEventListener('input',()=>{syncControls();sendCc(id,$(id).value);}));
   $('oct-down').addEventListener('click',()=>{state.octaveShift=Math.max(-2,state.octaveShift-1);updateTarget();});
   $('oct-up').addEventListener('click',()=>{state.octaveShift=Math.min(2,state.octaveShift+1);updateTarget();});
