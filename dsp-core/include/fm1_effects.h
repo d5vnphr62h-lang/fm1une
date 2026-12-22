@@ -20,6 +20,8 @@ typedef struct {
     float telephone_high;
     float telephone_low;
     float telephone_input;
+    float telephone_hp_coefficient;
+    float telephone_lp_coefficient;
     uint8_t initialized;
 } Fm1EffectsState;
 
