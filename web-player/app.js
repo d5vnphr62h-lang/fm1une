@@ -411,7 +411,7 @@ function loadMidiLearnProfiles(){
 function saveMidiLearnProfiles(){
   try{localStorage.setItem('fm1une-midi-learn-v1',JSON.stringify(midiLearnProfiles));return true;}catch{return false;}
 }
-function midiInputKey(input){return input?.id||input?.name||'unknown-midi-input';}
+function midiInputKey(input){return input?.name?'name:'+input.name:input?.id||'unknown-midi-input';}
 function startMidiLearn(){
   if(!midiInputs.length){$('midi-status').textContent='NO MIDI INPUT · CONNECT DEVICE';return;}
   const input=midiInputs.find(x=>/FM.?1|M.?VAVE/i.test(x.name||''))||midiInputs[0],key=midiInputKey(input);
@@ -450,6 +450,7 @@ function refreshMidi(){
   if(!midiAccess)return;
   midiInputs.forEach(i=>{i.onmidimessage=null;});midiInputs=[...midiAccess.inputs.values()];
   midiInputs.forEach(i=>i.onmidimessage=onMidiMessage);
+  if(midiLearnState&&!midiInputs.some(i=>midiInputKey(i)===midiLearnState.inputKey)){midiLearnState=null;$('midi-status').textContent='MIDI INPUT CHANGED · RESTART LEARN';}
   const outputs=[...midiAccess.outputs.values()];midiOutput=outputs[0]||null;
   $('midi-led').classList.toggle('on',midiInputs.length+outputs.length>0);
   $('midi-status').textContent=midiInputs.length+' IN / '+outputs.length+' OUT · NOTE INPUT READY';
