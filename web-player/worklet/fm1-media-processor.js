@@ -442,7 +442,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       // Build the capture/effects signal independently of the speaker monitor.
       // The shared C pitch-slew state supplies the retune-smoothed ratio per analysis frame.
       const effected = processingEnabled ? this.sharedDsp.eqProcess(this.pitchShiftSample(sample)) : sample;
-      const capture = this.sharedDsp.effectsProcess(
+      let capture = this.sharedDsp.effectsProcess(
         effected, this.params.algorithm, this.params.outputLevel,
         feedbackAllowed ? 1 : 0, this.params.bypass ? 1 : 0
       );
