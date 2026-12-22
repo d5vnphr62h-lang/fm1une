@@ -12,7 +12,7 @@ uint32_t fm1_effects_required_delay_samples(uint32_t sample_rate)
 {
     if (sample_rate < FM1_EFFECTS_MIN_SAMPLE_RATE ||
         sample_rate > FM1_EFFECTS_MAX_SAMPLE_RATE) return 0u;
-    return (uint32_t)((float)sample_rate * FM1_EFFECTS_DELAY_SECONDS);
+    return (sample_rate * 28u) / 100u;
 }
 
 int fm1_effects_configure(Fm1EffectsState *state,
