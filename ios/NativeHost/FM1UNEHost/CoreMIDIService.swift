@@ -165,14 +165,17 @@ final class CoreMIDIService {
     }
 
     private func descriptor(_ endpoint: MIDIEndpointRef, id: String, type: String) -> [String: Any] {
-        [
+        var result: [String: Any] = [
             "id": id,
-            "profileId": stableProfileID(endpoint),
             "name": stringProperty(endpoint, key: kMIDIPropertyName) ?? "MIDI device",
             "manufacturer": stringProperty(endpoint, key: kMIDIPropertyManufacturer) ?? "",
             "type": type,
             "state": "connected"
         ]
+        if let profileID = stableProfileID(endpoint) {
+            result["profileId"] = profileID
+        }
+        return result
     }
 
     private func endpointUniqueID(_ endpoint: MIDIEndpointRef) -> MIDIUniqueID {
@@ -189,8 +192,9 @@ final class CoreMIDIService {
         return id
     }
 
-    private func stableProfileID(_ endpoint: MIDIEndpointRef) -> String {
+    private func stableProfileID(_ endpoint: MIDIEndpointRef) -> String? {
         let uniqueID = endpointUniqueID(endpoint)
+        guard uniqueID != 0 else { return nil }
         let digest = SHA256.hash(data: Data("fm1une-midi-profile-v1:\(uniqueID)".utf8))
         return digest.prefix(12).map { String(format: "%02x", $0) }.joined()
     }
