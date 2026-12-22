@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMidiMessageHandler, releaseMidiNotesFromSource } from '../midi-note-ownership.js';
-import { reconcileMidiInputs } from '../midi-port-lifecycle.js';
+import { listMidiPorts, reconcileMidiInputs } from '../midi-port-lifecycle.js';
 
 function setup() {
   const held = new Map();
@@ -65,4 +65,27 @@ test('replacing a port object with the same stable ID releases the old object ow
 
 test('empty callback contract is rejected instead of silently leaking held notes', () => {
   assert.throws(() => reconcileMidiInputs([], [], {}), /callbacks are required/);
+});
+
+test('Web MIDI map enumeration uses forEach when values() is non-iterable or throws', () => {
+  const a = { id: 'usb-a' }, b = { id: 'ble-b' };
+  const map = {
+    forEach(callback) { callback(a, 'a', this); callback(b, 'b', this); },
+    values() { throw new TypeError('polyfill values iterator failure'); }
+  };
+  assert.deepEqual(listMidiPorts(map), [a, b]);
+});
+
+test('Web MIDI map enumeration consumes next()-only iterators without Symbol.iterator', () => {
+  const a = { id: 'usb-a' }, b = { id: 'ble-b' };
+  const sequence = [a, b];
+  let index = 0;
+  const map = { values: () => ({ next: () => index < sequence.length ? { value: sequence[index++], done: false } : { done: true } }) };
+  assert.deepEqual(listMidiPorts(map), [a, b]);
+});
+
+test('Web MIDI map enumeration bounds object fallback and deduplicates ports', () => {
+  const a = { id: 'usb-a' }, b = { id: 'ble-b' };
+  assert.deepEqual(listMidiPorts({ first: a, second: b, duplicate: a }, 2), [a, b]);
+  assert.deepEqual(listMidiPorts(null), []);
 });
