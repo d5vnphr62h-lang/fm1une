@@ -1,6 +1,7 @@
 import CoreMIDI
 import CryptoKit
 import Foundation
+import FM1UNEBridgeCore
 
 @MainActor
 final class CoreMIDIService {
@@ -13,7 +14,7 @@ final class CoreMIDIService {
     private var started = false
     private var sources: [String: MIDIEndpointRef] = [:]
     private var destinations: [String: MIDIEndpointRef] = [:]
-    private var sourceIDs: [String: String] = [:]
+    private var endpointIDs: [String: String] = [:]
     private var sourceContexts: [String: Unmanaged<CoreMIDISourceContext>] = [:]
 
     func start() throws -> [String: Any] {
@@ -21,13 +22,16 @@ final class CoreMIDIService {
             let clientStatus = MIDIClientCreateWithBlock("FM1UNE MIDI" as CFString, &client) { [weak self] _ in
                 DispatchQueue.main.async { self?.refreshEndpoints() }
             }
-            guard clientStatus == noErr else {
-                throw BridgeError.coreMIDI(clientStatus)
-            }
+            guard clientStatus == noErr else { throw BridgeError.coreMIDI(clientStatus) }
 
-            let inputStatus = MIDIInputPortCreateWithBlock(client, "FM1UNE Input" as CFString, &inputPort) { [weak self] packetList, sourceRefCon in
+            let inputStatus = MIDIInputPortCreateWithProtocol(
+                client,
+                "FM1UNE Input" as CFString,
+                ._1_0,
+                &inputPort
+            ) { [weak self] eventList, sourceRefCon in
                 guard let self else { return }
-                self.receive(packetList, sourceRefCon: sourceRefCon)
+                self.receive(eventList, sourceRefCon: sourceRefCon)
             }
             guard inputStatus == noErr else {
                 MIDIClientDispose(client)
@@ -58,7 +62,7 @@ final class CoreMIDIService {
         }
         sources.removeAll()
         destinations.removeAll()
-        sourceIDs.removeAll()
+        endpointIDs.removeAll()
         MIDIPortDispose(inputPort)
         MIDIPortDispose(outputPort)
         MIDIClientDispose(client)
@@ -76,29 +80,28 @@ final class CoreMIDIService {
             throw BridgeError.unknownDestination
         }
 
-        // MIDI 1.0 packet list. The payload is small (at most three bytes in v1).
-        let allocationSize = MemoryLayout<MIDIPacketList>.size + message.count + 16
+        // MIDI 1.0 Channel Voice UMP: message type 0x2, group 0, status and data bytes.
+        let status = UInt32(message[0])
+        let data1 = UInt32(message[1])
+        let data2 = message.count == 3 ? UInt32(message[2]) : 0
+        let word = (UInt32(0x2) << 28) | (status << 16) | (data1 << 8) | data2
+
+        let allocationSize = MemoryLayout<MIDIEventList>.size + 16
         let raw = UnsafeMutableRawPointer.allocate(
             byteCount: allocationSize,
-            alignment: MemoryLayout<MIDIPacketList>.alignment
+            alignment: MemoryLayout<MIDIEventList>.alignment
         )
         defer { raw.deallocate() }
-        let packetList = raw.bindMemory(to: MIDIPacketList.self, capacity: 1)
-        let firstPacket = MIDIPacketListInit(packetList)
-        let addedPacket = message.withUnsafeBufferPointer { buffer -> UnsafeMutablePointer<MIDIPacket>? in
+        let eventList = raw.bindMemory(to: MIDIEventList.self, capacity: 1)
+        let firstPacket = MIDIEventListInit(eventList, ._1_0)
+        let words = [word]
+        let addedPacket = words.withUnsafeBufferPointer { buffer -> UnsafeMutablePointer<MIDIEventPacket>? in
             guard let baseAddress = buffer.baseAddress else { return nil }
-            return MIDIPacketListAdd(
-                packetList,
-                allocationSize,
-                firstPacket,
-                0,
-                UInt16(buffer.count),
-                baseAddress
-            )
+            return MIDIEventListAdd(eventList, allocationSize, firstPacket, 0, buffer.count, baseAddress)
         }
         guard addedPacket != nil else { throw BridgeError.packetBuildFailed }
-        let status = MIDISend(outputPort, destination, packetList)
-        guard status == noErr else { throw BridgeError.coreMIDI(status) }
+        let statusCode = MIDISendEventList(outputPort, destination, UnsafePointer(eventList))
+        guard statusCode == noErr else { throw BridgeError.coreMIDI(statusCode) }
     }
 
     private func refreshEndpoints() {
@@ -123,7 +126,7 @@ final class CoreMIDIService {
                     onStateChange?(["action": "connected", "port": descriptor(endpoint, id: id, type: "input")])
                 } else {
                     retainedContext.release()
-                    sourceIDs.removeValue(forKey: "input:\(uniqueID)")
+                    endpointIDs.removeValue(forKey: "input:\(uniqueID)")
                 }
             }
         }
@@ -143,11 +146,11 @@ final class CoreMIDIService {
             MIDIPortDisconnectSource(inputPort, endpoint)
             sourceContexts.removeValue(forKey: id)?.release()
             onStateChange?(["action": "disconnected", "port": descriptor(endpoint, id: id, type: "input")])
-            sourceIDs.removeValue(forKey: "input:\(endpointUniqueID(endpoint))")
+            endpointIDs.removeValue(forKey: "input:\(endpointUniqueID(endpoint))")
         }
         for (id, endpoint) in destinations where nextDestinations[id] == nil {
             onStateChange?(["action": "disconnected", "port": descriptor(endpoint, id: id, type: "output")])
-            sourceIDs.removeValue(forKey: "output:\(endpointUniqueID(endpoint))")
+            endpointIDs.removeValue(forKey: "output:\(endpointUniqueID(endpoint))")
         }
 
         sources = nextSources
@@ -180,9 +183,9 @@ final class CoreMIDIService {
 
     private func liveID(for uniqueID: MIDIUniqueID, direction: String) -> String {
         let key = "\(direction):\(uniqueID)"
-        if let existing = sourceIDs[key] { return existing }
+        if let existing = endpointIDs[key] { return existing }
         let id = UUID().uuidString.lowercased()
-        sourceIDs[key] = id
+        endpointIDs[key] = id
         return id
     }
 
@@ -199,41 +202,47 @@ final class CoreMIDIService {
         return retained as String
     }
 
-    private nonisolated func receive(_ packetList: UnsafePointer<MIDIPacketList>, sourceRefCon: UnsafeMutableRawPointer?) {
-        let sourceID = sourceRefCon.map { Unmanaged<CoreMIDISourceContext>.fromOpaque($0).takeUnretainedValue().id }
-        let count = Int(packetList.pointee.numPackets)
-        guard count > 0 else { return }
-        let firstAddress = UnsafeRawPointer(packetList).advanced(by: MemoryLayout<UInt32>.size)
-        var packet = UnsafeMutablePointer(mutating: firstAddress.assumingMemoryBound(to: MIDIPacket.self))
+    private nonisolated func receive(
+        _ eventList: UnsafePointer<MIDIEventList>,
+        sourceRefCon: UnsafeMutableRawPointer?
+    ) {
+        let sourceID = sourceRefCon.map {
+            Unmanaged<CoreMIDISourceContext>.fromOpaque($0).takeUnretainedValue().id
+        }
+        guard let sourceID else { return }
+        let packetCount = Int(eventList.pointee.numPackets)
+        guard packetCount > 0 else { return }
 
-        for _ in 0..<count {
-            let length = Int(packet.pointee.length)
-            let bytes = withUnsafeBytes(of: packet.pointee.data) { raw in
-                Array(raw.prefix(length))
-            }
-            if let message = MIDIMessageValidator.normalize(bytes) {
-                guard let sourceID else { continue }
+        let packetOffset = MemoryLayout<MIDIEventList>.offset(of: \.packet) ?? 8
+        let firstAddress = UnsafeRawPointer(eventList).advanced(by: packetOffset)
+        var packet = UnsafeMutablePointer(mutating: firstAddress.assumingMemoryBound(to: MIDIEventPacket.self))
+
+        for _ in 0..<packetCount {
+            let wordCount = Int(packet.pointee.wordCount)
+            let wordStorage = withUnsafeBytes(of: packet.pointee.words) { Data($0) }
+            for index in 0..<wordCount {
+                let word = wordStorage.withUnsafeBytes {
+                    $0.loadUnaligned(fromByteOffset: index * MemoryLayout<UInt32>.size, as: UInt32.self)
+                }
+                guard let bytes = MIDIMessageValidator.decodeMIDI1UMPWord(word) else { continue }
                 let event: [String: Any] = [
                     "portId": sourceID,
-                    "data": message,
+                    "data": bytes,
                     "receivedTime": ProcessInfo.processInfo.systemUptime * 1000
                 ]
                 DispatchQueue.main.async { [weak self] in
-                    guard let self else { return }
-                    self.onMessage?(event)
+                    self?.onMessage?(event)
                 }
             }
-            packet = MIDIPacketNext(packet)
+            packet = MIDIEventPacketNext(packet)
         }
     }
-
 }
 
 private final class CoreMIDISourceContext: @unchecked Sendable {
     let id: String
     init(id: String) { self.id = id }
 }
-
 
 enum BridgeError: Error {
     case coreMIDI(OSStatus)
