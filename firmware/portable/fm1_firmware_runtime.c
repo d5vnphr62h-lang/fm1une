@@ -2,6 +2,7 @@
 #include "fm1_dynamics.h"
 #include "fm1_eq.h"
 #include "fm1_output.h"
+#include "fm1_effects.h"
 
 #include <math.h>
 #include <stddef.h>
@@ -174,6 +175,34 @@ float fm1_fw_runtime_output_gain(float input, unsigned output_level)
 float fm1_fw_runtime_output_ceiling(float input)
 {
     return fm1_output_apply_ceiling(input);
+}
+
+int fm1_fw_runtime_effects_configure(Fm1FirmwareRuntime *runtime,
+                                     uint32_t sample_rate,
+                                     float *feedback_buffer,
+                                     uint32_t feedback_buffer_samples)
+{
+    if (runtime == NULL) return 0;
+    return fm1_effects_configure(&runtime->effects, sample_rate,
+                                 feedback_buffer, feedback_buffer_samples);
+}
+
+void fm1_fw_runtime_effects_reset(Fm1FirmwareRuntime *runtime)
+{
+    if (runtime == NULL) return;
+    fm1_effects_reset(&runtime->effects);
+}
+
+float fm1_fw_runtime_effects_process(Fm1FirmwareRuntime *runtime,
+                                     float input,
+                                     unsigned algorithm,
+                                     unsigned output_level,
+                                     unsigned feedback_enabled,
+                                     unsigned bypass)
+{
+    if (runtime == NULL) return fm1_output_apply_gain(input, output_level);
+    return fm1_effects_process(&runtime->effects, input, algorithm,
+                               output_level, feedback_enabled, bypass);
 }
 
 int fm1_fw_runtime_dynamics_configure(Fm1FirmwareRuntime *runtime,
