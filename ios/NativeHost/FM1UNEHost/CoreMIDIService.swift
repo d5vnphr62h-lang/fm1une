@@ -27,7 +27,7 @@ final class CoreMIDIService {
 
             let inputStatus = MIDIInputPortCreateWithBlock(client, "FM1UNE Input" as CFString, &inputPort) { [weak self] packetList, sourceRefCon in
                 guard let self else { return }
-                self.receive(packetList)
+                self.receive(packetList, sourceRefCon: sourceRefCon)
             }
             guard inputStatus == noErr else {
                 MIDIClientDispose(client)
