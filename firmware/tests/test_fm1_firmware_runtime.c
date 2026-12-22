@@ -154,6 +154,11 @@ int main(void)
     assert(fm1_fw_runtime_output_ceiling(NAN) == 0.0f);
 
     static float effects_delay[13440];
+    /* FM-1 nominal 44.1 kHz hardware rate: 44,118 Hz rounded for the API. */
+    assert(fm1_fw_runtime_effects_configure(&runtime, 44118u,
+                                             effects_delay, 12352u) == 0);
+    assert(fm1_fw_runtime_effects_configure(&runtime, 44118u,
+                                             effects_delay, 12353u) == 1);
     assert(fm1_fw_runtime_effects_configure(&runtime, 48000u,
                                              effects_delay, 13439u) == 0);
     assert(fm1_fw_runtime_effects_configure(&runtime, 48000u,
