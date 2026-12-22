@@ -1,5 +1,5 @@
 const WHITE = [48,50,52,53,55,57,59,60,62,64,65,67,69,71,72,74];
-const BLACK = [[49,6.25,'OP1'],[51,12.5,'OP2'],[54,18.75,'OP3'],[56,31.25,'OP4'],[58,37.5,'OP5'],[61,50,'OP6'],[63,56.25,'PIT'],[66,62.5,'GLD'],[68,75,'MONO'],[70,81.25,'POLY'],[73,93.75,'']];
+const BLACK = [[49,6.25],[51,12.5],[54,18.75],[56,31.25],[58,37.5],[61,50],[63,56.25],[66,62.5],[68,75],[70,81.25],[73,93.75]];
 
 const FACTORY_PRESETS = [
   {name:'Studio Clean',root:0,scale:0,retune:18,flex:70,humanize:42,vibrato:12,inputGain:92,outputLevel:96,feedbackEnabled:false},
@@ -204,9 +204,8 @@ function buildKeybed(){
     const b=document.createElement('button');b.type='button';b.className='white-key';b.dataset.note=String(note);b.setAttribute('aria-label','Note '+note);
     white.appendChild(b);keyElements.set(note,b);bindKey(b,note);
   });
-  BLACK.forEach(([note,pos,label])=>{
-    const b=document.createElement('button');b.type='button';b.className='black-key';b.style.left=pos+'%';b.dataset.note=String(note);b.setAttribute('aria-label','Note '+note+(label?' '+label:''));
-    b.innerHTML='<span class="slot"></span><span class="sub">'+label+'</span>';
+  BLACK.forEach(([note,pos])=>{
+    const b=document.createElement('button');b.type='button';b.className='black-key';b.style.left=pos+'%';b.dataset.note=String(note);b.setAttribute('aria-label','Note '+note);
     black.appendChild(b);keyElements.set(note,b);bindKey(b,note);
   });
   [25,43.75,68.75,87.5].forEach(pos=>{const dot=document.createElement('span');dot.className='key-dot';dot.style.left=pos+'%';black.appendChild(dot);});
