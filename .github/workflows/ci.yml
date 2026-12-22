@@ -22,7 +22,6 @@ on:
       - feat/fm1une-webplayer-interface-2026-12-22
       - claude/midi-learn-fixes-on-pr34-2026-12-22
       - test/midi-auto-learn-behaviour-2026-12-23
-      - feat/ios-coremidi-bridge-contract-2026-12-23
   workflow_dispatch:
 
 permissions:
