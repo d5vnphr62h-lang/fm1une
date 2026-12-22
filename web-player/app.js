@@ -398,8 +398,14 @@ function setBypass(on,transmit=true){
   state.bypass=Boolean(on);$('bypass-button').setAttribute('aria-pressed',String(on));
   $('bypass-button').textContent=on?'BYPASS ON':'BYPASS';if(transmit)sendCc('bypass',on?1:0);syncWorkletParams();drawTft();
 }
+function midiUnavailableMessage(nav){
+  if(typeof nav?.requestMIDIAccess==='function')return '';
+  const ua=String(nav?.userAgent||'');
+  const iosDevice=/iPhone|iPad|iPod/i.test(ua)||(nav?.platform==='MacIntel'&&Number(nav?.maxTouchPoints)>1);
+  return iosDevice?'iOS BROWSER · NATIVE MIDI BRIDGE REQUIRED':'WEB MIDI UNAVAILABLE · USE MIDI-CAPABLE BROWSER';
+}
 async function connectMidi(){
-  if(!navigator.requestMIDIAccess){$('midi-status').textContent='WEB MIDI UNAVAILABLE';return;}
+  if(!navigator.requestMIDIAccess){$('midi-status').textContent=midiUnavailableMessage(navigator);return;}
   try{
     midiAccess=await navigator.requestMIDIAccess({sysex:false});refreshMidi();
     midiAccess.onstatechange=refreshMidi;
