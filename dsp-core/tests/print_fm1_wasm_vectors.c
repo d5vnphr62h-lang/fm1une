@@ -53,6 +53,10 @@ int main(void)
         if (i == 8191u) eq_tail = output;
     }
 
+    const float output_gain_mid = fm1_wasm_output_gain(0.73f, 89u);
+    const float output_ceiling_positive = fm1_wasm_output_ceiling(1.5f);
+    const float output_ceiling_negative = fm1_wasm_output_ceiling(-1.5f);
+
     fm1_wasm_pitch_ratio_reset();
     const float ramp_first = fm1_wasm_pitch_ratio_update(69u, 72, 127u, 0.005f, 0.0f);
 
@@ -84,6 +88,7 @@ int main(void)
            (double)pitch_shift_mid, (double)pitch_shift_tail,
            (double)dynamics_mid, (double)dynamics_tail,
            (double)eq_mid, (double)eq_tail,
+           (double)output_gain_mid, (double)output_ceiling_positive, (double)output_ceiling_negative,
            (double)guard_enter, (double)guard_transient, (double)guard_confirm, (double)guard_follow,
            fm1_wasm_sequence_resolve_note(60, 67, 1u),
            fm1_wasm_sequence_resolve_note(60, -1, 0u),
