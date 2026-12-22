@@ -7,7 +7,6 @@ on:
       - feat/live-input-gate-compressor
       - feat/portable-sequencer-core
       - firmware/multi-source-live-audio-ingress-2026-12-21
-      - fix/browser-c-yin-parity-2026-12-21
   push:
     branches:
       - main
