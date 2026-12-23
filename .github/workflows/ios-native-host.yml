@@ -1,9 +1,9 @@
 name: FM1UNE Native iOS Host
 
 on:
-  pull_request:
+  push:
     branches:
-      - feat/ios-coremidi-bridge-contract-2026-12-23
+      - feat/ios-native-coremidi-host-2026-12-23
   workflow_dispatch:
 
 permissions:
