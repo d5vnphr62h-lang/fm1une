@@ -69,3 +69,35 @@ The portable firmware area contains audio-input and firmware-runtime C sources, 
 ## Governance
 
 Documentation only. No PR merged, firmware built/flashed, license changed, or production code modified.
+
+
+## New hardware evidence: STRANGER SYNTH USB-audio capability (2026-12-23)
+
+A separate FM-1 firmware project, STRANGER SYNTH, publishes the following hardware feature declarations in its `firmware.json`:
+- `usb-audio-in`
+- `usb-audio-out`
+
+This is useful evidence that at least one third-party FM-1 firmware advertises bidirectional USB-audio support. It is not proof that FM Tune's current firmware base, target adapter, or WebPlayer transport already implements the same path.
+
+A user also reported that iPhone WhatsApp voice-message playback was heard through the FM-1 while STRANGER SYNTH was installed and the phone was connected to the FM-1. The connection transport was not established: USB-C versus Bluetooth was not confirmed. Treat this as an observed routing symptom, not yet as proof of USB Audio Class, Bluetooth A2DP, or BLE-MIDI behavior.
+
+### Implications for FM Tune
+
+- Keep USB audio, Bluetooth Classic/A2DP audio, BLE-MIDI, and USB-MIDI as distinct transports and capabilities. Do not infer one from another.
+- Add an explicit capability/transport probe to the future device test matrix: identify whether iOS routes media audio to FM-1 over USB audio or Bluetooth audio, and separately test BLE-MIDI pairing and MIDI data.
+- If USB audio input is available to the FM-1 host/runtime, it may provide a route for iPhone-originated audio into FM Tune's processing path. This remains a hypothesis until the exact firmware/USB role, audio format, sample rate, channel count, buffering, and physical path are measured.
+- Do not assume STRANGER SYNTH's advertised USB-audio feature is inherited by Felucca, FM Tune, or another firmware image.
+- Keep the 27 physical FM-1 keys as musical Note On/Off input; this audio capability does not change the key contract.
+
+### Required verification
+
+1. Record the exact installed firmware name/version and hardware revision.
+2. Repeat the iPhone media-audio observation with USB-C connected and Bluetooth disabled; record whether FM-1 receives audio.
+3. Repeat with USB physically disconnected and Bluetooth enabled; determine whether the FM-1 appears as a Bluetooth audio sink and whether media audio routes to it.
+4. Test BLE-MIDI separately in a Bluetooth-MIDI-capable app; do not use the iOS general Bluetooth device list as the sole BLE-MIDI test.
+5. For USB audio, capture the negotiated USB audio interface/format and verify actual samples enter the intended FM Tune input path.
+6. Keep microphone input, monitor state, and output routing as separate checks. A recognized microphone input does not establish audible output.
+
+Source: STRANGER SYNTH firmware manifest and project documentation:
+- https://github.com/swtdr34mz-afk/STRANGER_SYNTH/blob/main/firmware.json
+- https://github.com/swtdr34mz-afk/STRANGER_SYNTH
