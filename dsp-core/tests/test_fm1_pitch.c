@@ -150,7 +150,7 @@ int main(void)
     assert(fm1_quantize_midi_note(60, &c_minor_pentatonic) == 60); /* C */
     assert(fm1_quantize_midi_note(63, &c_minor_pentatonic) == 63); /* Eb */
     assert(fm1_quantize_midi_note(67, &c_minor_pentatonic) == 67); /* G */
-    assert(fm1_quantize_midi_note(62, &c_minor_pentatonic) == 60); /* D -> C on tie */
+    assert(fm1_quantize_midi_note(62, &c_minor_pentatonic) == 63); /* D -> Eb */
     assert(fm1_quantize_midi_note(66, &c_minor_pentatonic) == 65); /* F# -> F on tie */
 
     puts("OK: quantizer, source-relative ratio, slew and edge cases");
