@@ -12,17 +12,13 @@ It is not a vendor-target build, MCU benchmark, hardware test, or flashability a
 
 The portable DSP sources are separated from vendor headers, use fixed-size state, and are built with strict C11 warnings in the host Makefile. The existing firmware adapter is a collection of state/configuration and scalar processing wrappers, not a complete real-time audio block pipeline.
 
-The first concrete real-time defect is lazy pitch-shifter initialization from the per-sample processing entry point. This performs a 16 KiB state clear and setup in the call path that a target could invoke from its audio callback.
-
 ## Findings
 
-### F-01 — HIGH: pitch-shifter initialization can occur in the sample-processing path
+### F-01 — HIGH: pitch-shifter initialization could occur in the sample-processing path
 
-Evidence: `fm1_fw_runtime_pitch_shift_sample()` checks `initialized` / `sample_rate` and calls `fm1_pitch_shifter_init()` before processing. The initializer clears the complete `Fm1PitchShifter` state with `memset`; its fixed buffer is 4096 floats (16 KiB).
+Initial evidence: the audited PR #14 candidate lazily called `fm1_pitch_shifter_init()` from `fm1_fw_runtime_pitch_shift_sample()`. The initializer clears the 4096-float (16 KiB) state buffer with `memset`.
 
-Impact: first use or a sample-rate change can cause a large, data-dependent setup operation in the audio processing path. This violates the intended rule that configuration and state reset happen outside the real-time callback.
-
-Required repair: add an explicit `fm1_fw_runtime_pitch_shifter_configure()` control/setup API. Make the per-sample function strictly process-only and return a defined bypass sample if the shifter is not configured for the current rate. Never initialize or clear the buffer from that function. Add tests proving unconfigured and mismatched-rate calls do not initialize or reset state.
+**Remediation implemented on this audit branch:** added `fm1_fw_runtime_pitch_shifter_configure()` for setup/control-time initialization. The sample-processing function now performs no initialization, clearing, or sample-rate reconfiguration; it passes input through when the shifter is not configured for the requested rate. Regression tests cover unconfigured calls, valid configuration, sample-rate mismatch, rejected configuration, and explicit reconfiguration. CI validation of this remediation is pending.
 
 ### F-02 — HIGH: no bounded audio-block API or end-to-end DSP chain exists in the firmware adapter
 
@@ -79,12 +75,13 @@ Required repair: define one owner for each mutable DSP state. Apply parameter up
 - The host Makefile uses `-std=c11 -Wall -Wextra -Wpedantic -Werror`.
 - PR #14 adds the 65 Hz endpoint, correct YIN cumulative normalization, boundary-safe interpolation, and an explicit detector sample-rate ceiling.
 - Existing native firmware-runtime tests exercise detector, pitch guard, quantizer, sequence, pitch shifter, dynamics, EQ, de-esser and character behavior.
+- This branch adds regression coverage for the F-01 setup/process separation.
 
 These are useful foundations, not proof of target suitability.
 
 ## Ordered implementation gates
 
-1. **RT-safe setup/process split:** remove lazy initialization from pitch-shifter sample processing (F-01); add regression tests.
+1. **RT-safe setup/process split:** F-01 remediation is implemented on this branch; require passing native CI before accepting it.
 2. **State and ownership contract:** document audio-task ownership, parameter handoff, reset/sample-rate transitions, and detector scheduling (F-04, F-07).
 3. **Bounded block API:** specify maximum frames/channels and deterministic stage order once the target audio contract is verified (F-02).
 4. **Target resource report:** measure `sizeof` state, static RAM, stack, flash, per-stage WCET and complete-chain WCET on the exact MCU/toolchain (F-03, F-05, F-06).
