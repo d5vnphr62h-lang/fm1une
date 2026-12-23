@@ -100,7 +100,15 @@ int main(void)
     assert(fm1_fw_runtime_filter_pitch(&runtime, 440.0f, 0.95f, &guarded_hz) == 1);
     assert(fabsf(guarded_hz - 220.0f) < 0.001f);
 
-    assert(fm1_fw_runtime_pitch_shift_sample(&runtime, 0.25f, 1.0f, 48000u) == 0.25f);
+    /* No implicit initialization or large memset from the processing call. */
+    assert(runtime.pitch_shifter.initialized == 0u);
+    assert(fm1_fw_runtime_pitch_shift_sample(&runtime, 0.25f, 2.0f, 48000u) == 0.25f);
+    assert(runtime.pitch_shifter.initialized == 0u);
+
+    assert(fm1_fw_runtime_pitch_shifter_configure(&runtime, 48000u) == 1);
+    assert(runtime.pitch_shifter.initialized == 1u);
+    assert(runtime.pitch_shifter.sample_rate == 48000u);
+
     float shifted_sample = 0.0f;
     for (unsigned i = 0u; i < 12000u; ++i) {
         const float input = sinf(2.0f * 3.14159265358979323846f *
@@ -110,7 +118,16 @@ int main(void)
         );
     }
     assert(isfinite(shifted_sample));
+
+    /* A rate mismatch is a safe pass-through and must not reconfigure in process(). */
     assert(fm1_fw_runtime_pitch_shift_sample(&runtime, 0.25f, 2.0f, 96000u) == 0.25f);
+    assert(runtime.pitch_shifter.sample_rate == 48000u);
+    /* Invalid configuration must preserve the previous valid state. */
+    assert(fm1_fw_runtime_pitch_shifter_configure(&runtime, 96000u) == 0);
+    assert(runtime.pitch_shifter.sample_rate == 48000u);
+    /* A valid explicit reconfiguration is allowed outside the callback. */
+    assert(fm1_fw_runtime_pitch_shifter_configure(&runtime, 44100u) == 1);
+    assert(runtime.pitch_shifter.sample_rate == 44100u);
 
     assert(fm1_fw_runtime_dynamics_configure(&runtime, 48000u,
                                                 127u, 24u, 127u,
