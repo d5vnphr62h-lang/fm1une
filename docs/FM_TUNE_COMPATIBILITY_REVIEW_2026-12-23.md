@@ -84,6 +84,12 @@ The browser's current CC map is a project proposal. It is not evidence of stock 
 
 **Decision:** retain the explicit warning in `docs/MIDI_PROTOCOL.md`. Any automatic FM-1 recognition/learning behavior must be based on verified device identity and observed V16 message behavior, not inferred from the browser's own CC table.
 
+### FT-C09 — MIDI protocol documentation overstated synchronization behavior
+
+A final source/documentation cross-check found that `docs/MIDI_PROTOCOL.md` claimed an implemented parameter snapshot is sent after connection and that repeated identical CC values are deduplicated. The reviewed `refreshMidi()` only attaches input handlers and selects the first output; it sends no initial snapshot. The current `sendCc()` path sends values on local control changes, and no duplicate/origin suppression is implemented in the reviewed browser code.
+
+**Correction:** the MIDI protocol document has been updated to describe the actual behavior. Do not treat connection as state synchronization; a future snapshot protocol needs explicit direction, ownership, versioning and echo suppression tests.
+
 ## FM Tune action order
 
 1. Preserve the current audio-first WebPlayer architecture.
