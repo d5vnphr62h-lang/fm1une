@@ -285,17 +285,25 @@ int fm1_fw_runtime_quantize_midi(const Fm1FirmwareRuntime *runtime,
     return fm1_quantize_midi_note(midi_note, &runtime->scale_context);
 }
 
-float fm1_fw_runtime_pitch_shift_sample(Fm1FirmwareRuntime *runtime,
-                                           float input,
-                                           float ratio,
+int fm1_fw_runtime_pitch_shifter_configure(Fm1FirmwareRuntime *runtime,
                                            uint32_t sample_rate)
 {
-    if (runtime == NULL) return input;
+    if (runtime == NULL) return 0;
+    /* Call only during setup/control reconfiguration, never in the audio callback. */
+    return fm1_pitch_shifter_init(&runtime->pitch_shifter, sample_rate);
+}
+
+float fm1_fw_runtime_pitch_shift_sample(Fm1FirmwareRuntime *runtime,
+                                        float input,
+                                        float ratio,
+                                        uint32_t sample_rate)
+{
+    if (runtime == NULL) return isfinite(input) ? input : 0.0f;
+    /* Processing is deliberately side-effect-free with respect to setup:
+       no lazy init, memset, or sample-rate reconfiguration is allowed here. */
     if (runtime->pitch_shifter.initialized == 0u ||
         runtime->pitch_shifter.sample_rate != sample_rate) {
-        if (!fm1_pitch_shifter_init(&runtime->pitch_shifter, sample_rate)) {
-            return input;
-        }
+        return isfinite(input) ? input : 0.0f;
     }
     return fm1_pitch_shifter_process(&runtime->pitch_shifter, input, ratio);
 }
