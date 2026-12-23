@@ -81,9 +81,9 @@ These are useful foundations, not proof of target suitability.
 
 ## Ordered implementation gates
 
-1. **RT-safe setup/process split:** F-01 remediation is implemented on this branch; require passing native CI before accepting it.
-2. **State and ownership contract:** document audio-task ownership, parameter handoff, reset/sample-rate transitions, and detector scheduling (F-04, F-07).
-3. **Bounded block API:** specify maximum frames/channels and deterministic stage order once the target audio contract is verified (F-02).
+1. **RT-safe setup/process split:** F-01 remediation is implemented; require passing native CI.
+2. **Bounded mono block contract:** portable F-02 API and regression tests are implemented; validate the new head in CI. A target adapter and verified hardware audio contract remain outstanding.
+3. **Detector scheduling and ownership:** keep YIN estimation out of the audio callback; design a bounded producer/consumer handoff only after the target's concurrency and atomic requirements are known (F-04, F-07).
 4. **Target resource report:** measure `sizeof` state, static RAM, stack, flash, per-stage WCET and complete-chain WCET on the exact MCU/toolchain (F-03, F-05, F-06).
 5. **Hardware fact sheet:** confirm board revision, SDK/ABI, clocks, audio I/O, DMA, USB/BLE, memory map, internal preset slots, bootloader and recovery before any device build.
 
