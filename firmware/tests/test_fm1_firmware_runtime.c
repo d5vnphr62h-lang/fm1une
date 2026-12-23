@@ -163,5 +163,77 @@ int main(void)
     assert(fabsf(ratio - exp2f(3.0f / 12.0f)) < 0.001f);
     assert(fm1_fw_runtime_pitch_ratio(&runtime, 69u, -1, 0u, 0.0f) == 1.0f);
 
+
+    /* Bounded mono block API: deterministic stage order, in-place support,
+       detector feed without expensive estimate(), and preflight atomicity. */
+    fm1_fw_runtime_init(&runtime, &c_major);
+    assert(fm1_fw_runtime_dynamics_configure(&runtime, 48000u,
+                                                127u, 24u, 127u,
+                                                0u, 0u, 0u) == 1);
+    assert(fm1_fw_runtime_eq_configure(&runtime, 48000u,
+                                          90u, 64u, 64u, 0u) == 1);
+    assert(fm1_fw_runtime_deesser_configure(&runtime, 48000u,
+                                               64u, 64u, 0u, 0u) == 1);
+    assert(fm1_fw_runtime_character_configure(&runtime, 48000u,
+                                                 FM1_CHARACTER_CLEAN) == 1);
+    assert(fm1_fw_runtime_pitch_shifter_configure(&runtime, 48000u) == 1);
+    assert(fm1_fw_runtime_pitch_detector_configure(&runtime, 48000u) == 1);
+
+    Fm1FirmwareBlockConfig block = {
+        .sample_rate = 48000u,
+        .flags = FM1_FW_BLOCK_DYNAMICS | FM1_FW_BLOCK_EQ |
+                 FM1_FW_BLOCK_DEESSER | FM1_FW_BLOCK_CHARACTER |
+                 FM1_FW_BLOCK_PITCH_SHIFT |
+                 FM1_FW_BLOCK_FEED_PITCH_DETECTOR,
+        .pitch_ratio = 1.0f
+    };
+    float block_input[FM1_FW_RUNTIME_MAX_BLOCK_FRAMES];
+    float block_output[FM1_FW_RUNTIME_MAX_BLOCK_FRAMES];
+    for (unsigned i = 0u; i < FM1_FW_RUNTIME_MAX_BLOCK_FRAMES; ++i) {
+        block_input[i] = 0.1f * sinf(2.0f * 3.14159265358979323846f *
+                                     220.0f * (float)i / 48000.0f);
+        block_output[i] = -9.0f;
+    }
+    assert(fm1_fw_runtime_process_block(&runtime, block_input, block_output,
+                                        FM1_FW_RUNTIME_MAX_BLOCK_FRAMES,
+                                        &block, NULL, NULL, NULL) == 1);
+    for (unsigned i = 0u; i < FM1_FW_RUNTIME_MAX_BLOCK_FRAMES; ++i) {
+        assert(isfinite(block_output[i]));
+    }
+    assert(runtime.pitch_detector.sample_count ==
+           FM1_FW_RUNTIME_MAX_BLOCK_FRAMES);
+
+    /* In-place mono processing is supported. */
+    assert(fm1_fw_runtime_process_block(&runtime, block_input, block_input,
+                                        64u, &block, NULL, NULL, NULL) == 1);
+    for (unsigned i = 0u; i < 64u; ++i) assert(isfinite(block_input[i]));
+
+    /* Preflight failures must not partially write the destination. */
+    for (unsigned i = 0u; i < 8u; ++i) block_output[i] = 123.0f;
+    assert(fm1_fw_runtime_process_block(&runtime, block_input, block_output,
+                                        FM1_FW_RUNTIME_MAX_BLOCK_FRAMES + 1u,
+                                        &block, NULL, NULL, NULL) == 0);
+    for (unsigned i = 0u; i < 8u; ++i) assert(block_output[i] == 123.0f);
+
+    block.sample_rate = 44100u;
+    assert(fm1_fw_runtime_process_block(&runtime, block_input, block_output,
+                                        8u, &block, NULL, NULL, NULL) == 0);
+    for (unsigned i = 0u; i < 8u; ++i) assert(block_output[i] == 123.0f);
+
+    block.sample_rate = 48000u;
+    block.pitch_ratio = NAN;
+    assert(fm1_fw_runtime_process_block(&runtime, block_input, block_output,
+                                        8u, &block, NULL, NULL, NULL) == 0);
+    for (unsigned i = 0u; i < 8u; ++i) assert(block_output[i] == 123.0f);
+
+    block.flags = 0u;
+    block.pitch_ratio = 1.0f;
+    assert(fm1_fw_runtime_process_block(&runtime, block_input, block_output,
+                                        0u, &block, NULL, NULL, NULL) == 1);
+    assert(fm1_fw_runtime_process_block(&runtime, NULL, NULL, 0u,
+                                        &block, NULL, NULL, NULL) == 1);
+    assert(fm1_fw_runtime_process_block(&runtime, NULL, block_output, 1u,
+                                        &block, NULL, NULL, NULL) == 0);
+
     return 0;
 }
