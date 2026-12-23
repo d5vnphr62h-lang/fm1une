@@ -1,20 +1,7 @@
 const WHITE = [48,50,52,53,55,57,59,60,62,64,65,67,69,71,72,74];
 const BLACK = [[49,6.25,'OP1'],[51,12.5,'OP2'],[54,18.75,'OP3'],[56,31.25,'OP4'],[58,37.5,'OP5'],[61,50,'OP6'],[63,56.25,'PIT'],[66,62.5,'GLD'],[68,75,'MONO'],[70,81.25,'POLY'],[73,93.75,'']];
 
-const FACTORY_PRESETS = [
-  {name:'Studio Clean',root:0,scale:0,retune:18,flex:70,humanize:42,vibrato:12,inputGain:92,outputLevel:96,feedbackEnabled:false},
-  {name:'Natural Tune',root:0,scale:0,retune:28,flex:82,humanize:68,vibrato:18,inputGain:94,outputLevel:96,feedbackEnabled:false},
-  {name:'Hard Tune',root:0,scale:0,retune:0,flex:0,humanize:0,vibrato:0,inputGain:96,outputLevel:92,feedbackEnabled:false},
-  {name:'Modern Rap',root:0,scale:1,retune:2,flex:8,humanize:4,vibrato:0,inputGain:98,outputLevel:94,feedbackEnabled:true},
-  {name:'Pop Lead',root:0,scale:0,retune:14,flex:48,humanize:26,vibrato:8,inputGain:94,outputLevel:100,feedbackEnabled:true},
-  {name:'Ballad',root:0,scale:0,retune:38,flex:90,humanize:76,vibrato:24,inputGain:90,outputLevel:96,feedbackEnabled:true},
-  {name:'Radio Voice',root:0,scale:2,retune:48,flex:110,humanize:90,vibrato:0,inputGain:88,outputLevel:92,feedbackEnabled:false},
-  {name:'Vocal Double',root:0,scale:0,retune:24,flex:48,humanize:20,vibrato:10,inputGain:94,outputLevel:94,feedbackEnabled:true},
-  {name:'Octave Stack',root:0,scale:2,retune:12,flex:24,humanize:8,vibrato:0,inputGain:96,outputLevel:88,feedbackEnabled:false},
-  {name:'Choir / Harmony',root:0,scale:0,retune:24,flex:50,humanize:36,vibrato:12,inputGain:92,outputLevel:90,feedbackEnabled:false},
-  {name:'Robot / Vocoder',root:0,scale:2,retune:0,flex:0,humanize:0,vibrato:0,inputGain:100,outputLevel:84,feedbackEnabled:false,algorithm:1},
-  {name:'Telephone / Character',root:0,scale:2,retune:42,flex:100,humanize:80,vibrato:0,inputGain:90,outputLevel:88,feedbackEnabled:false,algorithm:2}
-];
+import { FACTORY_PRESETS, SCALE_MASKS, SCALE_LABELS } from './fm1une-factory-presets.mjs';
 const USER_PRESET_COUNT = 4;
 const PAGE_KNOBS = {
   HOME:['inputGain','outputLevel','retune','flex'],
@@ -39,7 +26,9 @@ function showPreset(){
   const p=selectedPreset<12?FACTORY_PRESETS[selectedPreset]:loadUserPreset(selectedPreset-12);
   const presetOutput=document.querySelector('[data-knob="presets"]')?.closest('.knob-unit')?.querySelector('output');
   if(presetOutput)presetOutput.textContent=selectedPreset<12?String(selectedPreset+1).padStart(2,'0')+' '+p.name:'U'+(selectedPreset-11)+' '+(p?.name||'EMPTY');
-  $('engine-status').textContent='PRESET '+String(selectedPreset+1).padStart(2,'0')+' / '+(p?.name||'EMPTY USER SLOT')+' · '+(selectedPreset<12?'FACTORY':'USER');
+  const limits=Array.isArray(p?.limitations)&&p.limitations.length?' · DSP LIMITS ('+p.limitations.length+')':'';
+  $('engine-status').textContent='PRESET '+String(selectedPreset+1).padStart(2,'0')+' / '+(p?.name||'EMPTY USER SLOT')+' · '+(selectedPreset<12?'FACTORY':'USER')+limits;
+  $('engine-status').title=Array.isArray(p?.limitations)?p.limitations.join('; '):'';
 }
 function loadUserPreset(index){try{const all=JSON.parse(localStorage.getItem('fm1une.userPresets.v1')||'[]');return all[index]||null;}catch{return null;}}
 function loadPreset(index){selectedPreset=(index+16)%16;const p=selectedPreset<12?FACTORY_PRESETS[selectedPreset]:loadUserPreset(selectedPreset-12);if(!p){showPreset();return false;}
@@ -76,7 +65,7 @@ function setPage(page){
   }
 }
 function adjustControl(id,delta){if(id==='feedbackEnabled'){setFeedback(delta>0?!state.feedbackEnabled:!state.feedbackEnabled);return;}
-  if(id==='root'||id==='scale'){const el=$(id);const max=id==='root'?11:2;el.value=String((Number(el.value)+Math.sign(delta)+max+1)%(max+1));syncControls();sendCc(id,el.value);return;}
+  if(id==='root'||id==='scale'){const el=$(id);const max=id==='root'?11:3;el.value=String((Number(el.value)+Math.sign(delta)+max+1)%(max+1));syncControls();sendCc(id,el.value);return;}
   const el=$(id);if(!el)return;const value=Math.max(0,Math.min(127,Number(el.value)+delta));el.value=String(value);syncControls();sendCc(id,value);
 }
 function bindUtilityKnobs(){document.querySelectorAll('[data-knob]').forEach(knob=>{
@@ -150,7 +139,7 @@ function drawTft(){
   x.fillStyle='#c47a42';x.fillText(state.detectedMidi===null?'---':(state.pitchCents>=0?'+':'')+state.pitchCents.toFixed(0)+' ct',126,173);
   x.fillStyle='#aab4bf';x.font='8px ui-monospace,monospace';
   x.fillText('CONF '+Math.round(state.pitchConfidence*100)+'%',14,190);
-  x.fillText('KEY '+NOTE_NAMES[state.root]+'  '+['MAJOR','MINOR','CHROM'][state.scale],105,190);
+  x.fillText('KEY '+NOTE_NAMES[state.root]+'  '+SCALE_LABELS[state.scale]||'UNKNOWN',105,190);
   x.fillText('MON '+(state.monitorEnabled?'ON':'OFF')+'  BYP '+(state.bypass?'ON':'OFF'),14,207);
   x.fillStyle='#c47a42';x.font='bold 7px ui-monospace,monospace';x.fillText('MODE '+ALGORITHM_LABELS[algorithmIndex]+' · PITCH SHIFT',14,229);
 }
@@ -204,6 +193,8 @@ function bindKey(button,baseNote){
 }
 function sendCc(id,value){
   if(!midiOutput||CC[id]===undefined)return;
+  // CC 21 currently defines only major/minor/chromatic. Keep the custom pentatonic scale local until the FM-1 mapping is verified.
+  if(id==='scale'&&Number(value)>2)return;
   const v=id==='scale'?Number(value):Math.max(0,Math.min(127,Math.round(Number(value))));
   midiOutput.send([0xB0|MIDI_CHANNEL,CC[id],v]);
 }
