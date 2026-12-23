@@ -340,7 +340,12 @@ int fm1_fw_runtime_process_block(Fm1FirmwareRuntime *runtime,
     }
 
     const uint32_t flags = config->flags;
-    if (((flags & FM1_FW_BLOCK_DYNAMICS) != 0u &&
+    const uint32_t known_flags =
+        FM1_FW_BLOCK_DYNAMICS | FM1_FW_BLOCK_EQ | FM1_FW_BLOCK_DEESSER |
+        FM1_FW_BLOCK_CHARACTER | FM1_FW_BLOCK_PITCH_SHIFT |
+        FM1_FW_BLOCK_FEED_PITCH_DETECTOR;
+    if ((flags & ~known_flags) != 0u ||
+        ((flags & FM1_FW_BLOCK_DYNAMICS) != 0u &&
          (runtime->dynamics.initialized == 0u ||
           runtime->dynamics.sample_rate != config->sample_rate)) ||
         ((flags & FM1_FW_BLOCK_EQ) != 0u &&
