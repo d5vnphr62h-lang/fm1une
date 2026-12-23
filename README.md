@@ -6,6 +6,7 @@ FM1UNE is an original, license-clean voice input, pitch-correction and vocal-pro
 
 - **FM1UNE Live Media Player:** standalone browser app for microphone/file input, live analysis, vocal processing, meters, presets and recording/export.
 - **GarageBand integration:** separate MIDI, recording workflow, transport and eventual host-audio adapters. MIDI is control data, not vocal audio.
+- **Native iOS MIDI host (in development):** optional WKWebView + CoreMIDI wrapper for iPhone/iPad MIDI transport; see [native host scaffold](ios/NativeHost/README.md). It is not yet hardware-validated.
 - **FM1UNE Audio Unit:** native iOS AUv3 Voice Processor Effect for GarageBand and other AUv3 hosts. A browser page cannot appear as a native AUv3 plug-in.
 - **Shared DSP:** portable C11 source with WebAssembly, native firmware-adapter and native AU build paths; no UI or platform audio lifecycle in the DSP core.
 
