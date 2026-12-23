@@ -89,10 +89,15 @@ int fm1_fw_runtime_filter_pitch(Fm1FirmwareRuntime *runtime,
 
 int fm1_fw_runtime_quantize_midi(const Fm1FirmwareRuntime *runtime,
                                  int midi_note);
-float fm1_fw_runtime_pitch_shift_sample(Fm1FirmwareRuntime *runtime,
-                                           float input,
-                                           float ratio,
+
+/* Configure/reset outside the real-time audio callback. */
+int fm1_fw_runtime_pitch_shifter_configure(Fm1FirmwareRuntime *runtime,
                                            uint32_t sample_rate);
+/* Process-only: passes input through unless the shifter is configured for sample_rate. */
+float fm1_fw_runtime_pitch_shift_sample(Fm1FirmwareRuntime *runtime,
+                                        float input,
+                                        float ratio,
+                                        uint32_t sample_rate);
 
 float fm1_fw_runtime_pitch_ratio(Fm1FirmwareRuntime *runtime,
                                  unsigned source_midi_note,
