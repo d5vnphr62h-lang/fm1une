@@ -32,11 +32,10 @@ The 27-key on-screen keyboard sends MIDI Note On on pointer-down and the matchin
 
 ## Bidirectional state
 
-- The prototype sends its implemented parameter snapshot after connection, if an output port exists.
+- The prototype does **not** send an initial parameter snapshot when a port connects. It sends supported CC values only in response to local UI/control changes.
 - Incoming supported CCs on channel 1 update corresponding UI controls without echoing the update.
-- This is not robust multi-device origin tracking. Repeated identical CC values are deduplicated per controller; rapid multi-source arbitration is not implemented.
-- The prototype automatically selects the first available output and listens to all available inputs. There is no port chooser.
-- A zero-input/zero-output state is reported as NO MIDI PORTS.
+- There is no origin tracking, duplicate suppression, or multi-source arbitration. The first available output is selected automatically and all available inputs are listened to; there is no port chooser.
+- The connection status reports input/output counts. A zero-port state is not a bidirectional synchronization state.
 
 ## SysEx (optional future extension)
 
