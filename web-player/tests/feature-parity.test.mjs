@@ -14,6 +14,7 @@ const wasm = read('dsp-core/src/fm1_wasm.c');
 const firmware = read('firmware/portable/fm1_firmware_runtime.c');
 const worklet = read('web-player/worklet/fm1-media-processor.js');
 const app = read('web-player/app.js');
+const html = read('web-player/index.html');
 
 test('every feature labelled shared has a canonical portable C implementation', () => {
   for (const label of [
@@ -96,7 +97,7 @@ test('minor pentatonic scale uses a valid relative 12-bit mask and remains local
   assert.equal(SCALE_MASKS[3], 0x4A9);
   assert.equal(SCALE_LABELS[3], 'MIN PENTA');
   assert.match(app, /if\(id==='scale'&&Number\(value\)>2\)return/);
-  assert.match(app, /<option value="3">MINOR PENTA<\/option>/);
+  assert.match(html, /<option value="3">MINOR PENTA<\/option>/);
 });
 
 test('retune milliseconds are converted using the shared C pitch-slew curve', () => {
