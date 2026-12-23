@@ -2,6 +2,8 @@ const WHITE = [48,50,52,53,55,57,59,60,62,64,65,67,69,71,72,74];
 const BLACK = [[49,6.25,'OP1'],[51,12.5,'OP2'],[54,18.75,'OP3'],[56,31.25,'OP4'],[58,37.5,'OP5'],[61,50,'OP6'],[63,56.25,'PIT'],[66,62.5,'GLD'],[68,75,'MONO'],[70,81.25,'POLY'],[73,93.75,'']];
 
 import { FACTORY_PRESETS, SCALE_MASKS, SCALE_LABELS, USER_PRESET_COUNT } from './fm1une-factory-presets.mjs';
+const FACTORY_PRESET_COUNT = FACTORY_PRESETS.length;
+const TOTAL_PRESET_COUNT = FACTORY_PRESET_COUNT + USER_PRESET_COUNT;
 const PAGE_KNOBS = {
   HOME:['inputGain','outputLevel','retune','flex'],
   PITCH:['retune','flex','humanize','vibrato'],
@@ -22,23 +24,23 @@ let algorithmIndex=0;
 const ALGORITHM_LABELS=['CLEAN VOICE','ROBOT RING MOD','TELEPHONE'];
 function presetSnapshot(p){return {name:String(p.name||'User').slice(0,24),root:Number(p.root),scale:Number(p.scale),retune:Number(p.retune),flex:Number(p.flex),humanize:Number(p.humanize),vibrato:Number(p.vibrato),inputGain:Number(p.inputGain),outputLevel:Number(p.outputLevel),gateThreshold:Number(p.gateThreshold??24),compThreshold:Number(p.compThreshold??76),compRatio:Number(p.compRatio??24),compMakeup:Number(p.compMakeup??0),eqHighpass:Number(p.eqHighpass??24),eqLowMid:Number(p.eqLowMid??64),eqPresence:Number(p.eqPresence??64),eqAir:Number(p.eqAir??0),feedbackEnabled:Boolean(p.feedbackEnabled),algorithm:Number(p.algorithm??0)};}
 function showPreset(){
-  const p=selectedPreset<12?FACTORY_PRESETS[selectedPreset]:loadUserPreset(selectedPreset-12);
+  const p=selectedPreset<FACTORY_PRESET_COUNT?FACTORY_PRESETS[selectedPreset]:loadUserPreset(selectedPreset-FACTORY_PRESET_COUNT);
   const presetOutput=document.querySelector('[data-knob="presets"]')?.closest('.knob-unit')?.querySelector('output');
-  if(presetOutput)presetOutput.textContent=selectedPreset<12?String(selectedPreset+1).padStart(2,'0')+' '+p.name:'U'+(selectedPreset-11)+' '+(p?.name||'EMPTY');
+  if(presetOutput)presetOutput.textContent=selectedPreset<FACTORY_PRESET_COUNT?String(selectedPreset+1).padStart(2,'0')+' '+p.name:'U'+(selectedPreset-FACTORY_PRESET_COUNT+1)+' '+(p?.name||'EMPTY');
   const limits=Array.isArray(p?.limitations)&&p.limitations.length?' · DSP LIMITS ('+p.limitations.length+')':'';
-  $('engine-status').textContent='PRESET '+String(selectedPreset+1).padStart(2,'0')+' / '+(p?.name||'EMPTY USER SLOT')+' · '+(selectedPreset<12?'FACTORY':'USER')+limits;
+  $('engine-status').textContent='PRESET '+String(selectedPreset+1).padStart(2,'0')+' / '+(p?.name||'EMPTY USER SLOT')+' · '+(selectedPreset<FACTORY_PRESET_COUNT?'FACTORY':'USER')+limits;
   $('engine-status').title=Array.isArray(p?.limitations)?p.limitations.join('; '):'';
 }
 function loadUserPreset(index){try{const all=JSON.parse(localStorage.getItem('fm1une.userPresets.v1')||'[]');return all[index]||null;}catch{return null;}}
-function loadPreset(index){selectedPreset=(index+16)%16;const p=selectedPreset<12?FACTORY_PRESETS[selectedPreset]:loadUserPreset(selectedPreset-12);if(!p){showPreset();return false;}
+function loadPreset(index){selectedPreset=(index+TOTAL_PRESET_COUNT)%TOTAL_PRESET_COUNT;const p=selectedPreset<FACTORY_PRESET_COUNT?FACTORY_PRESETS[selectedPreset]:loadUserPreset(selectedPreset-FACTORY_PRESET_COUNT);if(!p){showPreset();return false;}
   for(const id of ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup','eqHighpass','eqLowMid','eqPresence','eqAir']){if($(id))$(id).value=String(Number.isFinite(p[id])?p[id]:({gateThreshold:24,compThreshold:76,compRatio:24,compMakeup:0,eqHighpass:24,eqLowMid:64,eqPresence:64,eqAir:0}[id]??0));}
   algorithmIndex=Number.isInteger(p.algorithm)&&p.algorithm>=0&&p.algorithm<=2?p.algorithm:0;
   const algorithmOutput=document.querySelector('[data-knob="algorithm"]')?.closest('.knob-unit')?.querySelector('output');
   if(algorithmOutput)algorithmOutput.textContent=ALGORITHM_LABELS[algorithmIndex];
   syncControls();setFeedback(Boolean(p.feedbackEnabled));showPreset();drawTft();return true;
 }
-function saveUserPreset(){const index=selectedPreset>=12?selectedPreset-12:selectedSlot;let all;try{all=JSON.parse(localStorage.getItem('fm1une.userPresets.v1')||'[]');}catch{all=[];}
-  all=Array.isArray(all)?all:[];all[index]=presetSnapshot({...state,algorithm:algorithmIndex,name:'USER '+(index+1)});try{localStorage.setItem('fm1une.userPresets.v1',JSON.stringify(all));selectedPreset=12+index;$('engine-status').textContent='SAVED USER SLOT '+(index+1)+' · LOCAL DEVICE STORAGE';}catch{$('engine-status').textContent='SAVE FAILED · BROWSER STORAGE UNAVAILABLE';}
+function saveUserPreset(){const index=selectedPreset>=12?selectedPreset-FACTORY_PRESET_COUNT:selectedSlot;let all;try{all=JSON.parse(localStorage.getItem('fm1une.userPresets.v1')||'[]');}catch{all=[];}
+  all=Array.isArray(all)?all:[];all[index]=presetSnapshot({...state,algorithm:algorithmIndex,name:'USER '+(index+1)});try{localStorage.setItem('fm1une.userPresets.v1',JSON.stringify(all));selectedPreset=FACTORY_PRESET_COUNT+index;$('engine-status').textContent='SAVED USER SLOT '+(index+1)+' · LOCAL DEVICE STORAGE';}catch{$('engine-status').textContent='SAVE FAILED · BROWSER STORAGE UNAVAILABLE';}
 }
 function setPage(page){
   state.page=page;
