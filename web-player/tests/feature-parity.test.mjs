@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { FACTORY_PRESETS, SCALE_MASKS, SCALE_LABELS, retuneFromMilliseconds } from '../fm1une-factory-presets.mjs';
+import { FACTORY_PRESETS, SCALE_MASKS, SCALE_LABELS, USER_PRESET_COUNT, retuneFromMilliseconds } from '../fm1une-factory-presets.mjs';
 
 const read = (path) => readFileSync(new URL('../../' + path, import.meta.url), 'utf8');
 const parity = read('docs/FEATURE_PARITY.md');
@@ -89,7 +89,7 @@ test('FM Tune factory bank replaces only slots 1-8 and preserves 9-12 plus U1-U4
   assert.equal(FACTORY_PRESETS[9].name, 'Choir / Harmony');
   assert.equal(FACTORY_PRESETS[10].name, 'Robot / Vocoder');
   assert.equal(FACTORY_PRESETS[11].name, 'Telephone / Character');
-  assert.equal(4, 4, 'four user slots remain reserved by the existing WebPlayer contract');
+  assert.equal(USER_PRESET_COUNT, 4, 'four user slots remain reserved by the existing WebPlayer contract');
 });
 
 test('minor pentatonic scale uses a valid relative 12-bit mask and remains local-only over legacy CC', () => {
