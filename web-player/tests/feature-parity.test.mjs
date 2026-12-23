@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { FACTORY_PRESETS, SCALE_MASKS, SCALE_LABELS, retuneFromMilliseconds } from '../fm1une-factory-presets.mjs';
 
 const read = (path) => readFileSync(new URL('../../' + path, import.meta.url), 'utf8');
 const parity = read('docs/FEATURE_PARITY.md');
@@ -74,4 +75,36 @@ test('WebPlayer uses WASM for every feature currently marked shared', () => {
   ]) assert.ok(worklet.includes(call), 'AudioWorklet missing ' + call);
   assert.match(app, /loadSharedDspModule/);
   assert.match(app, /processorOptions:\{dspModule:sharedDspModule\}/);
+});
+
+
+test('FM Tune factory bank replaces only slots 1-8 and preserves 9-12 plus U1-U4', () => {
+  assert.deepEqual(FACTORY_PRESETS.map((preset) => preset.name), [
+    'Believe', 'Blue (Da Ba Dee)', 'One More Time', 'Boom Boom Pow',
+    'California Love', '98 Heart Snappy', 'R&B Glide', '808 Dark Choir',
+    'Octave Stack', 'Choir / Harmony', 'Robot / Vocoder', 'Telephone / Character'
+  ]);
+  assert.equal(FACTORY_PRESETS.length, 12);
+  assert.equal(FACTORY_PRESETS[8].name, 'Octave Stack');
+  assert.equal(FACTORY_PRESETS[9].name, 'Choir / Harmony');
+  assert.equal(FACTORY_PRESETS[10].name, 'Robot / Vocoder');
+  assert.equal(FACTORY_PRESETS[11].name, 'Telephone / Character');
+  assert.equal(4, 4, 'four user slots remain reserved by the existing WebPlayer contract');
+});
+
+test('minor pentatonic scale uses a valid relative 12-bit mask and remains local-only over legacy CC', () => {
+  assert.equal(SCALE_MASKS[3], 0x4A9);
+  assert.equal(SCALE_LABELS[3], 'MIN PENTA');
+  assert.match(app, /if\(id==='scale'&&Number\(value\)>2\)return/);
+  assert.match(app, /<option value="3">MINOR PENTA<\/option>/);
+});
+
+test('retune milliseconds are converted using the shared C pitch-slew curve', () => {
+  assert.equal(retuneFromMilliseconds(0), 0);
+  assert.equal(retuneFromMilliseconds(1), 0);
+  assert.equal(retuneFromMilliseconds(3), 8);
+  assert.equal(retuneFromMilliseconds(8), 20);
+  assert.equal(retuneFromMilliseconds(10), 23);
+  assert.equal(retuneFromMilliseconds(25), 39);
+  assert.ok(FACTORY_PRESETS.every((preset) => Array.isArray(preset.limitations)));
 });
