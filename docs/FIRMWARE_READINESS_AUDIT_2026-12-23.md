@@ -81,11 +81,14 @@ These are useful foundations, not proof of target suitability.
 
 ## Ordered implementation gates
 
+A detailed, explicitly non-implemented design for the F-04/F-07 producer-consumer boundary is recorded in `docs/FIRMWARE_ANALYSIS_CONTROL_HANDOFF_DESIGN_2026-12-23.md`. It defines ownership, queue-full behavior, memory cost, atomic prerequisites and acceptance tests without claiming target-safe concurrency.
+
 1. **RT-safe setup/process split:** F-01 remediation is implemented; require passing native CI.
 2. **Bounded mono block contract:** portable F-02 API and regression tests are implemented; validate the new head in CI. A target adapter and verified hardware audio contract remain outstanding.
-3. **Detector scheduling and ownership:** keep YIN estimation out of the audio callback; design a bounded producer/consumer handoff only after the target's concurrency and atomic requirements are known (F-04, F-07).
-4. **Target resource report:** measure `sizeof` state, static RAM, stack, flash, per-stage WCET and complete-chain WCET on the exact MCU/toolchain (F-03, F-05, F-06).
-5. **Hardware fact sheet:** confirm board revision, SDK/ABI, clocks, audio I/O, DMA, USB/BLE, memory map, internal preset slots, bootloader and recovery before any device build.
+3. **Detector scheduling and ownership:** design note added; implementation remains blocked on verified target atomic/ISR semantics and RAM budget. Keep YIN estimation out of the audio callback (F-04).
+4. **Control-to-audio parameter transport:** design note added; implementation remains blocked on verified target synchronization semantics and prepared-parameter strategy (F-07).
+5. **Target resource report:** measure `sizeof` state, static RAM, stack, flash, per-stage WCET and complete-chain WCET on the exact MCU/toolchain (F-03, F-05, F-06).
+6. **Hardware fact sheet:** confirm board revision, SDK/ABI, clocks, audio I/O, DMA, USB/BLE, memory map, internal preset slots, bootloader and recovery before any device build.
 
 ## Explicit non-claims and project boundaries
 
