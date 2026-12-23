@@ -32,6 +32,11 @@ final class FM1MidiScriptBridge: NSObject, WKScriptMessageHandlerWithReply {
         do {
             switch type {
             case "requestAccess":
+                let options = body["options"] as? [String: Any] ?? [:]
+                guard options["sysex"] as? Bool != true else {
+                    replyHandler(nil, "SYSEX_NOT_SUPPORTED")
+                    return
+                }
                 replyHandler(try service.start(), nil)
             case "send":
                 guard let portID = body["portId"] as? String,
