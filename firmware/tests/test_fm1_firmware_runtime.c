@@ -226,8 +226,13 @@ int main(void)
                                         8u, &block, NULL, NULL, NULL) == 0);
     for (unsigned i = 0u; i < 8u; ++i) assert(block_output[i] == 123.0f);
 
-    block.flags = 0u;
+    block.flags = 1u << 31;
     block.pitch_ratio = 1.0f;
+    assert(fm1_fw_runtime_process_block(&runtime, block_input, block_output,
+                                        8u, &block, NULL, NULL, NULL) == 0);
+    for (unsigned i = 0u; i < 8u; ++i) assert(block_output[i] == 123.0f);
+
+    block.flags = 0u;
     assert(fm1_fw_runtime_process_block(&runtime, block_input, block_output,
                                         0u, &block, NULL, NULL, NULL) == 1);
     assert(fm1_fw_runtime_process_block(&runtime, NULL, NULL, 0u,
