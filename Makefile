@@ -11,6 +11,7 @@ CHARACTER_TEST := $(BUILD_DIR)/test_fm1_character
 SEQUENCE_TEST := $(BUILD_DIR)/test_fm1_sequence
 WASM_ABI_TEST := $(BUILD_DIR)/test_fm1_wasm
 FIRMWARE_TEST := $(BUILD_DIR)/test_fm1_firmware_runtime
+FIRMWARE_SIZE_REPORT := $(BUILD_DIR)/report_fm1_runtime_size
 NATIVE_VECTOR_TOOL := $(BUILD_DIR)/print_fm1_wasm_vectors
 EMCC ?= emcc
 WASM_OUTPUT := web-player/fm1-dsp.wasm
@@ -59,11 +60,15 @@ $(FIRMWARE_TEST): dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -Idsp-core/include -Ifirmware/portable dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/src/fm1_pitch_shifter.c dsp-core/src/fm1_dynamics.c dsp-core/src/fm1_eq.c dsp-core/src/fm1_deesser.c dsp-core/src/fm1_pitch_detector.c dsp-core/src/fm1_character.c firmware/portable/fm1_firmware_runtime.c firmware/tests/test_fm1_firmware_runtime.c -lm -o $@
 
+$(FIRMWARE_SIZE_REPORT): dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/src/fm1_pitch_shifter.c dsp-core/src/fm1_dynamics.c dsp-core/src/fm1_eq.c dsp-core/src/fm1_deesser.c dsp-core/src/fm1_pitch_detector.c dsp-core/src/fm1_character.c firmware/portable/fm1_firmware_runtime.c firmware/tests/report_fm1_runtime_size.c firmware/portable/fm1_firmware_runtime.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -Idsp-core/include -Ifirmware/portable dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/src/fm1_pitch_shifter.c dsp-core/src/fm1_dynamics.c dsp-core/src/fm1_eq.c dsp-core/src/fm1_deesser.c dsp-core/src/fm1_pitch_detector.c dsp-core/src/fm1_character.c firmware/portable/fm1_firmware_runtime.c firmware/tests/report_fm1_runtime_size.c -lm -o $@
+
 $(NATIVE_VECTOR_TOOL): dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/src/fm1_pitch_shifter.c dsp-core/src/fm1_dynamics.c dsp-core/src/fm1_eq.c dsp-core/src/fm1_deesser.c dsp-core/src/fm1_pitch_detector.c dsp-core/src/fm1_character.c dsp-core/src/fm1_wasm.c dsp-core/tests/print_fm1_wasm_vectors.c dsp-core/include/fm1_pitch.h dsp-core/include/fm1_sequence.h dsp-core/include/fm1_pitch_shifter.h dsp-core/include/fm1_dynamics.h dsp-core/include/fm1_eq.h dsp-core/include/fm1_deesser.h dsp-core/include/fm1_pitch_detector.h dsp-core/include/fm1_character.h dsp-core/include/fm1_wasm.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -Idsp-core/include dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/src/fm1_pitch_shifter.c dsp-core/src/fm1_dynamics.c dsp-core/src/fm1_eq.c dsp-core/src/fm1_deesser.c dsp-core/src/fm1_pitch_detector.c dsp-core/src/fm1_character.c dsp-core/src/fm1_wasm.c dsp-core/tests/print_fm1_wasm_vectors.c -lm -o $@
 
-test: $(PITCH_TEST) $(PITCH_SHIFTER_TEST) $(DYNAMICS_TEST) $(EQ_TEST) $(DEESSER_TEST) $(CHARACTER_TEST) $(PITCH_DETECTOR_TEST) $(SEQUENCE_TEST) $(WASM_ABI_TEST) $(FIRMWARE_TEST) $(NATIVE_VECTOR_TOOL)
+test: $(PITCH_TEST) $(PITCH_SHIFTER_TEST) $(DYNAMICS_TEST) $(EQ_TEST) $(DEESSER_TEST) $(CHARACTER_TEST) $(PITCH_DETECTOR_TEST) $(SEQUENCE_TEST) $(WASM_ABI_TEST) $(FIRMWARE_TEST) $(FIRMWARE_SIZE_REPORT) $(NATIVE_VECTOR_TOOL)
 	./$(PITCH_TEST)
 	./$(PITCH_SHIFTER_TEST)
 	./$(DYNAMICS_TEST)
@@ -74,6 +79,7 @@ test: $(PITCH_TEST) $(PITCH_SHIFTER_TEST) $(DYNAMICS_TEST) $(EQ_TEST) $(DEESSER_
 	./$(SEQUENCE_TEST)
 	./$(WASM_ABI_TEST)
 	./$(FIRMWARE_TEST)
+	./$(FIRMWARE_SIZE_REPORT)
 
 wasm: dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/src/fm1_pitch_shifter.c dsp-core/src/fm1_dynamics.c dsp-core/src/fm1_eq.c dsp-core/src/fm1_deesser.c dsp-core/src/fm1_pitch_detector.c dsp-core/src/fm1_character.c dsp-core/src/fm1_wasm.c dsp-core/include/fm1_pitch.h dsp-core/include/fm1_sequence.h dsp-core/include/fm1_pitch_shifter.h dsp-core/include/fm1_dynamics.h dsp-core/include/fm1_eq.h dsp-core/include/fm1_deesser.h dsp-core/include/fm1_pitch_detector.h dsp-core/include/fm1_character.h dsp-core/include/fm1_wasm.h
 	command -v $(EMCC)
