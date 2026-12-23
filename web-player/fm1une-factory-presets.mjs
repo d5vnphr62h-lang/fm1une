@@ -1,6 +1,7 @@
 // FM Tune factory bank. Values are executable WebPlayer controls plus explicit design metadata.
 export const SCALE_MASKS = Object.freeze({ 0: 0xAB5, 1: 0x5AD, 2: 0xFFF, 3: 0x4A9 });
 export const SCALE_LABELS = Object.freeze(['MAJOR', 'MINOR', 'CHROM', 'MIN PENTA']);
+export const USER_PRESET_COUNT = 4;
 
 export function retuneFromMilliseconds(milliseconds) {
   const requested = Number(milliseconds);
