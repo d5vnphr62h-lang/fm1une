@@ -194,11 +194,33 @@ int main(void)
                                      220.0f * (float)i / 48000.0f);
         block_output[i] = -9.0f;
     }
+    Fm1FirmwareRuntime reference;
+    fm1_fw_runtime_init(&reference, &c_major);
+    assert(fm1_fw_runtime_dynamics_configure(&reference, 48000u,
+                                                127u, 24u, 127u,
+                                                0u, 0u, 0u) == 1);
+    assert(fm1_fw_runtime_eq_configure(&reference, 48000u,
+                                          90u, 64u, 64u, 0u) == 1);
+    assert(fm1_fw_runtime_deesser_configure(&reference, 48000u,
+                                               64u, 64u, 0u, 0u) == 1);
+    assert(fm1_fw_runtime_character_configure(&reference, 48000u,
+                                                 FM1_CHARACTER_CLEAN) == 1);
+    assert(fm1_fw_runtime_pitch_shifter_configure(&reference, 48000u) == 1);
+
     assert(fm1_fw_runtime_process_block(&runtime, block_input, block_output,
                                         FM1_FW_RUNTIME_MAX_BLOCK_FRAMES,
                                         &block, NULL, NULL, NULL) == 1);
     for (unsigned i = 0u; i < FM1_FW_RUNTIME_MAX_BLOCK_FRAMES; ++i) {
+        float expected = block_input[i];
+        expected = fm1_fw_runtime_dynamics_process(&reference, expected);
+        expected = fm1_fw_runtime_eq_process(&reference, expected);
+        expected = fm1_fw_runtime_deesser_process(&reference, expected);
+        expected = fm1_fw_runtime_character_process(&reference, expected);
+        expected = fm1_fw_runtime_pitch_shift_sample(
+            &reference, expected, block.pitch_ratio, block.sample_rate
+        );
         assert(isfinite(block_output[i]));
+        assert(fabsf(block_output[i] - expected) < 1e-6f);
     }
     assert(runtime.pitch_detector.sample_count ==
            FM1_FW_RUNTIME_MAX_BLOCK_FRAMES);
