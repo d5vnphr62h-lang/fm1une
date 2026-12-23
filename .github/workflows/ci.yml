@@ -2,7 +2,7 @@ name: FM1U WebPlayer CI
 
 on:
   pull_request:
-    branches: [main, feat/live-input-gate-compressor, feat/portable-sequencer-core]
+    branches: [main, feat/live-input-gate-compressor, feat/portable-sequencer-core, fix/f0-range-boundaries-2026-12-19]
   push:
     branches: [main, feat/portable-sequencer-core, feat/shared-dsp-web-firmware]
 
