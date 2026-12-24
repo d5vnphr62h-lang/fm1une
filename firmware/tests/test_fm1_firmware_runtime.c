@@ -105,6 +105,26 @@ int main(void)
     assert(estimate.confidence == 0.0f);
     assert(estimate.rms == 0.0f);
 
+
+    {
+        /* Firmware runtime exposes the same decimated 65 Hz path as the
+         * portable detector and owns its 16 KiB workspace explicitly. */
+        float bass_frame[4096];
+        const uint32_t rates[2] = {44100u, 48000u};
+        for (size_t r = 0; r < 2u; ++r) {
+            for (size_t i = 0; i < 4096u; ++i) {
+                bass_frame[i] = 0.35f * sinf(
+                    2.0f * 3.14159265358979323846f * 65.0f *
+                    (float)i / (float)rates[r]);
+            }
+            assert(fm1_fw_runtime_detect_pitch_decimated(
+                &runtime, &pitch_workspace, bass_frame, 4096u, rates[r],
+                &estimate) == 1);
+            assert(estimate.voiced == 1u);
+            assert(fabsf(estimate.frequency_hz - 65.0f) < 2.0f);
+        }
+    }
+
     assert(fm1_fw_runtime_filter_pitch(&runtime, 440.0f, 0.95f, &guarded_hz) == 1);
     assert(fabsf(guarded_hz - 220.0f) < 0.001f);
 
