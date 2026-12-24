@@ -194,6 +194,7 @@ int main(void) {
         assert(!fm1_pitch_detect_yin_lag_bounded(frame,4096u,48000u,ld,lc,100u,&e));
         assert(!fm1_pitch_detect_yin_lag_bounded(NULL,4096u,48000u,ld,lc,2048u,&e));
     }
-\n    puts("FM1 YIN pitch detector tests passed");
+
+    puts("FM1 YIN pitch detector tests passed");
     return 0;
 }
