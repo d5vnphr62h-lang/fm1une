@@ -29,7 +29,7 @@ def compile_lib(profile):
         env=os.environ.copy(); env["CFLAGS"]=cflags
         subprocess.run(["make","clean"],cwd=ROOT,env=env,check=True)
         subprocess.run(["make","test"],cwd=ROOT,env=env,check=True)
-        return exe,tmp
+        return {"sanitizer":exe},tmp
     flags += ["-fPIC","-shared","-O2"]
     lib=Path(tmp.name)/"libpitch.so"
     wrapper=Path(tmp.name)/"bench_wrapper.c"
@@ -41,13 +41,19 @@ static Fm1PitchDetectWorkspace runtime_workspace;
 static float direct_difference[2048];
 static float direct_cmnd[2048];
 void fm1_bench_init(void) { fm1_fw_runtime_init(&runtime_state, NULL); }
-int fm1_bench_detect(const float *samples, size_t count, unsigned rate,
-                     Fm1PitchEstimate *estimate) {
+int fm1_bench_detect_stride1(const float *samples, size_t count, unsigned rate,
+                             Fm1PitchEstimate *estimate) {
     if (count <= 2048u)
         return fm1_fw_runtime_detect_pitch(&runtime_state, &runtime_workspace,
                                            samples, (uint32_t)count, rate, estimate);
     return fm1_pitch_detect_yin(samples, count, rate, direct_difference,
                                 direct_cmnd, 2048u, estimate);
+}
+int fm1_bench_detect_decimated(const float *samples, size_t count, unsigned rate,
+                               Fm1PitchEstimate *estimate) {
+    if (count != 4096u) return 0;
+    return fm1_fw_runtime_detect_pitch_decimated(&runtime_state, &runtime_workspace,
+                                                  samples, (uint32_t)count, rate, estimate);
 }
 ''')
     sources=["dsp-core/src/fm1_pitch.c","dsp-core/src/fm1_sequence.c",
@@ -58,10 +64,13 @@ int fm1_bench_detect(const float *samples, size_t count, unsigned rate,
       *[str(ROOT/p) if not p.startswith("/") else p for p in sources],"-lm","-o",str(lib)],check=True)
     dll=ctypes.CDLL(str(lib))
     dll.fm1_bench_init.argtypes=[]; dll.fm1_bench_init()
-    fn=dll.fm1_bench_detect
-    fn.argtypes=[ctypes.POINTER(ctypes.c_float),ctypes.c_size_t,ctypes.c_uint,ctypes.POINTER(Estimate)]
-    fn.restype=ctypes.c_int
-    return fn,tmp
+    signature=[ctypes.POINTER(ctypes.c_float),ctypes.c_size_t,ctypes.c_uint,ctypes.POINTER(Estimate)]
+    detectors={}
+    for algorithm, symbol in (("yin_stride1","fm1_bench_detect_stride1"),
+                              ("yin_decimated_antialias","fm1_bench_detect_decimated")):
+        fn=getattr(dll,symbol); fn.argtypes=signature; fn.restype=ctypes.c_int
+        detectors[algorithm]=fn
+    return detectors,tmp
 
 def percentile(values,p):
     if not values: return None
@@ -95,7 +104,7 @@ def main():
                 raise SystemExit(f"Fixture checksum mismatch: {fixture_path}")
     matrix=json.loads((ROOT/"bench/matrix.json").read_text())
     sanitizer={"asan":"address","ubsan":"undefined","o2_release":"none"}[args.profile]
-    fn,tmp=compile_lib(args.profile)
+    detectors,tmp=compile_lib(args.profile)
     runs=[]
     if args.profile!="o2_release":
         exe=fn
@@ -110,7 +119,7 @@ def main():
             for cfg in matrix["configurations"]:
                 if cfg["sample_rate_hz"]!=sr: continue
                 n,hop=cfg["window_samples"],cfg["hop_samples"]
-                subprocess.run([str(exe),str(raw_path),str(len(samples)),str(n),str(hop),str(sr)],check=True)
+                subprocess.run([str(detectors["sanitizer"]),str(raw_path),str(len(samples)),str(n),str(hop),str(sr)],check=True)
                 runs.append({
                  "fixture_id":record["id"],"algorithm":"yin_stride1","sample_rate_hz":sr,
                  "window_samples":n,"hop_samples":hop,
@@ -138,52 +147,59 @@ def main():
                 if cfg["sample_rate_hz"]!=sr: continue
                 n,hop=cfg["window_samples"],cfg["hop_samples"]
                 entry="runtime_2048" if n<=2048 else "direct_yin_workspace"
-                timings=[]; cents=[]; drop=octave=harmonic=voiced_count=0; guarded_frames=guarded_drops=0; unvoiced_count=false_positive=0
-                for start in range(0,len(samples)-n+1,hop):
-                    frame=samples[start:start+n]
-                    ref_voiced,fref,expected_guard=labels.get((n,hop,start),(False,None,False))
-                    arr=(ctypes.c_float*n)(*frame); est=Estimate()
-                    t0=time.perf_counter_ns(); ok=fn(arr,n,sr,ctypes.byref(est))
-                    timings.append((time.perf_counter_ns()-t0)/1000.0)
-                    if not ref_voiced:
-                        unvoiced_count+=1
-                        if ok and est.voiced:
-                            false_positive+=1
-                        continue
-                    if ref_voiced and fref is not None and expected_guard:
-                        guarded_frames+=1
-                        if not ok or est.voiced==0: guarded_drops+=1
-                        continue
-                    if ref_voiced and fref is not None:
-                        voiced_count+=1
-                        if not ok or est.voiced==0: drop+=1; continue
-                        delta=1200.0*math.log2(est.frequency_hz/fref)
-                        if abs(abs(delta)-1200.0)<=50.0: octave+=1
-                        elif abs(abs(delta)-702.0)<=50.0: harmonic+=1
-                        else: cents.append(abs(delta))
-                all_errors=octave+harmonic
-                cpuavg=statistics.mean(timings) if timings else None; cpup99=percentile(timings,.99)
-                runs.append({
-                 "fixture_id":record["id"],"algorithm":"yin_stride1","sample_rate_hz":sr,
-                 "window_samples":n,"hop_samples":hop,"execution_path":"firmware_runtime" if n<=2048 else "lower_level_detector",
-                 "entry_path":entry,"build_profile":"o2_release","sanitizer":"none","tolerance_cents":50.0,
-                 "voiced_ref_source":"reference_window","sanitizer_timing_excluded":False,"metrics_status":"measured",
-                 "cents_mean":statistics.mean(cents) if cents else None,"cents_max":max(cents) if cents else None,
-                 "dropout_pct":100.0*drop/voiced_count if voiced_count else 0.0,
-                 "dropout_pct_voiced_only":100.0*drop/voiced_count if voiced_count else 0.0,
-                 "eligible_voiced_frames":voiced_count,
-                 "expected_guarded_drop_frames":guarded_frames,"guarded_drop_pct":100.0*guarded_drops/guarded_frames if guarded_frames else None,
-                 "unvoiced_ref_frames":unvoiced_count,"false_positive_frames":false_positive,
-                 "false_positive_pct_unvoiced_only":100.0*false_positive/unvoiced_count if unvoiced_count else None,
-                 "octave_err_pct":100.0*all_errors/voiced_count if voiced_count else 0.0,
-                 "octave_error_frames":octave,"harmonic_error_frames":harmonic,
-                 "cpu_avg_us":cpuavg,"cpu_p99_us":cpup99,"cpu_us":{"avg":cpuavg,"p99":cpup99},
-                 "window_ms":1000*n/sr,"hop_ms":1000*hop/sr,"dsp_p99_ms":cpup99/1000.0 if cpup99 is not None else None,
-                 "latency_ms":{"window_ms":1000*n/sr,"hop_ms":1000*hop/sr,"dsp_p99_ms":cpup99/1000.0 if cpup99 is not None else None},
-                 "vibrato_retention":None,"git_sha":args.git_sha,
-                 "notes":"Only yin_stride1 currently has an implementation. 4096 uses lower-level caller-owned workspace; labels are reference-window aligned."
-                })
+                algorithms_for_cfg=("yin_stride1","yin_decimated_antialias") if n==4096 else ("yin_stride1",)
+                for algorithm in algorithms_for_cfg:
+                    detector=detectors[algorithm]
+                    timings=[]; cents=[]; drop=octave=harmonic=voiced_count=0; guarded_frames=guarded_drops=0; unvoiced_count=false_positive=0
+                    for start in range(0,len(samples)-n+1,hop):
+                        frame=samples[start:start+n]
+                        ref_voiced,fref,expected_guard=labels.get((n,hop,start),(False,None,False))
+                        arr=(ctypes.c_float*n)(*frame); est=Estimate()
+                        t0=time.perf_counter_ns(); ok=detector(arr,n,sr,ctypes.byref(est))
+                        timings.append((time.perf_counter_ns()-t0)/1000.0)
+                        if not ref_voiced:
+                            unvoiced_count+=1
+                            if ok and est.voiced:
+                                false_positive+=1
+                            continue
+                        if ref_voiced and fref is not None and expected_guard:
+                            guarded_frames+=1
+                            if not ok or est.voiced==0: guarded_drops+=1
+                            continue
+                        if ref_voiced and fref is not None:
+                            voiced_count+=1
+                            if not ok or est.voiced==0: drop+=1; continue
+                            delta=1200.0*math.log2(est.frequency_hz/fref)
+                            if abs(abs(delta)-1200.0)<=50.0: octave+=1
+                            elif abs(abs(delta)-702.0)<=50.0: harmonic+=1
+                            else: cents.append(abs(delta))
+                    all_errors=octave+harmonic
+                    cpuavg=statistics.mean(timings) if timings else None; cpup99=percentile(timings,.99)
+                    runs.append({
+                     "fixture_id":record["id"],"algorithm":algorithm,"sample_rate_hz":sr,
+                     "window_samples":n,"hop_samples":hop,
+                     "execution_path":"firmware_runtime" if algorithm=="yin_decimated_antialias" or n<=2048 else "lower_level_detector",
+                     "entry_path":"runtime_decimated_4096" if algorithm=="yin_decimated_antialias" else ("runtime_2048" if n<=2048 else "direct_yin_workspace"),
+                     "build_profile":"o2_release","sanitizer":"none","tolerance_cents":50.0,
+                     "voiced_ref_source":"reference_window","sanitizer_timing_excluded":False,"metrics_status":"measured",
+                     "cents_mean":statistics.mean(cents) if cents else None,"cents_max":max(cents) if cents else None,
+                     "dropout_pct":100.0*drop/voiced_count if voiced_count else 0.0,
+                     "dropout_pct_voiced_only":100.0*drop/voiced_count if voiced_count else 0.0,
+                     "eligible_voiced_frames":voiced_count,
+                     "expected_guarded_drop_frames":guarded_frames,"guarded_drop_pct":100.0*guarded_drops/guarded_frames if guarded_frames else None,
+                     "unvoiced_ref_frames":unvoiced_count,"false_positive_frames":false_positive,
+                     "false_positive_pct_unvoiced_only":100.0*false_positive/unvoiced_count if unvoiced_count else None,
+                     "octave_err_pct":100.0*all_errors/voiced_count if voiced_count else 0.0,
+                     "octave_error_frames":octave,"harmonic_error_frames":harmonic,
+                     "cpu_avg_us":cpuavg,"cpu_p99_us":cpup99,"cpu_us":{"avg":cpuavg,"p99":cpup99},
+                     "window_ms":1000*n/sr,"hop_ms":1000*hop/sr,"dsp_p99_ms":cpup99/1000.0 if cpup99 is not None else None,
+                     "latency_ms":{"window_ms":1000*n/sr,"hop_ms":1000*hop/sr,"dsp_p99_ms":cpup99/1000.0 if cpup99 is not None else None},
+                     "vibrato_retention":None,"git_sha":args.git_sha,
+                     "notes":"O2 host measurement. Decimated YIN uses the portable firmware runtime's 4096-sample anti-aliased path; stride-1 uses the existing runtime for <=2048 and caller-owned lower-level YIN workspace for 4096. ctypes timing includes marshalling and call-boundary overhead; not target-MCU timing."
+                    })
     present={r["algorithm"] for r in runs if r["metrics_status"]=="measured"}
+    if args.profile=="o2_release" and not any(r["algorithm"]=="yin_decimated_antialias" for r in runs):
+        print("NOTE: decimated YIN has no compatible 4096-sample configuration in the selected fixture set.")
     missing=sorted(set(ALGORITHMS)-present)
     cc=os.environ.get("CC","cc")
     version=subprocess.run([cc,"--version"],capture_output=True,text=True,check=True).stdout.splitlines()[0]

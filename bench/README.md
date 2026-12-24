@@ -1,123 +1,116 @@
-# Pitch-quality benchmark fixtures and report contract
+# FM Tune pitch-quality benchmark
 
-Status: deterministic generator and sanitizer-first runner are implemented. Generated WAVs/reports are runtime outputs and are not committed. CI sanitizer evidence is recorded below; no target-MCU or real-vocal benchmark is claimed.
+This directory contains deterministic synthetic fixture generation, sanitizer
+coverage, and optimized host-side pitch-detector measurements. The benchmark
+is a development/CI instrument. It is not a target-FM-1 MCU benchmark and does
+not replace real-vocal or physical-device validation.
 
-## Layout
+## Components
 
-- `bench/fixtures/fixtures.json`: fixture catalogue, expected paths, sample rates and label fields.
-- `bench/fixtures/generated/*.wav`: generated mono PCM16 fixtures, decoded to float32 by the runner.
-- `bench/generate_fixtures.py`: deterministic WAV/label generator.
-- `bench/run_matrix.py`: sanitizer gates, O2 measurement, and schema validation.
-- `bench/fixtures/*.labels.csv`: reference labels aligned to sample positions.
-- `bench/matrix.json`: fixed 5-configuration × 3-algorithm matrix and compiler profiles.
-- `bench/report.schema.json`: machine-readable result contract.
-- `bench/report.json`, `bench/report.md`: generated outputs; never hand-edit generated measurements.
+- `fixtures/manifest.template.json`: deterministic fixture definitions.
+- `generate_fixtures.py`: generates mono PCM16 WAVs, frame labels, and a
+  manifest with SHA-256 checksums and the exact source SHA.
+- `matrix.json`: sample-rate/window/hop configurations.
+- `run_matrix.py`: sanitizer execution and O2 detector measurements.
+- `report.schema.json`: JSON report contract.
+- Generated files live under `fixtures/generated/` and are CI artifacts, not
+  committed source files.
 
-## Frame label semantics
+## Fixture and label semantics
 
-`f0_ref_hz` is null when `voiced_ref=false`. Labels are aligned by sample index, not by rounded wall-clock timestamps. The runner must document the analysis-frame centre and matching rule between detector output and reference labels. `vibrato_hz_ref` is populated only for fixtures with a known vibrato rate.
+The generator uses a shared 192 kHz phase trajectory for both supported output
+rates (44.1 and 48 kHz), then samples that trajectory at the output rate. It
+does not resample generated WAVs. Noise is deterministic and sample-index
+keyed.
 
-## Error accounting
+Each label row is keyed by window size, hop size, and frame start sample. It
+contains the reference F0 at the frame centre, the reference voicing state,
+and whether a low-register frame is expected to be rejected by the minimum
+cycle guard. The runner verifies the fixture manifest SHA and every WAV/label
+SHA-256 before processing.
 
-For reference-voiced frames, calculate signed cents error as:
+For voiced frames, signed pitch error is
+`1200 * log2(f0_est_hz / f0_ref_hz)`. The report separates octave and
+third-harmonic errors from the remaining cents distribution. Dropout
+percentages use eligible voiced frames only; expected guard rejections are
+reported separately. False-positive rates use reference-unvoiced frames only.
+Raw frame counts accompany the rates.
 
-`1200 * log2(f0_est_hz / f0_ref_hz)`.
+## Detector paths
 
-Classify errors within a configurable tolerance (default ±50 cents) of +1200 or -1200 cents as octave errors; classify errors within the same tolerance of +702 or -702 cents as harmonic errors. Report their counts separately, but include both in `octave_err_pct` as the requested combined octave/harmonic failure rate. Exclude all classified octave/harmonic frames from `cents_mean` and `cents_max`. Report dropout separately as the percentage of reference-voiced frames without a voiced estimate. Also report the denominator and raw counts in the Markdown report so percentages remain auditable.
+The current O2 benchmark measures two implemented paths:
 
-Do not silently count unvoiced reference frames as dropouts. False positives on reference-unvoiced frames should be reported separately in `false_voiced_pct` when the runner is implemented.
+1. `yin_stride1`: the existing YIN detector. Windows up to 2048 samples use
+   the portable firmware runtime; 4096-sample windows use the lower-level
+   detector with caller-owned difference and CMND scratch arrays.
+2. `yin_decimated_antialias`: the 4096-sample anti-aliased factor-2 path,
+   measured through `fm1_fw_runtime_detect_pitch_decimated`. It filters and
+   decimates to 2048 samples, then runs YIN at half the input sample rate.
+   Its caller-owned workspace is 16 KiB: 2048 decimated floats and two
+   1024-float YIN arrays.
 
-## Latency accounting
+The decimated path is measured only for 4096-sample windows at 44.1 and
+48 kHz. Shorter windows are not silently adapted to another algorithm.
 
-- `window_ms = 1000 * N / sample_rate_hz` (analysis span, not a claim that the whole span is additional output latency).
-- `hop_ms = 1000 * hop / sample_rate_hz` (update interval).
-- `dsp_p99_ms` is the p99 host-side duration measured around the detector call. In the current Python/ctypes O2 runner, the timed interval includes ctypes array/pointer marshalling and call-boundary overhead; it is therefore a relative host indication, not a pure C-kernel measurement and not a target-MCU estimate. Fixture decode and file I/O are excluded.
-- `latency_ms` repeats these three explicit components as a structured object. Do not collapse them into one number or imply `window_ms + hop_ms + dsp_p99_ms` is a universally valid end-to-end latency formula. A later real-time pipeline measurement may add capture, queue, shifter and output latency as separate measured components.
+`yin_lag_bounded` is listed in the report contract and algorithm matrix but
+is not implemented or measured yet. The runner must report it as missing;
+`comparison_ready` must remain false until all three independent paths have
+measured results. Do not substitute or relabel an existing detector to fill
+that slot.
 
-## Execution-path constraint
+## Latency and interpretation
 
-The current firmware runtime accepts at most 2048 samples per pitch-detection call. For N=4096, the benchmark must call the lower-level detector with caller-owned `difference` and `cmnd` arrays of at least N/2 floats each. Mark those rows `execution_path=lower_level_detector`; do not label them firmware-runtime results. Runtime workspace is 2 × 1024 floats (8 KiB).
+- `window_ms = 1000 * window_samples / sample_rate_hz`: analysis span, not
+  additional end-to-end output latency.
+- `hop_ms = 1000 * hop_samples / sample_rate_hz`: analysis update interval.
+- `dsp_p99_ms`: p99 duration around the host detector call.
+- The Python/ctypes timer includes array and pointer marshalling and call
+  boundary overhead. Treat it as a relative host-side indicator under the
+  same runner, not pure C-kernel time or an estimate of FM-1 MCU performance.
+- Fixture decoding and file I/O are outside the timed interval.
+- No target-hardware, physical FM-1, iPhone, or real-vocal performance claim
+  follows from synthetic host benchmark results.
 
-## Sanitizer execution
-
-ASan and UBSan are separate fail-fast builds. Each profile first runs the native `make test` suite, then compiles `bench/sanitizer_fixture_runner.c` with that sanitizer and executes every generated WAV fixture across every compatible matrix configuration. The Python runner verifies the fixture manifest SHA and each WAV/label SHA-256 before execution. The C harness processes every complete analysis frame: windows up to 2048 samples go through the portable firmware runtime; 4096-sample windows use the lower-level YIN detector with caller-owned scratch arrays. Sanitizer reports contain one `sanitizer_only` record per fixture/configuration pair and deliberately leave CPU/timing metrics null.
-
-UBSan uses `-fno-sanitize-recover=all` so undefined-behavior findings fail the job instead of merely printing a diagnostic. The fixture corpus is generated in a clean output directory and transferred between jobs as a checksum-verified artifact. A passing sanitizer run is not a pitch-quality score and does not replace the O2 accuracy/latency benchmark.
-
-## Reproducibility
-
-Every run records full Git SHA, compiler identity/version/flags, algorithm variant, fixture ID, matrix tuple, execution path, repetition count, timing method and sanitizer profile. Run normal, ASan and UBSan profiles separately; sanitizer timings are not performance-comparable with the optimized non-sanitized profile. No result should be called a target-MCU benchmark until measured on the identified target hardware.
-
-
-## Deterministic pitch-quality benchmark CLI
+## Reproduction
 
 From the repository root:
 
-\`\`\`sh
+```sh
 python3 bench/generate_fixtures.py --git-sha "$(git rev-parse HEAD)"
 python3 bench/run_matrix.py --profile asan --git-sha "$(git rev-parse HEAD)" --out bench/report.asan.json
 python3 bench/run_matrix.py --profile ubsan --git-sha "$(git rev-parse HEAD)" --out bench/report.ubsan.json
 python3 bench/run_matrix.py --profile o2_release --git-sha "$(git rev-parse HEAD)" --out bench/report.o2.json
-\`\`\`
+```
 
-The generator writes mono PCM16 WAVs and frame labels under
-\`bench/fixtures/generated/\`, plus a manifest containing SHA-256 digests,
-SplitMix64 seed/provenance, and the pinned source SHA. Both output rates sample
-one shared 192 kHz phase trajectory; no resampling is performed.
+The runner requires Python 3 and `jsonschema`. ASan and UBSan are separate
+fail-fast builds. Sanitizer records are marked `sanitizer_only` and contain
+null timing metrics; sanitizer timings must never be compared with O2 timings.
+The O2 report is schema-validated and records the exact source SHA, compiler,
+flags, fixture identity, algorithm, matrix tuple, and timing data.
 
-The runner uses the firmware runtime entry point for N <= 2048 and the
-allocation-free lower-level detector with caller-owned workspace for N=4096.
-ASan and UBSan are separate full \`make test\` gates; sanitizer records have
-null CPU measurements and are marked \`sanitizer_only\`. O2 reports are schema
-validated. The comparison-ready flag remains false until all three independent
-algorithm implementations are present in measured runs. At this stage only
-\`yin_stride1\` is implemented; the other two paths are intentionally not
-substituted with aliases or relabelled copies.
+## CI workflows
 
-Requires Python 3 and the \`jsonschema\` package for report validation.
+- `.github/workflows/fm1-pitch-bench-pr25.yml`: sanitizer-first benchmark
+  gate associated with the PR #25 workstream. Its historical runs validate
+  only the exact SHAs named in those runs; they do not prove the current
+  benchmark branch or later commits.
+- `.github/workflows/fm1-decimated-yin-o2.yml`: dedicated benchmark workflow
+  for this branch. It generates deterministic fixtures, runs the O2 benchmark,
+  validates report schema and algorithm coverage, and uploads the report.
+  It can be push-triggered or manually dispatched with an exact full source
+  SHA.
 
+## Current benchmark branch evidence
 
-## GitHub Actions sanitizer gate
+The dedicated workflow passed on PR #49 head
+`6d085c2e7ef2f079b0d125469c67fe0a6b94c073` (run #3):
+https://github.com/d5vnphr62h-lang/fm1une/actions/runs/51599132093
 
-Workflow: \`.github/workflows/fm1-pitch-bench-pr25.yml\`.
+That run validates the implemented stride-1 and decimated paths. It does not
+make the three-way comparison ready because `yin_lag_bounded` remains absent.
+The reported 3.4x reduction in average host-side call time for the decimated
+path is preliminary synthetic-fixture evidence only; it is not target-MCU
+timing or real-vocal accuracy evidence.
 
-It runs for PR #25 updates against its architecture base branch and can also
-be manually dispatched with a full 40-character source SHA. The initial PR
-run is deliberately pinned to \`1e877b5df45ac54aca3e81a58e6b29c3f8cb8bb4\`,
-rather than silently testing a moving branch head.
-
-Job order is:
-
-1. Generate fixtures; verify every WAV/CSV digest against the generated
-   manifest; reject voiced fixtures whose full-file PCM16 RMS is below 0.008; label expected 92.5 Hz guard windows separately from the dropout denominator;
-   upload the fixture bundle and SHA256SUMS.
-2. Run the ASan build/test gate and upload its report.
-3. Only after ASan succeeds, run the UBSan build/test gate and upload its report.
-4. Validate both reports against \`report.schema.json\`, then assert
-   \`sanitizer_only\`, null CPU measurements, and the expected entry path.
-5. The final O2 eligibility job explicitly reports that comparison remains
-   blocked until all three independent algorithm paths are implemented. It
-   does not run an O2 comparison.
-
-The workflow does not push, merge, publish, or flash firmware. Artifacts are
-retained for 14 days. The checksum step is fail-closed; a mismatch fails the
-job rather than being ignored.
-
-
-### Voicing metric denominators
-
-The O2 report exposes `dropout_pct_voiced_only` and `false_positive_pct_unvoiced_only` separately. The dropout denominator is eligible reference-voiced windows only; windows explicitly labelled `expected_guarded_drop` are excluded from that denominator and counted in `guarded_drop_pct` instead. False-positive rate uses reference-unvoiced windows only, including transient fixtures. Counts are emitted alongside rates so a percentage cannot hide a small denominator. Sanitizer-only reports do not calculate quality metrics.
-
-
-## Confirmed CI evidence — workflow run #36
-
-- Exact tested PR-head SHA: `b59a3709db9c97c21decc3b76c2a5d2f35789f5c`.
-- Fixture generation and provenance: PASS.
-- ASan: PASS, including native `make test` and generated WAV fixture execution.
-- UBSan: PASS, including native `make test` and generated WAV fixture execution.
-- Sanitizer report/schema validation and isolation: PASS.
-- O2 eligibility gate: PASS as a gate only; comparison remains deliberately blocked because only `yin_stride1` is implemented.
-- Workflow: https://github.com/d5vnphr62h-lang/fm1une/actions/runs/50818626218
-- These results apply to the exact SHA above. The later/parallel work on real vocal data, O2 algorithm comparison, target MCU, iPhone, GarageBand and physical FM-1 remains unvalidated.
-
-The current O2 timer wraps the Python-to-C `ctypes` invocation, so `cpu_avg_us` and `cpu_p99_us` include marshalling/call overhead. Treat them only as comparative host-side indicators under the same runner, not as isolated DSP-kernel timing or MCU performance evidence. `vibrato_retention` remains null until measured from pitch-shifter output against a reference vibrato trajectory.
+No workflow in this benchmark workstream merges a PR, publishes a release,
+changes licensing, or flashes firmware.

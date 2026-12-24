@@ -1,0 +1,84 @@
+name: FM1UNE Decimated YIN O2 Benchmark
+
+on:
+  push:
+    branches:
+      - bench/measure-decimated-yin-o2-2026-12-24
+  workflow_dispatch:
+    inputs:
+      git_sha:
+        description: "Optional full source SHA to benchmark; defaults to the dispatched commit"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fm1une-decimated-yin-o2-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  o2-benchmark:
+    name: Measure stride-1 and anti-aliased decimated YIN
+    runs-on: ubuntu-latest
+    steps:
+      - name: Select benchmark source SHA
+        id: pin
+        shell: bash
+        run: |
+          SHA="${{ inputs.git_sha || github.sha }}"
+          if [[ ! "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Invalid full Git SHA: $SHA" >&2
+            exit 1
+          fi
+          echo "git_sha=$SHA" >> "$GITHUB_OUTPUT"
+      - name: Checkout exact benchmark commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.pin.outputs.git_sha }}
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install report validator
+        run: python -m pip install jsonschema
+      - name: Generate deterministic fixtures for exact commit
+        run: |
+          SHA="$(git rev-parse HEAD)"
+          test "$SHA" = "${{ steps.pin.outputs.git_sha }}"
+          python3 bench/generate_fixtures.py --git-sha "$SHA"
+          echo "BENCH_SHA=$SHA" >> "$GITHUB_ENV"
+      - name: Run optimized host benchmark
+        run: |
+          python3 bench/run_matrix.py \
+            --profile o2_release \
+            --git-sha "$BENCH_SHA" \
+            --out bench/report.o2.json
+      - name: Validate report and algorithm coverage
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          import jsonschema
+          schema = json.loads(Path("bench/report.schema.json").read_text())
+          report = json.loads(Path("bench/report.o2.json").read_text())
+          jsonschema.validate(report, schema, format_checker=jsonschema.FormatChecker())
+          coverage = report["algorithm_coverage"]
+          assert "yin_stride1" in coverage["present"], coverage
+          assert "yin_decimated_antialias" in coverage["present"], coverage
+          assert "yin_lag_bounded" in coverage["missing"], coverage
+          decimated = [r for r in report["runs"] if r["algorithm"] == "yin_decimated_antialias"]
+          assert decimated, "No decimated YIN measurements were emitted"
+          assert all(r["window_samples"] == 4096 for r in decimated)
+          assert all(r["entry_path"] == "runtime_decimated_4096" for r in decimated)
+          print(f"PASS: {len(report['runs'])} measured records; stride-1 and decimated YIN measured; lag-bounded remains explicitly missing.")
+          PY
+      - name: Upload benchmark report
+        uses: actions/upload-artifact@v4
+        with:
+          name: fm1une-yin-o2-${{ github.sha }}
+          path: bench/report.o2.json
+          if-no-files-found: error
+          retention-days: 30
