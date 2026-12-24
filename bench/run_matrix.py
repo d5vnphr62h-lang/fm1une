@@ -49,6 +49,11 @@ int fm1_bench_detect_stride1(const float *samples, size_t count, unsigned rate,
     return fm1_pitch_detect_yin(samples, count, rate, direct_difference,
                                 direct_cmnd, 2048u, estimate);
 }
+int fm1_bench_detect_lag_bounded(const float *samples, size_t count, unsigned rate,
+                               Fm1PitchEstimate *estimate) {
+    return fm1_pitch_detect_yin_lag_bounded(samples, count, rate,
+        direct_difference, direct_cmnd, 2048u, estimate);
+}
 int fm1_bench_detect_decimated(const float *samples, size_t count, unsigned rate,
                                Fm1PitchEstimate *estimate) {
     if (count != 4096u) return 0;
@@ -67,7 +72,8 @@ int fm1_bench_detect_decimated(const float *samples, size_t count, unsigned rate
     signature=[ctypes.POINTER(ctypes.c_float),ctypes.c_size_t,ctypes.c_uint,ctypes.POINTER(Estimate)]
     detectors={}
     for algorithm, symbol in (("yin_stride1","fm1_bench_detect_stride1"),
-                              ("yin_decimated_antialias","fm1_bench_detect_decimated")):
+                              ("yin_decimated_antialias","fm1_bench_detect_decimated"),
+                              ("yin_lag_bounded","fm1_bench_detect_lag_bounded")):
         fn=getattr(dll,symbol); fn.argtypes=signature; fn.restype=ctypes.c_int
         detectors[algorithm]=fn
     return detectors,tmp
