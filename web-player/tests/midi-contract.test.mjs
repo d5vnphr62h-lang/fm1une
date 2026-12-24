@@ -18,6 +18,8 @@ test('rejects malformed status, data bytes, and incomplete channel messages', ()
   assert.equal(parseMidi1Message([0xc0, 3, 4]), null);
   assert.equal(parseMidi1Message([0xf0, 0x7d, 1]), null);
   assert.equal(parseMidi1Message([0xf0, 0x7d, 0x80, 0xf7]), null);
+  assert.equal(parseMidi1Message([0xf7]), null);
+  assert.equal(parseMidi1Message([0xf4]), null);
 });
 
 test('system common and real-time messages remain outside channel voice mapping', () => {
