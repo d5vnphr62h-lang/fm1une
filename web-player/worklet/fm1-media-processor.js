@@ -13,7 +13,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
   // Kept out of estimatePitch(): this is a parity/reference path, not the
   // active AudioWorklet detector. Float32 writes mirror C float assignments.
   static detectYinLagBounded(samples, sampleRate) {
-    const invalid = { voiced: false, frequencyHz: 0, confidence: 0, rms: 0 };
+    const invalid = { voiced: false, frequencyHz: 0, confidence: 0, rms: 0, minLag: 0, maxLag: 0, bestLag: 0, candidateLag: 0, correction: 0, difference: [], cmnd: [] };
     if (!ArrayBuffer.isView(samples) || samples.BYTES_PER_ELEMENT !== 4 || !Number.isInteger(sampleRate) ||
         sampleRate < 8000 || samples.length < 256 || samples.length > 8192) return invalid;
     const count = samples.length;
@@ -26,7 +26,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     }
     const rms = Math.fround(Math.sqrt(energy / count));
     if (!Number.isFinite(rms)) return invalid;
-    const result = { ...invalid, rms };
+    const result = { ...invalid, rms, minLag, maxLag };
     if (rms < Math.fround(PITCH_RMS_FLOOR)) return result;
 
     const minLag = Math.max(2, Math.floor(sampleRate / 1000));
@@ -59,6 +59,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     for (let lag = minLag + 1; lag <= maxLag; lag++) {
       if (cmnd[lag] < best) { best = cmnd[lag]; bestLag = lag; }
     }
+    result.bestLag = bestLag;
     if (best > Math.fround(0.35)) return result;
     let candidate = bestLag;
     const tolerance = Math.fround(0.02);
@@ -70,6 +71,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
         break;
       }
     }
+    result.candidateLag = candidate;
     if (count / candidate < 3.5) return result;
     const left = cmnd[candidate > minLag ? candidate - 1 : minLag];
     const center = cmnd[candidate];
@@ -81,6 +83,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
         Math.fround(0.5) * Math.fround(left - right)) / denominator);
     }
     correction = Math.max(-1, Math.min(1, correction));
+    result.correction = correction;
     let period = Math.fround(candidate + correction);
     if (!Number.isFinite(period)) return result;
     period = Math.max(minLag, Math.min(maxLag, period));
@@ -89,8 +92,13 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     return {
       voiced: true,
       frequencyHz,
+      ...result,
+      voiced: true,
+      frequencyHz,
       confidence: Math.max(0, Math.min(1, Math.fround(1 - center))),
-      rms
+      rms,
+      difference: Array.from(difference.slice(0, maxLag + 1)),
+      cmnd: Array.from(cmnd.slice(0, maxLag + 1))
     };
   }
 
