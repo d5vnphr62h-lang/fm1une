@@ -177,6 +177,52 @@ int main(void) {
         assert(e.rms >= 0.0025f);
     }
 
+
+    {
+        /* Independent full-overlap lag-bounded YIN reference path. */
+        make_tone(samples, N, 48000u, 220.0f, 0.4f);
+        assert(fm1_pitch_detect_yin_lag_bounded(samples, N, 48000u,
+            diff, cmnd, S, &e));
+        assert(e.voiced == 1u && fabsf(e.frequency_hz - 220.0f) < 3.0f);
+
+        make_tone(samples, N, 44100u, 440.0f, 0.35f);
+        assert(fm1_pitch_detect_yin_lag_bounded(samples, N, 44100u,
+            diff, cmnd, S, &e));
+        assert(fabsf(e.frequency_hz - 440.0f) < 4.0f);
+
+        /* The full-overlap path must retain fundamental selection under
+         * dominant second and third harmonics. */
+        for (size_t i = 0; i < N; ++i) {
+            const float phase = (float)(2.0 * PI) * 110.0f * (float)i / 48000.0f;
+            samples[i] = 0.10f * sinf(phase) + 0.50f * sinf(2.0f * phase) +
+                         0.08f * sinf(3.0f * phase);
+        }
+        assert(fm1_pitch_detect_yin_lag_bounded(samples, N, 48000u,
+            diff, cmnd, S, &e));
+        assert(fabsf(e.frequency_hz - 110.0f) < 5.0f);
+
+        memset(samples, 0, sizeof(samples));
+        assert(!fm1_pitch_detect_yin_lag_bounded(samples, N, 48000u,
+            diff, cmnd, S, &e));
+        assert(e.voiced == 0u);
+        assert(!fm1_pitch_detect_yin_lag_bounded(NULL, N, 48000u,
+            diff, cmnd, S, &e));
+        assert(!fm1_pitch_detect_yin_lag_bounded(samples, N, 48000u,
+            diff, cmnd, S - 1u, &e));
+    }
+    {
+        /* 4096-sample window is required to meet 65 Hz with the 3.5-cycle
+         * guard at 44.1/48 kHz. */
+        float bass[4096], bd[2048], bc[2048];
+        const uint32_t rates[2] = {44100u, 48000u};
+        for (size_t r = 0; r < 2u; ++r) {
+            make_tone(bass, 4096u, rates[r], 65.0f, 0.35f);
+            assert(fm1_pitch_detect_yin_lag_bounded(bass, 4096u, rates[r],
+                bd, bc, 2048u, &e));
+            assert(fabsf(e.frequency_hz - 65.0f) < 2.5f);
+        }
+    }
+
     puts("FM1 YIN pitch detector tests passed");
     return 0;
 }
