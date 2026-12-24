@@ -38,6 +38,7 @@ Snapshot from GitHub on 24 December 2026:
 
 | PR | Scope | Head / status |
 |---|---|---|
+| #52 | Project status / handover documentation | Draft, open |
 | #51 | Independent lag-bounded YIN benchmark path | Draft, open |
 | #50 | Full-overlap lag-bounded YIN benchmark path | Draft, open |
 | #49 | Benchmark anti-aliased decimated YIN vs stride-1 | Draft, open |
