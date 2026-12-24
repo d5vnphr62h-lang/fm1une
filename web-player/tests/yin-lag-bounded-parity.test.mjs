@@ -144,8 +144,8 @@ for (const rate of [44100, 48000]) {
       assertEstimateParity(js, c, fixture.name + ' at ' + rate);
       assert.equal(js.voiced, false, 'fixture must remain unvoiced');
       if (js.rms < 0.0025) {
-        assert.deepEqual(js.difference, []);
-        assert.deepEqual(js.cmnd, []);
+        assert.equal(js.difference.length, 0, 'below-gate difference diagnostics must be empty');
+        assert.equal(js.cmnd.length, 0, 'below-gate CMND diagnostics must be empty');
       }
     });
   }
