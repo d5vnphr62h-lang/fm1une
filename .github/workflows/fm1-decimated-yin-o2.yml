@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - bench/measure-decimated-yin-o2-2026-12-24
+      - feat/yin-lag-bounded-third-path-2026-12-24
   workflow_dispatch:
     inputs:
       git_sha:
