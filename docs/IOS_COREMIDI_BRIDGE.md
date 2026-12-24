@@ -1,6 +1,6 @@
 # iOS CoreMIDI bridge — implementation contract
 
-Status: design contract / implementation not yet present.
+Status: version-1 JavaScript adapter is implemented in the WebPlayer. An initial Swift/WKWebView/CoreMIDI host scaffold is now present under `ios/NativeHost/`; macOS build and physical-device validation are pending.
 
 ## Why a bridge is required
 
@@ -10,7 +10,7 @@ The webplayer must feature-detect the API. It must not infer support from the br
 
 ## Recommended architecture
 
-Ship an optional, dedicated iOS host app containing a WKWebView and a small Swift adapter backed by CoreMIDI. Keep the webplayer and DSP as web assets. The host app supplies a narrowly scoped bridge; the webplayer consumes a transport adapter with the same normalized port/message semantics as its Web MIDI path.
+Ship an optional, dedicated iOS host app containing a WKWebView and a small Swift adapter backed by CoreMIDI. The first scaffold and its macOS CI definition are tracked separately under `ios/NativeHost/`. Keep the webplayer and DSP as web assets. The host app supplies a narrowly scoped bridge; the webplayer consumes a transport adapter with the same normalized port/message semantics as its Web MIDI path.
 
 Do not globally monkey-patch `navigator.requestMIDIAccess` in the first implementation. A project-owned `window.fm1MidiBridge` contract is easier to version, audit and test, and avoids pretending that a partial bridge implements the entire Web MIDI standard.
 
