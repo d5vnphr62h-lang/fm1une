@@ -179,7 +179,7 @@ def main():
                      "fixture_id":record["id"],"algorithm":algorithm,"sample_rate_hz":sr,
                      "window_samples":n,"hop_samples":hop,
                      "execution_path":"firmware_runtime" if algorithm=="yin_decimated_antialias" or n<=2048 else "lower_level_detector",
-                     "entry_path":"runtime_2048" if algorithm=="yin_decimated_antialias" or n<=2048 else "direct_yin_workspace",
+                     "entry_path":"runtime_decimated_4096" if algorithm=="yin_decimated_antialias" else ("runtime_2048" if n<=2048 else "direct_yin_workspace"),
                      "build_profile":"o2_release","sanitizer":"none","tolerance_cents":50.0,
                      "voiced_ref_source":"reference_window","sanitizer_timing_excluded":False,"metrics_status":"measured",
                      "cents_mean":statistics.mean(cents) if cents else None,"cents_max":max(cents) if cents else None,
