@@ -32,15 +32,15 @@ int main(int argc, char **argv) {
         if (max_lag > frame_limit) max_lag = frame_limit;
     }
 
-    printf("{\\"voiced\\":%d,\\"frequencyHz\\":%.9g,\\"confidence\\":%.9g,"
-           "\\"rms\\":%.9g,\\"minLag\\":%zu,\\"maxLag\\":%zu,\\"difference\\":[",
+    printf("{\"voiced\":%d,\"frequencyHz\":%.9g,\"confidence\":%.9g,"
+           "\"rms\":%.9g,\"minLag\":%zu,\"maxLag\":%zu,\"difference\":[",
            voiced, estimate.frequency_hz, estimate.confidence, estimate.rms,
            min_lag, max_lag);
     if (analyzed) {
         for (size_t i = 0; i <= max_lag; ++i)
             printf("%s%.9g", i ? "," : "", difference[i]);
     }
-    printf("],\\"cmnd\\":[");
+    printf("],\"cmnd\":[");
     if (analyzed) {
         for (size_t i = 0; i <= max_lag; ++i)
             printf("%s%.9g", i ? "," : "", cmnd[i]);
