@@ -223,7 +223,8 @@
           "entry_path": {
             "enum": [
               "runtime_2048",
-              "direct_yin_workspace"
+              "direct_yin_workspace",
+              "runtime_decimated_4096"
             ]
           },
           "build_profile": {
@@ -284,7 +285,10 @@
             ]
           },
           "dropout_pct_voiced_only": {
-            "type": ["number", "null"],
+            "type": [
+              "number",
+              "null"
+            ],
             "minimum": 0,
             "maximum": 100,
             "description": "Dropouts divided by eligible reference-voiced frames; explicitly excludes frames marked expected_guarded_drop."
@@ -302,7 +306,10 @@
             "minimum": 0
           },
           "false_positive_pct_unvoiced_only": {
-            "type": ["number", "null"],
+            "type": [
+              "number",
+              "null"
+            ],
             "minimum": 0,
             "maximum": 100,
             "description": "False voiced detections divided by reference-unvoiced frames."
@@ -455,22 +462,41 @@
             "items": {
               "if": {
                 "properties": {
-                  "window_samples": {
-                    "maximum": 2048
+                  "algorithm": {
+                    "const": "yin_decimated_antialias"
                   }
                 }
               },
               "then": {
                 "properties": {
+                  "window_samples": {
+                    "const": 4096
+                  },
                   "entry_path": {
-                    "const": "runtime_2048"
+                    "const": "runtime_decimated_4096"
                   }
                 }
               },
               "else": {
-                "properties": {
-                  "entry_path": {
-                    "const": "direct_yin_workspace"
+                "if": {
+                  "properties": {
+                    "window_samples": {
+                      "maximum": 2048
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "entry_path": {
+                      "const": "runtime_2048"
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "entry_path": {
+                      "const": "direct_yin_workspace"
+                    }
                   }
                 }
               }
