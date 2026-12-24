@@ -64,8 +64,8 @@ int main(int argc, char **argv) {
         if (lag_ok && lag_estimate.voiced) lag_bounded_voiced++;
         frames++;
     }
-    printf("sanitized fixture frames=%zu voiced=%zu window=%zu rate=%u\n",
-        frames, voiced, window, rate);
+    printf("sanitized fixture frames=%zu voiced=%zu lag_bounded_voiced=%zu window=%zu rate=%u\n",
+        frames, voiced, lag_bounded_voiced, window, rate);
     free(samples);
     return frames ? 0 : 8;
 }
