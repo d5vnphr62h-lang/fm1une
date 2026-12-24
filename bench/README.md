@@ -25,9 +25,12 @@ keyed.
 
 Each label row is keyed by window size, hop size, and frame start sample. It
 contains the reference F0 at the frame centre, the reference voicing state,
-and whether a low-register frame is expected to be rejected by the minimum
-cycle guard. The runner verifies the fixture manifest SHA and every WAV/label
-SHA-256 before processing.
+and whether the frame is expected to be rejected by the minimum-cycle guard.
+The guard label is calculated for every voiced fixture, not just the
+low-register fixture: frames containing fewer than 3.5 reference cycles are
+counted separately and excluded from the eligible-voiced dropout denominator.
+The runner verifies the fixture manifest SHA and every WAV/label SHA-256
+before processing.
 
 For voiced frames, signed pitch error is
 `1200 * log2(f0_est_hz / f0_ref_hz)`. The report separates octave and
