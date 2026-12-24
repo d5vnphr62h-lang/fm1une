@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRemoteFm1DecoderState, resetRemoteFm1DecoderState, decodeRemoteFm1Message, REMOTEFM1_BUTTONS, REMOTEFM1_BUTTON_ACTIONS, REMOTEFM1_ENCODERS } from '../fm1-remote-profile.mjs';
+import { createRemoteFm1DecoderState, resetRemoteFm1DecoderState, decodeRemoteFm1Message, getRemoteFm1TransportIntent, REMOTEFM1_BUTTONS, REMOTEFM1_BUTTON_ACTIONS, REMOTEFM1_ENCODERS } from '../fm1-remote-profile.mjs';
 
 test('RemoteFM1 exposes exactly 27 musical key notes with Note On and Note Off', () => {
   const state = {};
@@ -68,4 +68,12 @@ test('persistent app decoder state accumulates MASTER frames and resets on lifec
   assert.deepEqual(state.master, [0, 0]);
   const afterReset = decodeRemoteFm1Message([0xbe, 39, 127], state);
   assert.equal(afterReset.value, 127 / 16383);
+});
+
+
+test('RemoteFM1 PLAY/STOP controls the sequencer independently of audio transport', () => {
+  assert.equal(getRemoteFm1TransportIntent({ sequencePlaying: true, audioRunning: true, workletAvailable: true }), 'stop');
+  assert.equal(getRemoteFm1TransportIntent({ sequencePlaying: false, audioRunning: true, workletAvailable: true }), 'start');
+  assert.equal(getRemoteFm1TransportIntent({ sequencePlaying: false, audioRunning: false, workletAvailable: false }), 'needs-audio');
+  assert.equal(getRemoteFm1TransportIntent({ sequencePlaying: false, audioRunning: true, workletAvailable: false }), 'needs-audio');
 });
