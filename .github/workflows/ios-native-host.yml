@@ -12,10 +12,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: fm1une-ios-native-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   swift-core-tests:
     runs-on: macos-14
