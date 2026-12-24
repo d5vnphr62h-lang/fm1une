@@ -27,7 +27,7 @@ function setup(inputs = [], storage = new Map()) {
       getItem: key => storage.has(key) ? storage.get(key) : null,
       setItem: (key, value) => { calls.saved++; storage.set(key, value); }
     },
-    $: id => (elements[id] ??= { textContent: '', value: '0' }),
+    $: id => (elements[id] ??= { textContent: '', value: '0', classList: { toggle() {} } }),
     syncControls: () => { calls.synced++; },
     holdNote: (...args) => calls.held.push(args),
     releaseNote: (...args) => calls.released.push(args),
@@ -38,6 +38,7 @@ function setup(inputs = [], storage = new Map()) {
   ctx.midiLearnProfiles = ctx.loadMidiLearnProfiles();
   vm.runInContext(slice('function midiInputKey', 'function applyLearnedMidiControl'), ctx);
   vm.runInContext(slice('function applyLearnedMidiControl', 'function refreshMidi'), ctx);
+  vm.runInContext(slice('function refreshMidi', 'function onMidiMessage'), ctx);
   vm.runInContext(slice('function onMidiMessage', 'function bindKnobs'), ctx);
   return { ctx, elements, calls };
 }
@@ -120,9 +121,9 @@ test('MIDI note-on and note-off remain musical events and do not enter CC learni
   ctx.onMidiMessage({ target: input, currentTarget: input, data: [0x90, 60, 100] });
   ctx.onMidiMessage({ target: input, currentTarget: input, data: [0x80, 60, 0] });
   assert.equal(calls.held.length, 1);
-  assert.deepEqual(Array.from(calls.held[0]), ['midi:0:60', 60, 'midi']);
+  assert.deepEqual(Array.from(calls.held[0]), ['midi:name:FM-1:0:60', 60, 'midi:name:FM-1']);
   assert.equal(calls.released.length, 1);
-  assert.deepEqual(Array.from(calls.released[0]), ['midi:0:60']);
+  assert.deepEqual(Array.from(calls.released[0]), ['midi:name:FM-1:0:60']);
   assert.equal(ctx.midiLearnState.controls.length, 0);
 });
 
@@ -144,4 +145,46 @@ test('channel-mode CCs in an older saved profile are ignored rather than applied
   ctx.onMidiMessage({ target: input, currentTarget: input, data: [0xB0, 123, 127] });
   assert.equal(ctx.state.inputGain, 10);
   assert.equal(calls.synced, 0);
+});
+
+
+test('two MIDI inputs holding the same note retain independent source ownership', () => {
+  const first = { id: 'coremidi:source:1', name: 'FM-1' };
+  const second = { id: 'coremidi:source:2', name: 'FM-1' };
+  const { ctx, calls } = setup([first, second]);
+  ctx.onMidiMessage({ target: first, currentTarget: first, data: [0x90, 60, 100] });
+  ctx.onMidiMessage({ target: second, currentTarget: second, data: [0x90, 60, 100] });
+  assert.equal(calls.held.length, 2);
+  assert.notEqual(calls.held[0][0], calls.held[1][0]);
+  ctx.onMidiMessage({ target: first, currentTarget: first, data: [0x80, 60, 0] });
+  assert.deepEqual(Array.from(calls.released[0]), ['midi:id:coremidi:source:1:0:60']);
+});
+
+test('disconnecting one MIDI input releases only notes owned by that input', () => {
+  const first = { id: 'coremidi:source:1', name: 'FM-1', onmidimessage: null };
+  const second = { id: 'coremidi:source:2', name: 'FM-1', onmidimessage: null };
+  const { ctx, calls } = setup([first, second]);
+  ctx.heldNotes = new Map([
+    ['midi:id:coremidi:source:1:0:60', { note: 60, source: 'midi:id:coremidi:source:1' }],
+    ['midi:id:coremidi:source:2:0:60', { note: 60, source: 'midi:id:coremidi:source:2' }]
+  ]);
+  ctx.midiAccess = { inputs: new Map([['coremidi:source:2', second]]), outputs: new Map() };
+  ctx.refreshMidi();
+  assert.equal(calls.released.length, 1);
+  assert.deepEqual(Array.from(calls.released[0]), ['midi:id:coremidi:source:1:0:60']);
+  assert.equal(ctx.midiInputs.length, 1);
+  assert.equal(ctx.midiInputs[0].id, 'coremidi:source:2');
+});
+
+
+test('persistent profile identity is independent of a reconnecting session port id', () => {
+  const firstSession = { id: 'session-a:source-1', profileId: 'fm1-hardware-identity', name: 'FM-1' };
+  const secondSession = { id: 'session-b:source-9', profileId: 'fm1-hardware-identity', name: 'FM-1' };
+  const { ctx } = setup([firstSession]);
+  ctx.midiLearnProfiles['profile:fm1-hardware-identity'] = {
+    controls: [{ channel: 0, cc: 20 }, { channel: 0, cc: 21 }, { channel: 0, cc: 22 }, { channel: 0, cc: 23 }]
+  };
+  assert.equal(ctx.midiInputKey(firstSession), ctx.midiInputKey(secondSession));
+  assert.notEqual(ctx.midiSourceKey(firstSession), ctx.midiSourceKey(secondSession));
+  assert.equal(ctx.midiProfileFor(secondSession).controls[0].cc, 20);
 });

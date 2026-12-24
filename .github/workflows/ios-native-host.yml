@@ -1,0 +1,56 @@
+name: FM1UNE Native iOS Host
+
+on:
+  push:
+    branches:
+      - feat/ios-native-coremidi-host-2026-12-23
+  pull_request:
+    branches:
+      - feat/ios-coremidi-bridge-contract-2026-12-23
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  swift-core-tests:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Select Xcode 16.4 (Swift 6.1 toolchain, Swift 5 language mode)
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: "16.4"
+      - name: Show Swift toolchain
+        run: swift --version
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Test JavaScript bridge bootstrap
+        run: node --test web-player/tests/ios-native-host-bootstrap.test.mjs
+      - name: Test shared MIDI validator
+        run: swift test --package-path ios/NativeHost
+
+  ios-simulator-build:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Select Xcode 16.4 (iOS Simulator SDK)
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: "16.4"
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        run: xcodegen generate --spec ios/NativeHost/project.yml
+      - name: Build iOS Simulator app
+        run: |
+          xcodebuild \
+            -project ios/NativeHost/FM1UNEHost.xcodeproj \
+            -scheme FM1UNEHost \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO \
+            build
