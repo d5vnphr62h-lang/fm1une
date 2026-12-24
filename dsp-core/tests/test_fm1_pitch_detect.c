@@ -138,6 +138,45 @@ int main(void) {
         assert(fm1_pitch_detect_yin(samples,N,48000u,diff,cmnd,S,&e));
         assert(fabsf(e.frequency_hz-220.0f)<3.0f);
     }
+
+    {
+        /* Anti-aliased factor-2 path restores the 65 Hz lower boundary while
+         * keeping the YIN core at 2048 samples. */
+        float bass[4096], decimated[2048], dd[1024], dc[1024];
+        const uint32_t rates[2] = {44100u, 48000u};
+        for (size_t r = 0; r < 2u; ++r) {
+            make_tone(bass, 4096u, rates[r], 65.0f, 0.35f);
+            assert(fm1_pitch_detect_yin_decimated(bass, 4096u, rates[r],
+                decimated, 2048u, dd, dc, 1024u, &e));
+            assert(fabsf(e.frequency_hz - 65.0f) < 2.0f);
+            assert(e.rms > 0.2f);
+        }
+    }
+    {
+        /* The low-pass must preserve the fundamental under strong harmonics. */
+        float harmonic[4096], decimated[2048], dd[1024], dc[1024];
+        const float hz = 110.0f;
+        for (size_t i = 0; i < 4096u; ++i) {
+            const float phase = (float)(2.0 * PI) * hz * (float)i / 48000.0f;
+            harmonic[i] = 0.10f * sinf(phase) + 0.50f * sinf(2.0f * phase) +
+                          0.08f * sinf(3.0f * phase);
+        }
+        assert(fm1_pitch_detect_yin_decimated(harmonic, 4096u, 48000u,
+            decimated, 2048u, dd, dc, 1024u, &e));
+        assert(fabsf(e.frequency_hz - hz) < 3.0f);
+    }
+    {
+        float frame[4096], decimated[2048], dd[1024], dc[1024];
+        make_tone(frame, 4096u, 48000u, 220.0f, 0.0028284271f);
+        assert(!fm1_pitch_detect_yin_decimated(frame, 4096u, 48000u,
+            decimated, 2048u, dd, dc, 1024u, &e));
+        assert(e.rms < 0.0025f);
+        make_tone(frame, 4096u, 48000u, 220.0f, 0.0042426407f);
+        assert(fm1_pitch_detect_yin_decimated(frame, 4096u, 48000u,
+            decimated, 2048u, dd, dc, 1024u, &e));
+        assert(e.rms >= 0.0025f);
+    }
+
     puts("FM1 YIN pitch detector tests passed");
     return 0;
 }

@@ -1,4 +1,7 @@
 const PITCH_RMS_FLOOR = 0.0025;
+const YIN_DECIMATOR_FIR = new Float32Array([
+  1.289353789e-19, -0.000005785870295, 0.00002818877021, 0.00008246457356, -0.00006786918560, -0.0003023738769, 2.333412388e-18, 0.0006870297063, 0.0003640876377, -0.001147038559, -0.001248098246, 0.001411033083, 0.002814149985, -0.0009882957456, -0.005007293454, -0.0007856392354, 0.007381244829, 0.004593624974, -0.008968592666, -0.01089268422, 0.008242059735, 0.01965470706, -0.003129513983, -0.03019675492, -0.009176836415, 0.04119397269, 0.03365837949, -0.05091143766, -0.08624674162, 0.05760904479, 0.3113560585, 0.4399978196, 0.3113560585, 0.05760904479, -0.08624674162, -0.05091143766, 0.03365837949, 0.04119397269, -0.009176836415, -0.03019675492, -0.003129513983, 0.01965470706, 0.008242059735, -0.01089268422, -0.008968592666, 0.004593624974, 0.007381244829, -0.0007856392354, -0.005007293454, -0.0009882957456, 0.002814149985, 0.001411033083, -0.001248098246, -0.001147038559, 0.0003640876377, 0.0006870297063, 2.333412388e-18, -0.0003023738769, -0.00006786918560, 0.00008246457356, 0.00002818877021, -0.000005785870295, 1.289353789e-19
+]);
 
 class Fm1MediaProcessor extends AudioWorkletProcessor {
   static isBelowPitchRmsFloor(rms) {
@@ -62,16 +65,19 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     this.monitorSumSquares = 0;
     this.recordSumSquares = 0;
     this.peak = 0;
-    this.analysisSize = 2048;
+    // Capture 4096 original samples, low-pass and decimate to 2048 before YIN.
+    this.analysisSize = 4096;
+    this.detectorSize = 2048;
     this.analysisBuffer = new Float32Array(this.analysisSize * 2);
     this.writeIndex = 0;
     this.samplesSinceAnalysis = 0;
     this.analysisSamples = 0;
     this.analysisFrame = new Float32Array(this.analysisSize);
+    this.decimatedFrame = new Float32Array(this.detectorSize);
     // Match the portable C detector's float scratch buffers. Typed-array
     // writes round each difference/CMND value to IEEE-754 binary32.
-    this.difference = new Float32Array(Math.floor(this.analysisSize / 2));
-    this.cmnd = new Float32Array(Math.floor(this.analysisSize / 2));
+    this.difference = new Float32Array(Math.floor(this.detectorSize / 2));
+    this.cmnd = new Float32Array(Math.floor(this.detectorSize / 2));
     this.feedbackBuffer = new Float32Array(Math.max(1, Math.floor(sampleRate * 0.28)));
     this.feedbackIndex = 0;
     this.robotPhase = 0;
@@ -240,16 +246,17 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
   }
 
   estimatePitch() {
-    const n = this.analysisSize;
-    if (this.analysisSamples < n) return;
-    const start = (this.writeIndex - n + this.analysisBuffer.length) % this.analysisBuffer.length;
+    const inputSize = this.analysisSize;
+    const n = this.detectorSize;
+    if (this.analysisSamples < inputSize) return;
+    const start = (this.writeIndex - inputSize + this.analysisBuffer.length) % this.analysisBuffer.length;
     let energy = 0;
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < inputSize; i++) {
       const sample = this.analysisBuffer[(start + i) % this.analysisBuffer.length];
       this.analysisFrame[i] = sample;
       energy += sample * sample;
     }
-    const rms = Math.sqrt(energy / n);
+    const rms = Math.sqrt(energy / inputSize);
     if (Fm1MediaProcessor.isBelowPitchRmsFloor(rms)) {
       this.sharedDsp.pitchGuardUpdate(0, 0);
       this.unvoicedFrames++;
@@ -261,37 +268,59 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       return;
     }
 
-    // Keep the browser detector numerically aligned with fm1_pitch_detect_yin().
-    const minLag = Math.max(2, Math.floor(sampleRate / 1000));
-    const maxLag = Math.min(Math.floor(sampleRate / 65), Math.floor(n / 2) - 1);
+    // 63-tap Blackman low-pass, then factor-2 decimation. Coefficients and
+    // phase match fm1_pitch_detect_yin_decimated() in the portable C core.
+    const half = (YIN_DECIMATOR_FIR.length - 1) >> 1;
+    let detectorEnergy = 0;
+    for (let out = 0; out < n; out++) {
+      const center = out * 2;
+      let sum = 0;
+      for (let tap = -half; tap <= half; tap++) {
+        const source = center + tap;
+        if (source >= 0 && source < inputSize) {
+          sum += YIN_DECIMATOR_FIR[tap + half] * this.analysisFrame[source];
+        }
+      }
+      const filtered = Math.fround(sum);
+      this.decimatedFrame[out] = filtered;
+      detectorEnergy += filtered * filtered;
+    }
+    // The portable C YIN core applies its RMS gate to the decimated frame too.
+    if (Fm1MediaProcessor.isBelowPitchRmsFloor(Math.sqrt(detectorEnergy / n))) {
+      this.sharedDsp.pitchGuardUpdate(0, 0);
+      this.unvoicedFrames++;
+      if (this.unvoicedFrames > 3) {
+        this.pitchRatioTarget = 1;
+        this.sharedDsp.resetPitch();
+      }
+      this.port.postMessage({ type: 'pitch', f0Hz: 0, confidence: 0, midi: null, targetMidi: null, cents: 0, correctionRatio: this.pitchRatioTarget });
+      return;
+    }
+
+    const detectorRate = sampleRate / 2;
+    const minLag = Math.max(2, Math.floor(detectorRate / 1000));
+    const maxLag = Math.min(Math.floor(detectorRate / 65), Math.floor(n / 2) - 1);
     const difference = this.difference;
     const cmnd = this.cmnd;
     difference.fill(0, 0, maxLag + 1);
     cmnd.fill(1, 0, maxLag + 1);
-
-    // C YIN accumulates every sample over the same bounded comparison window.
     for (let lag = 1; lag <= maxLag; lag++) {
       let sum = 0;
       for (let i = 0; i < n - maxLag; i++) {
-        const delta = this.analysisFrame[i] - this.analysisFrame[i + lag];
+        const delta = this.decimatedFrame[i] - this.decimatedFrame[i + lag];
         sum += delta * delta;
       }
       difference[lag] = sum;
     }
-
     let cumulative = 0;
     for (let lag = 1; lag <= maxLag; lag++) {
       cumulative += difference[lag];
       cmnd[lag] = cumulative > 0 ? difference[lag] * lag / cumulative : 1;
     }
-
     let bestLag = minLag;
     let best = cmnd[minLag];
     for (let lag = minLag + 1; lag <= maxLag; lag++) {
-      if (cmnd[lag] < best) {
-        best = cmnd[lag];
-        bestLag = lag;
-      }
+      if (cmnd[lag] < best) { best = cmnd[lag]; bestLag = lag; }
     }
     if (best > Math.fround(0.35)) {
       this.sharedDsp.pitchGuardUpdate(0, 0);
@@ -303,7 +332,6 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       this.port.postMessage({ type: 'pitch', f0Hz: 0, confidence: 0, midi: null, targetMidi: null, cents: 0, correctionRatio: this.pitchRatioTarget });
       return;
     }
-
     let candidate = bestLag;
     const candidateTolerance = Math.fround(0.02);
     for (let lag = minLag; lag < maxLag; lag++) {
@@ -314,7 +342,6 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
         break;
       }
     }
-
     if (n / candidate < 3.5) {
       this.sharedDsp.pitchGuardUpdate(0, 0);
       this.unvoicedFrames++;
@@ -325,22 +352,17 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       this.port.postMessage({ type: 'pitch', f0Hz: 0, confidence: 0, midi: null, targetMidi: null, cents: 0, correctionRatio: this.pitchRatioTarget });
       return;
     }
-
     const left = cmnd[candidate > minLag ? candidate - 1 : minLag];
     const center = cmnd[candidate];
     const right = cmnd[candidate < maxLag ? candidate + 1 : maxLag];
-    // Explicit binary32 rounding mirrors the C float expression sequence;
-    // Float32Array storage alone does not round scalar JS intermediates.
-    const denominator = Math.fround(
-      Math.fround(left - Math.fround(2 * center)) + right
-    );
+    const denominator = Math.fround(Math.fround(left - Math.fround(2 * center)) + right);
     const correction = Math.abs(denominator) > 1e-12
       ? Math.max(-1, Math.min(1, Math.fround(
           Math.fround(Math.fround(0.5) * Math.fround(left - right)) / denominator
         )))
       : 0;
     const period = Math.max(minLag, Math.min(maxLag, Math.fround(candidate + correction)));
-    const detectedF0Hz = Math.fround(sampleRate / period);
+    const detectedF0Hz = Math.fround(detectorRate / period);
     const confidence = Math.max(0, Math.min(1, Math.fround(1 - center)));
     const f0Hz = this.sharedDsp.pitchGuardUpdate(detectedF0Hz, confidence);
     if (!(f0Hz > 0)) {
@@ -371,7 +393,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       const retune = this.sequenceRunning ? this.sequenceRetune : this.params.retune;
       this.pitchRatioTarget = this.sharedDsp.pitchRatio(
         sourceMidi, targetMidi, retune,
-        n / sampleRate, modulationCents
+        inputSize / sampleRate, modulationCents
       );
       this.unvoicedFrames = 0;
     } else {
