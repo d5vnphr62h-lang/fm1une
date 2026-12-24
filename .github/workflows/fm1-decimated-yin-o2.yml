@@ -4,6 +4,12 @@ on:
   push:
     branches:
       - bench/measure-decimated-yin-o2-2026-12-24
+  workflow_dispatch:
+    inputs:
+      git_sha:
+        description: "Optional full source SHA to benchmark; defaults to the dispatched commit"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -17,9 +23,20 @@ jobs:
     name: Measure stride-1 and anti-aliased decimated YIN
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout exact pushed commit
+      - name: Select benchmark source SHA
+        id: pin
+        shell: bash
+        run: |
+          SHA="${{ inputs.git_sha || github.sha }}"
+          if [[ ! "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Invalid full Git SHA: $SHA" >&2
+            exit 1
+          fi
+          echo "git_sha=$SHA" >> "$GITHUB_OUTPUT"
+      - name: Checkout exact benchmark commit
         uses: actions/checkout@v4
         with:
+          ref: ${{ steps.pin.outputs.git_sha }}
           persist-credentials: false
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -30,6 +47,7 @@ jobs:
       - name: Generate deterministic fixtures for exact commit
         run: |
           SHA="$(git rev-parse HEAD)"
+          test "$SHA" = "${{ steps.pin.outputs.git_sha }}"
           python3 bench/generate_fixtures.py --git-sha "$SHA"
           echo "BENCH_SHA=$SHA" >> "$GITHUB_ENV"
       - name: Run optimized host benchmark
