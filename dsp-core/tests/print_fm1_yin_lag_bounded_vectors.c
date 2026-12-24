@@ -21,16 +21,19 @@ int main(int argc, char **argv) {
         samples, count, rate, difference, cmnd, count / 2u, &estimate);
 
     /* The detector exits before touching scratch memory for invalid or
-     * below-gate input. Only expose arrays after the RMS gate has passed. */
-    const int analyzed = isfinite(estimate.rms) && estimate.rms >= 0.0025f;
+     * below-gate input, and also when the frame cannot support a usable
+     * lag interval. Keep the derived bounds visible after the RMS gate,
+     * but only expose scratch arrays when the detector actually analyzes. */
+    const int rms_passed = isfinite(estimate.rms) && estimate.rms >= 0.0025f;
     size_t min_lag = 0u, max_lag = 0u;
-    if (analyzed) {
+    if (rms_passed) {
         min_lag = (size_t)(rate / 1000u);
         if (min_lag < 2u) min_lag = 2u;
         max_lag = (size_t)(rate / 65u);
         const size_t frame_limit = count / 2u - 1u;
         if (max_lag > frame_limit) max_lag = frame_limit;
     }
+    const int analyzed = rms_passed && max_lag > min_lag + 1u;
 
     printf("{\"voiced\":%d,\"frequencyHz\":%.9g,\"confidence\":%.9g,"
            "\"rms\":%.9g,\"minLag\":%zu,\"maxLag\":%zu,\"difference\":[",
