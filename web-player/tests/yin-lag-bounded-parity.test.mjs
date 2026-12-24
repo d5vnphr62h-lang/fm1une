@@ -150,3 +150,17 @@ for (const rate of [44100, 48000]) {
     });
   }
 }
+
+
+test('C/JS lag-bounded YIN parity — RMS-passing frame with unsupported lag interval', () => {
+  const rate = 384000;
+  const frame = makeFrame(rate, 256, { f0: 220, amplitude: 0.3 });
+  const js = loadProcessor(rate).detectYinLagBounded(frame, rate);
+  const c = runNative(frame, rate);
+  assertEstimateParity(js, c, 'unsupported lag interval at ' + rate);
+  assert.equal(js.voiced, false);
+  assert.equal(js.minLag, 384);
+  assert.equal(js.maxLag, 127);
+  assert.equal(js.difference.length, 0);
+  assert.equal(js.cmnd.length, 0);
+});
