@@ -1,4 +1,4 @@
-import { parseMidi1Message } from './midi-core.mjs';
+import { midiNoteOwnerKey, midiNotesOwnedByPort, parseMidi1Message } from './midi-core.mjs';
 
 const WHITE = [48,50,52,53,55,57,59,60,62,64,65,67,69,71,72,74];
 const BLACK = [[49,6.25,'OP1'],[51,12.5,'OP2'],[54,18.75,'OP3'],[56,31.25,'OP4'],[58,37.5,'OP5'],[61,50,'OP6'],[63,56.25,'PIT'],[66,62.5,'GLD'],[68,75,'MONO'],[70,81.25,'POLY'],[73,93.75,'']];
@@ -390,7 +390,7 @@ async function connectMidi(){
 }
 function releaseMidiNotesForPort(portId){
   for(const [id,note] of [...heldNotes.entries()]){
-    if(note.source==='midi'&&note.sourcePort===portId)releaseNote(id);
+    if(midiNotesOwnedByPort(heldNotes,portId).includes(id))releaseNote(id);
   }
 }
 function refreshMidi(){
@@ -407,8 +407,8 @@ function refreshMidi(){
   midiOutput=outputs.length===1?outputs[0]:null;
   $('midi-led').classList.toggle('on',nextInputs.length+outputs.length>0);
   const ambiguous=nextInputs.length>1||outputs.length>1;
-  $('midi-status').textContent=ambiguous?'MULTIPLE MIDI PORTS · SELECT ONE':nextInputs.length+' IN / '+outputs.length+' OUT · CH 1';
-  $('midi-connect').textContent=midiOutput?'MIDI CONNECTED':outputs.length>1?'SELECT MIDI OUTPUT':'NO MIDI OUTPUT';
+  $('midi-status').textContent=ambiguous?'MULTIPLE MIDI PORTS · AUTO-SELECT OFF':nextInputs.length+' IN / '+outputs.length+' OUT · CH 1';
+  $('midi-connect').textContent=midiOutput?'MIDI CONNECTED':outputs.length>1?'MIDI PORTS AMBIGUOUS':'NO MIDI OUTPUT';
 }
 function onMidiMessage(event){
   const message=parseMidi1Message(event?.data);
@@ -416,7 +416,7 @@ function onMidiMessage(event){
   if(message.channel!==MIDI_CHANNEL+1)return;
   const portId=String(event?.target?.id||'web-midi-input');
   if(message.type==='noteon'){
-    holdNote('midi:'+portId+':'+message.channel+':'+message.note,message.note,'midi',portId);
+    holdNote(midiNoteOwnerKey(portId,message.channel,message.note),message.note,'midi',portId);
     return;
   }
   if(message.type==='noteoff'){
