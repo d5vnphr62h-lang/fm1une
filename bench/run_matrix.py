@@ -113,7 +113,6 @@ def main():
     detectors,tmp=compile_lib(args.profile)
     runs=[]
     if args.profile!="o2_release":
-        exe=fn
         for record in manifest["fixtures"]:
             sr=record["sample_rate_hz"]
             samples=load_pcm(args.fixtures.parent/record["wav"],sr)
