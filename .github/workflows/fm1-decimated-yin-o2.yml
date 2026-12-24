@@ -86,3 +86,58 @@ jobs:
           path: bench/report.o2.json
           if-no-files-found: error
           retention-days: 30
+
+  sanitizer-bench:
+    name: ${{ matrix.profile }} — all detector paths
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [asan, ubsan]
+    steps:
+      - name: Checkout exact commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install report validator
+        run: python -m pip install jsonschema
+      - name: Generate deterministic fixtures
+        run: |
+          SHA="$(git rev-parse HEAD)"
+          test "$SHA" = "${{ github.sha }}"
+          python3 bench/generate_fixtures.py --git-sha "$SHA"
+          echo "BENCH_SHA=$SHA" >> "$GITHUB_ENV"
+      - name: Run sanitizer suite and all detector paths
+        run: |
+          python3 bench/run_matrix.py \
+            --profile "${{ matrix.profile }}" \
+            --git-sha "$BENCH_SHA" \
+            --out "bench/report.${{ matrix.profile }}.json"
+      - name: Validate sanitizer report
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          import jsonschema
+          profile = "${{ matrix.profile }}"
+          report = json.loads(Path(f"bench/report.{profile}.json").read_text())
+          schema = json.loads(Path("bench/report.schema.json").read_text())
+          jsonschema.validate(report, schema, format_checker=jsonschema.FormatChecker())
+          assert report["profile"] == profile
+          assert report["runs"]
+          assert all(row["metrics_status"] == "sanitizer_only" for row in report["runs"])
+          assert all(row["cpu_avg_us"] is None and row["cpu_p99_us"] is None for row in report["runs"])
+          print(f"PASS: {profile} native tests and sanitizer fixture suite completed; timing excluded.")
+          PY
+      - name: Upload sanitizer report
+        uses: actions/upload-artifact@v4
+        with:
+          name: fm1une-yin-${{ matrix.profile }}-${{ github.sha }}
+          path: bench/report.${{ matrix.profile }}.json
+          if-no-files-found: error
+          retention-days: 30
