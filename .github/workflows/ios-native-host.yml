@@ -14,14 +14,14 @@ permissions:
 
 jobs:
   swift-core-tests:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Select Xcode 15.4 (Swift 5.10 SDK)
+      - name: Select Xcode 16.4 (Swift 6.1 toolchain, Swift 5 language mode)
         uses: maxim-lobanov/setup-xcode@v1
         with:
-          xcode-version: "15.4"
+          xcode-version: "16.4"
       - name: Show Swift toolchain
         run: swift --version
       - name: Setup Node.js
@@ -34,14 +34,14 @@ jobs:
         run: swift test --package-path ios/NativeHost
 
   ios-simulator-build:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Select Xcode 15.4 (iOS Simulator SDK)
+      - name: Select Xcode 16.4 (iOS Simulator SDK)
         uses: maxim-lobanov/setup-xcode@v1
         with:
-          xcode-version: "15.4"
+          xcode-version: "16.4"
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Generate Xcode project
