@@ -36,7 +36,7 @@ Do not silently count unvoiced reference frames as dropouts. False positives on 
 
 ## Execution-path constraint
 
-The current firmware runtime accepts at most 2048 samples per pitch-detection call. For N=4096, the benchmark must call the lower-level detector with caller-owned `difference` and `cmnd` arrays of at least N/2 floats each. Mark those rows `execution_path=lower_level_detector`; do not label them firmware-runtime results. Runtime workspace is 2 × 1024 floats (8 KiB).
+The ordinary stride-1 runtime accepts at most 2048 samples per call. For its N=4096 benchmark row, call the lower-level detector with caller-owned `difference` and `cmnd` arrays of at least N/2 floats each and mark `execution_path=lower_level_detector`. The anti-aliased decimated path has a separate 4096-sample API and is measured through `fm1_fw_runtime_detect_pitch_decimated`; mark it `execution_path=firmware_runtime` and `entry_path=runtime_decimated_4096`. That path uses a caller-owned 16 KiB workspace (2048 decimated floats plus two 1024-float YIN arrays).
 
 ## Sanitizer execution
 
@@ -121,3 +121,20 @@ The O2 report exposes `dropout_pct_voiced_only` and `false_positive_pct_unvoiced
 - These results apply to the exact SHA above. The later/parallel work on real vocal data, O2 algorithm comparison, target MCU, iPhone, GarageBand and physical FM-1 remains unvalidated.
 
 The current O2 timer wraps the Python-to-C `ctypes` invocation, so `cpu_avg_us` and `cpu_p99_us` include marshalling/call overhead. Treat them only as comparative host-side indicators under the same runner, not as isolated DSP-kernel timing or MCU performance evidence. `vibrato_retention` remains null until measured from pitch-shifter output against a reference vibrato trajectory.
+
+
+## Decimated YIN O2 benchmark extension
+
+The dedicated workflow `.github/workflows/fm1-decimated-yin-o2.yml` runs on
+pushes to the benchmark branch. It measures the stride-1 detector and the
+anti-aliased decimated detector separately, validates the report schema and
+checks that the decimated rows use the explicit `runtime_decimated_4096`
+entry path. The decimated algorithm is only run for 4096-sample windows at
+44.1 and 48 kHz; shorter windows are not silently adapted to a different
+algorithm contract.
+
+The host measurements include Python/ctypes marshalling and call-boundary
+overhead. They are useful for a relative comparison under the same runner,
+but are not pure C-kernel timings and are not estimates of FM-1 MCU timing.
+The complete three-way comparison remains blocked until
+`yin_lag_bounded` is implemented.
