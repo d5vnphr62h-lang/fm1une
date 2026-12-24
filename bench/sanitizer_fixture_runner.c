@@ -60,10 +60,24 @@ int main(int argc, char **argv) {
         if (!isfinite(estimate.frequency_hz) || !isfinite(estimate.confidence) ||
             !isfinite(estimate.rms) || estimate.frequency_hz < 0.0f ||
             estimate.confidence < 0.0f || estimate.confidence > 1.0f) {
-            fprintf(stderr, "lag-bounded estimate invalid at frame %zu\\n", frames);
+            fprintf(stderr, "lag-bounded estimate invalid at frame %zu\n", frames);
             free(samples); return 9;
         }
         if (ok && estimate.voiced) voiced++;
+
+        if (window == 4096u) {
+            ok = fm1_pitch_detect_yin_decimated(samples + start, window, rate,
+                runtime_workspace.decimated, 2048u,
+                runtime_workspace.difference, runtime_workspace.cmnd, 1024u,
+                &estimate);
+            if (!isfinite(estimate.frequency_hz) || !isfinite(estimate.confidence) ||
+                !isfinite(estimate.rms) || estimate.frequency_hz < 0.0f ||
+                estimate.confidence < 0.0f || estimate.confidence > 1.0f) {
+                fprintf(stderr, "decimated estimate invalid at frame %zu\n", frames);
+                free(samples); return 10;
+            }
+            if (ok && estimate.voiced) voiced++;
+        }
         frames++;
     }
     printf("sanitized fixture frames=%zu voiced=%zu window=%zu rate=%u\n",
