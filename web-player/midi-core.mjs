@@ -39,10 +39,26 @@ export function parseMidi1Message(input) {
     }
   }
 
-  if (status >= 0xf1 && status <= 0xf7) {
+  if ([0xf1, 0xf2, 0xf3, 0xf6].includes(status)) {
     const expected = status === 0xf2 ? 3 : (status === 0xf1 || status === 0xf3 ? 2 : 1);
     if (bytes.length !== expected || bytes.slice(1).some(v => v > 0x7f)) return null;
     return { type: 'system', status, data: bytes.slice(1) };
   }
   return null;
+}
+
+export function midiNoteOwnerKey(sourcePort, channel, note) {
+  if (!Number.isInteger(channel) || channel < 1 || channel > 16 ||
+      !Number.isInteger(note) || note < 0 || note > 127) {
+    throw new RangeError('Invalid MIDI channel or note');
+  }
+  const port = String(sourcePort || 'web-midi-input');
+  return `midi:${port}:${channel}:${note}`;
+}
+
+export function midiNotesOwnedByPort(heldNotes, sourcePort) {
+  if (!heldNotes || typeof heldNotes.entries !== 'function') return [];
+  return [...heldNotes.entries()]
+    .filter(([, entry]) => entry?.source === 'midi' && entry.sourcePort === sourcePort)
+    .map(([id]) => id);
 }
