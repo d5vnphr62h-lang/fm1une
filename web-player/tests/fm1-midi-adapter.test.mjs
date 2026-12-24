@@ -29,8 +29,8 @@ test('RemoteFM1 profile decodes 27 keys, buttons, relative encoders and master',
   assert.equal(decodeFm1Message([0x9e,13,127],cfg).name,'REC');
   assert.equal(decodeFm1Message([0xbe,16,66],cfg).delta,2);
   const state={};
-  decodeFm1Message([0xbf,7,64],cfg,state);
-  assert.equal(decodeFm1Message([0xbf,39,0],cfg,state).value,8192/16383);
+  decodeFm1Message([0xbe,7,64],cfg,state);
+  assert.equal(decodeFm1Message([0xbe,39,0],cfg,state).value,8192/16383);
 });
 test('MIDI learn maps stock absolute CC to encoder deltas', () => {
   const cfg={profile:'stock',learned:[{src:'cc',ch:1,num:74,name:'k2',mode:'abs'}]};
