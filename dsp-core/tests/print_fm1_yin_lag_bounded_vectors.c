@@ -21,7 +21,7 @@ int main(int argc, char **argv) {
         samples, count, rate, difference, cmnd, count / 2u, &estimate);
 
     /* The detector exits before touching scratch memory for invalid or
-     * below-gate input. Only expose lag bounds and arrays after RMS passed. */
+     * below-gate input. Only expose arrays after the RMS gate has passed. */
     const int analyzed = isfinite(estimate.rms) && estimate.rms >= 0.0025f;
     size_t min_lag = 0u, max_lag = 0u;
     if (analyzed) {
