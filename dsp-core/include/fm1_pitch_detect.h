@@ -26,6 +26,17 @@ int fm1_pitch_detect_yin(const float *samples,
                          size_t scratch_count,
                          Fm1PitchEstimate *estimate);
 
+/* Independent full-overlap YIN variant. Each lag uses N-lag pairs,
+ * with the same bounded 65–1000 Hz search band and caller-owned scratch.
+ * Useful as a benchmark/reference against the fixed-support implementation. */
+int fm1_pitch_detect_yin_lag_bounded(const float *samples,
+                                     size_t sample_count,
+                                     uint32_t sample_rate,
+                                     float *difference,
+                                     float *cmnd,
+                                     size_t scratch_count,
+                                     Fm1PitchEstimate *estimate);
+
 /* Anti-aliased factor-2 front end for a 4096-sample input frame.
  * The caller owns a 2048-float decimated buffer plus the normal YIN scratch
  * arrays (each at least 1024 floats). Detection runs at sample_rate/2.

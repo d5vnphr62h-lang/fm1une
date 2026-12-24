@@ -25,9 +25,12 @@ keyed.
 
 Each label row is keyed by window size, hop size, and frame start sample. It
 contains the reference F0 at the frame centre, the reference voicing state,
-and whether a low-register frame is expected to be rejected by the minimum
-cycle guard. The runner verifies the fixture manifest SHA and every WAV/label
-SHA-256 before processing.
+and whether the frame is expected to be rejected by the minimum-cycle guard.
+The guard label is calculated for every voiced fixture, not just the
+low-register fixture: frames containing fewer than 3.5 reference cycles are
+counted separately and excluded from the eligible-voiced dropout denominator.
+The runner verifies the fixture manifest SHA and every WAV/label SHA-256
+before processing.
 
 For voiced frames, signed pitch error is
 `1200 * log2(f0_est_hz / f0_ref_hz)`. The report separates octave and
@@ -38,7 +41,7 @@ Raw frame counts accompany the rates.
 
 ## Detector paths
 
-The current O2 benchmark measures two implemented paths:
+The current O2 benchmark measures three independent paths:
 
 1. `yin_stride1`: the existing YIN detector. Windows up to 2048 samples use
    the portable firmware runtime; 4096-sample windows use the lower-level
@@ -47,16 +50,20 @@ The current O2 benchmark measures two implemented paths:
    measured through `fm1_fw_runtime_detect_pitch_decimated`. It filters and
    decimates to 2048 samples, then runs YIN at half the input sample rate.
    Its caller-owned workspace is 16 KiB: 2048 decimated floats and two
-   1024-float YIN arrays.
+   1024-float YIN arrays. This path is measured only at 4096 samples and
+   44.1/48 kHz.
+3. `yin_lag_bounded`: an independent full-overlap YIN reference path. For
+   each lag it evaluates all `N-lag` valid sample pairs, while restricting
+   the lag search to the configured 65–1000 Hz pitch band and available
+   caller-owned scratch capacity. It uses direct caller-owned difference and
+   CMND arrays and is benchmarked at all supported window sizes.
 
-The decimated path is measured only for 4096-sample windows at 44.1 and
-48 kHz. Shorter windows are not silently adapted to another algorithm.
-
-`yin_lag_bounded` is listed in the report contract and algorithm matrix but
-is not implemented or measured yet. The runner must report it as missing;
-`comparison_ready` must remain false until all three independent paths have
-measured results. Do not substitute or relabel an existing detector to fill
-that slot.
+The full-overlap formulation is intentionally kept separate from the existing
+fixed-support detector. It is not assumed to be faster or more accurate; the
+purpose of this branch is to measure its accuracy, harmonic behavior, dropout
+rate and host-side execution cost against the other two implementations. The
+three-way comparison becomes ready only when the O2 report contains measured
+records for all three distinct paths.
 
 ## Latency and interpretation
 

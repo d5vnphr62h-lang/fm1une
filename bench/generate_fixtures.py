@@ -102,7 +102,7 @@ def main():
                         vibrato_rate_hz = float(spec.get("vibrato_hz", 0.0))
                         f0_nominal_hz = float(spec.get("f0_ref_hz", 0.0))
                         fref = (f0_nominal_hz * (2.0 ** ((depth_cents * math.sin(2.0 * math.pi * vibrato_rate_hz * center_t)) / 1200.0))) if voiced else ""
-                        guarded = bool(voiced and spec["category"] == "low_register_guard" and (nwin / float(sr) * float(spec.get("f0_ref_hz",0.0)) < 3.5))
+                        guarded = bool(voiced and fref and (nwin / float(sr) * float(fref) < 3.5))
                         writer.writerow([start,center,nwin,hop,fref,int(voiced),int(guarded),vibrato_rate_hz if voiced and vibrato_rate_hz else "",spec["category"]])
             records.append({
                 "id":spec["id"],"sample_rate_hz":sr,"wav":wav_path.name,
@@ -110,7 +110,7 @@ def main():
                 "sha256_wav":hashlib.sha256(wav_path.read_bytes()).hexdigest(),
                 "sha256_labels":hashlib.sha256(labels_path.read_bytes()).hexdigest(),
                 "expected_voiced":bool(spec["expected_voiced"]), "f0_ref_hz":float(spec.get("f0_ref_hz",0.0)), "vibrato_hz":float(spec.get("vibrato_hz",0.0)),
-                "expected_result_by_matrix":{f'{cfg["sample_rate_hz"]}_{cfg["window_samples"]}':("pass_or_guarded_drop" if spec["category"]=="low_register_guard" and (cfg["window_samples"]/cfg["sample_rate_hz"]*float(spec.get("f0_ref_hz",0.0))<3.5) else ("unvoiced" if not spec["expected_voiced"] else "voiced")) for cfg in matrix["configurations"] if cfg["sample_rate_hz"]==sr}
+                "expected_result_by_matrix":{f'{cfg["sample_rate_hz"]}_{cfg["window_samples"]}':("unvoiced" if not spec["expected_voiced"] else ("pass_or_guarded_drop" if (cfg["window_samples"]/cfg["sample_rate_hz"]*float(spec.get("f0_ref_hz",0.0))<3.5) else "voiced")) for cfg in matrix["configurations"] if cfg["sample_rate_hz"]==sr}
             })
     manifest = {
       "schema_version":"1.0.0",

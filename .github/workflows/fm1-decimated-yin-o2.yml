@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - bench/measure-decimated-yin-o2-2026-12-24
+      - feat/yin-lag-bounded-2026-12-24
   workflow_dispatch:
     inputs:
       git_sha:
@@ -20,7 +21,7 @@ concurrency:
 
 jobs:
   o2-benchmark:
-    name: Measure stride-1 and anti-aliased decimated YIN
+    name: Measure stride-1, decimated and lag-bounded YIN
     runs-on: ubuntu-latest
     steps:
       - name: Select benchmark source SHA
@@ -50,6 +51,14 @@ jobs:
           test "$SHA" = "${{ steps.pin.outputs.git_sha }}"
           python3 bench/generate_fixtures.py --git-sha "$SHA"
           echo "BENCH_SHA=$SHA" >> "$GITHUB_ENV"
+      - name: Run native C regression suite
+        run: make test
+      - name: Run ASan fixture gate
+        run: |
+          python3 bench/run_matrix.py --profile asan --git-sha "$BENCH_SHA" --out bench/report.asan.json
+      - name: Run UBSan fixture gate
+        run: |
+          python3 bench/run_matrix.py --profile ubsan --git-sha "$BENCH_SHA" --out bench/report.ubsan.json
       - name: Run optimized host benchmark
         run: |
           python3 bench/run_matrix.py \
@@ -68,12 +77,17 @@ jobs:
           coverage = report["algorithm_coverage"]
           assert "yin_stride1" in coverage["present"], coverage
           assert "yin_decimated_antialias" in coverage["present"], coverage
-          assert "yin_lag_bounded" in coverage["missing"], coverage
+          assert "yin_lag_bounded" in coverage["present"], coverage
+          assert coverage["missing"] == [], coverage
+          assert coverage["comparison_ready"] is True, coverage
+          lag_bounded = [r for r in report["runs"] if r["algorithm"] == "yin_lag_bounded"]
+          assert lag_bounded, "No lag-bounded YIN measurements were emitted"
+          assert all(r["entry_path"] == "direct_yin_workspace" for r in lag_bounded)
           decimated = [r for r in report["runs"] if r["algorithm"] == "yin_decimated_antialias"]
           assert decimated, "No decimated YIN measurements were emitted"
           assert all(r["window_samples"] == 4096 for r in decimated)
           assert all(r["entry_path"] == "runtime_decimated_4096" for r in decimated)
-          print(f"PASS: {len(report['runs'])} measured records; stride-1 and decimated YIN measured; lag-bounded remains explicitly missing.")
+          print(f"PASS: {len(report['runs'])} measured records; stride-1, decimated and full-overlap lag-bounded YIN measured; three-way comparison ready.")
           PY
       - name: Upload benchmark report
         uses: actions/upload-artifact@v4

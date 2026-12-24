@@ -30,7 +30,7 @@ int main(int argc, char **argv) {
     fclose(fp);
     fm1_fw_runtime_init(&runtime_state, NULL);
 
-    size_t frames = 0, voiced = 0;
+    size_t frames = 0, voiced = 0, lag_bounded_voiced = 0;
     for (size_t start = 0; start + window <= count; start += hop) {
         Fm1PitchEstimate estimate;
         int ok;
@@ -48,10 +48,24 @@ int main(int argc, char **argv) {
             free(samples); return 7;
         }
         if (ok && estimate.voiced) voiced++;
+
+        Fm1PitchEstimate lag_estimate;
+        const int lag_ok = fm1_pitch_detect_yin_lag_bounded(samples + start,
+            window, rate, direct_difference, direct_cmnd, 2048u, &lag_estimate);
+        if (!isfinite(lag_estimate.frequency_hz) ||
+            !isfinite(lag_estimate.confidence) ||
+            !isfinite(lag_estimate.rms) ||
+            lag_estimate.frequency_hz < 0.0f ||
+            lag_estimate.confidence < 0.0f ||
+            lag_estimate.confidence > 1.0f) {
+            fprintf(stderr, "invalid lag-bounded estimate at frame %zu\n", frames);
+            free(samples); return 9;
+        }
+        if (lag_ok && lag_estimate.voiced) lag_bounded_voiced++;
         frames++;
     }
-    printf("sanitized fixture frames=%zu voiced=%zu window=%zu rate=%u\n",
-        frames, voiced, window, rate);
+    printf("sanitized fixture frames=%zu voiced=%zu lag_bounded_voiced=%zu window=%zu rate=%u\n",
+        frames, voiced, lag_bounded_voiced, window, rate);
     free(samples);
     return frames ? 0 : 8;
 }
