@@ -232,7 +232,9 @@ function buildKeybed(){
   });
   BLACK.forEach(([note,pos,label])=>{
     const b=document.createElement('button');b.type='button';b.className='black-key';b.style.left=pos+'%';b.dataset.note=String(note);b.setAttribute('aria-label','Note '+note+(label?' '+label:''));
-    b.innerHTML='<span class="slot"></span><span class="sub">'+label+'</span>';
+    const slot=document.createElement('span');slot.className='slot';
+    const sub=document.createElement('span');sub.className='sub';sub.textContent=label;
+    b.append(slot,sub);
     black.appendChild(b);keyElements.set(note,b);bindKey(b,note);
   });
   [25,43.75,68.75,87.5].forEach(pos=>{const dot=document.createElement('span');dot.className='key-dot';dot.style.left=pos+'%';black.appendChild(dot);});
