@@ -68,6 +68,30 @@ function assertFloat32ArrayClose(actual, expected, label) {
   }
 }
 
+
+function assertEstimateParity(js, c, label) {
+  assert.equal(js.voiced, Boolean(c.voiced), label + ' voiced decision');
+  assert.equal(js.rms, Math.fround(c.rms), label + ' RMS float32 parity');
+  assert.equal(js.frequencyHz, Math.fround(c.frequencyHz), label + ' frequency parity');
+  assert.equal(js.confidence, Math.fround(c.confidence), label + ' confidence parity');
+  assert.equal(js.minLag, c.minLag, label + ' minimum lag');
+  assert.equal(js.maxLag, c.maxLag, label + ' maximum lag');
+  assertFloat32ArrayClose(js.difference, c.difference, label + ' difference');
+  assertFloat32ArrayClose(js.cmnd, c.cmnd, label + ' CMND');
+}
+
+function makeNoiseFrame(count, amplitude) {
+  const frame = new Float32Array(count);
+  let state = 0x6d2b79f5;
+  for (let i = 0; i < count; i++) {
+    state ^= state << 13;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    frame[i] = Math.fround(amplitude * (((state >>> 8) / 8388607.5) - 1));
+  }
+  return frame;
+}
+
 const cases = [
   { name: 'bass 65 Hz', count: 4096, f0: 65, amplitude: 0.35 },
   { name: 'dominant second and third harmonics', count: 4096, f0: 110,
@@ -82,16 +106,47 @@ for (const rate of [44100, 48000]) {
       const frame = makeFrame(rate, fixture.count, fixture);
       const js = loadProcessor(rate).detectYinLagBounded(frame, rate);
       const c = runNative(frame, rate);
-      assert.equal(js.voiced, Boolean(c.voiced), 'voiced decision');
-      assert.equal(js.minLag, c.minLag, 'minimum lag');
-      assert.equal(js.maxLag, c.maxLag, 'maximum lag');
-      assertFloat32ArrayClose(js.difference, c.difference, 'difference');
-      assertFloat32ArrayClose(js.cmnd, c.cmnd, 'CMND');
-      assert.equal(js.rms, Math.fround(c.rms), 'RMS float32 parity');
-      assert.equal(js.frequencyHz, Math.fround(c.frequencyHz),
-        'frequency float32 parity JS=' + js.frequencyHz + ' C=' + c.frequencyHz);
-      assert.equal(js.confidence, Math.fround(c.confidence), 'confidence float32 parity');
+      assertEstimateParity(js, c, fixture.name + ' at ' + rate);
       assert.ok(js.bestLag > 0 && js.candidateLag > 0, 'lag selection diagnostics missing');
+    });
+  }
+}
+
+
+for (const rate of [44100, 48000]) {
+  const rejectedCases = [
+    {
+      name: 'below RMS gate',
+      frame: (() => {
+        const frame = new Float32Array(4096);
+        for (let i = 0; i < frame.length; i++)
+          frame[i] = Math.fround(0.002 * Math.sin(2 * Math.PI * 220 * i / rate));
+        return frame;
+      })()
+    },
+    { name: 'DC-only input', frame: new Float32Array(4096).fill(0.25) },
+    { name: 'broadband unvoiced noise', frame: makeNoiseFrame(4096, 0.25) },
+    {
+      name: 'non-finite sample',
+      frame: (() => {
+        const frame = makeFrame(rate, 4096, { f0: 220, amplitude: 0.3 });
+        frame[127] = Number.NaN;
+        return frame;
+      })()
+    },
+    { name: 'short analysis window', frame: makeFrame(rate, 256, { f0: 220, amplitude: 0.3 }) }
+  ];
+
+  for (const fixture of rejectedCases) {
+    test('C/JS lag-bounded YIN rejection parity — ' + fixture.name + ' at ' + rate, () => {
+      const js = loadProcessor(rate).detectYinLagBounded(fixture.frame, rate);
+      const c = runNative(fixture.frame, rate);
+      assertEstimateParity(js, c, fixture.name + ' at ' + rate);
+      assert.equal(js.voiced, false, 'fixture must remain unvoiced');
+      if (js.rms < 0.0025) {
+        assert.deepEqual(js.difference, []);
+        assert.deepEqual(js.cmnd, []);
+      }
     });
   }
 }
