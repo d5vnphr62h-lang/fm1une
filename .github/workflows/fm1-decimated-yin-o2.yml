@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - bench/measure-decimated-yin-o2-2026-12-24
+      - feat/yin-lag-bounded-2026-12-24
   workflow_dispatch:
     inputs:
       git_sha:
@@ -20,7 +21,7 @@ concurrency:
 
 jobs:
   o2-benchmark:
-    name: Measure stride-1 and anti-aliased decimated YIN
+    name: Measure stride-1, decimated and lag-bounded YIN
     runs-on: ubuntu-latest
     steps:
       - name: Select benchmark source SHA
@@ -50,6 +51,8 @@ jobs:
           test "$SHA" = "${{ steps.pin.outputs.git_sha }}"
           python3 bench/generate_fixtures.py --git-sha "$SHA"
           echo "BENCH_SHA=$SHA" >> "$GITHUB_ENV"
+      - name: Run native C regression suite
+        run: make test
       - name: Run optimized host benchmark
         run: |
           python3 bench/run_matrix.py \
