@@ -55,6 +55,14 @@ int fm1_bench_detect_decimated(const float *samples, size_t count, unsigned rate
     return fm1_fw_runtime_detect_pitch_decimated(&runtime_state, &runtime_workspace,
                                                   samples, (uint32_t)count, rate, estimate);
 }
+int fm1_bench_detect_lag_bounded(const float *samples, size_t count, unsigned rate,
+                                 Fm1PitchEstimate *estimate) {
+    if (count <= 2048u)
+        return fm1_pitch_detect_yin_lag_bounded(samples, count, rate,
+            runtime_workspace.difference, runtime_workspace.cmnd, 1024u, estimate);
+    return fm1_pitch_detect_yin_lag_bounded(samples, count, rate,
+        direct_difference, direct_cmnd, 2048u, estimate);
+}
 ''')
     sources=["dsp-core/src/fm1_pitch.c","dsp-core/src/fm1_sequence.c",
       "dsp-core/src/fm1_pitch_shifter.c","dsp-core/src/fm1_dynamics.c",
@@ -67,7 +75,8 @@ int fm1_bench_detect_decimated(const float *samples, size_t count, unsigned rate
     signature=[ctypes.POINTER(ctypes.c_float),ctypes.c_size_t,ctypes.c_uint,ctypes.POINTER(Estimate)]
     detectors={}
     for algorithm, symbol in (("yin_stride1","fm1_bench_detect_stride1"),
-                              ("yin_decimated_antialias","fm1_bench_detect_decimated")):
+                              ("yin_decimated_antialias","fm1_bench_detect_decimated"),
+                              ("yin_lag_bounded","fm1_bench_detect_lag_bounded")):
         fn=getattr(dll,symbol); fn.argtypes=signature; fn.restype=ctypes.c_int
         detectors[algorithm]=fn
     return detectors,tmp
@@ -147,7 +156,7 @@ def main():
                 if cfg["sample_rate_hz"]!=sr: continue
                 n,hop=cfg["window_samples"],cfg["hop_samples"]
                 entry="runtime_2048" if n<=2048 else "direct_yin_workspace"
-                algorithms_for_cfg=("yin_stride1","yin_decimated_antialias") if n==4096 else ("yin_stride1",)
+                algorithms_for_cfg=("yin_stride1","yin_decimated_antialias","yin_lag_bounded") if n==4096 else ("yin_stride1","yin_lag_bounded")
                 for algorithm in algorithms_for_cfg:
                     detector=detectors[algorithm]
                     timings=[]; cents=[]; drop=octave=harmonic=voiced_count=0; guarded_frames=guarded_drops=0; unvoiced_count=false_positive=0
