@@ -1,5 +1,5 @@
 #include "fm1_pitch_detect.h"
-#include <errno.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -14,26 +14,37 @@ int main(int argc, char **argv) {
     if (!end || *end || rate_value < 8000u || rate_value > 384000u) return 2;
     const uint32_t rate = (uint32_t)rate_value;
 
-    float samples[8192], difference[4096], cmnd[4096];
+    float samples[8192], difference[4096] = {0}, cmnd[4096] = {0};
     if (fread(samples, sizeof(float), count, stdin) != count) return 3;
     Fm1PitchEstimate estimate;
     const int voiced = fm1_pitch_detect_yin_lag_bounded(
         samples, count, rate, difference, cmnd, count / 2u, &estimate);
-    size_t min_lag = (size_t)(rate / 1000u);
-    if (min_lag < 2u) min_lag = 2u;
-    size_t max_lag = (size_t)(rate / 65u);
-    const size_t frame_limit = count / 2u - 1u;
-    if (max_lag > frame_limit) max_lag = frame_limit;
 
-    printf("{\"voiced\":%d,\"frequencyHz\":%.9g,\"confidence\":%.9g,"
-           "\"rms\":%.9g,\"minLag\":%zu,\"maxLag\":%zu,\"difference\":[",
+    /* The detector exits before touching scratch memory for invalid or
+     * below-gate input. Only expose lag bounds and arrays after RMS passed. */
+    const int analyzed = isfinite(estimate.rms) && estimate.rms >= 0.0025f;
+    size_t min_lag = 0u, max_lag = 0u;
+    if (analyzed) {
+        min_lag = (size_t)(rate / 1000u);
+        if (min_lag < 2u) min_lag = 2u;
+        max_lag = (size_t)(rate / 65u);
+        const size_t frame_limit = count / 2u - 1u;
+        if (max_lag > frame_limit) max_lag = frame_limit;
+    }
+
+    printf("{\\"voiced\\":%d,\\"frequencyHz\\":%.9g,\\"confidence\\":%.9g,"
+           "\\"rms\\":%.9g,\\"minLag\\":%zu,\\"maxLag\\":%zu,\\"difference\\":[",
            voiced, estimate.frequency_hz, estimate.confidence, estimate.rms,
            min_lag, max_lag);
-    for (size_t i = 0; i <= max_lag; ++i)
-        printf("%s%.9g", i ? "," : "", difference[i]);
-    printf("],\"cmnd\":[");
-    for (size_t i = 0; i <= max_lag; ++i)
-        printf("%s%.9g", i ? "," : "", cmnd[i]);
+    if (analyzed) {
+        for (size_t i = 0; i <= max_lag; ++i)
+            printf("%s%.9g", i ? "," : "", difference[i]);
+    }
+    printf("],\\"cmnd\\":[");
+    if (analyzed) {
+        for (size_t i = 0; i <= max_lag; ++i)
+            printf("%s%.9g", i ? "," : "", cmnd[i]);
+    }
     puts("]}");
     return 0;
 }
