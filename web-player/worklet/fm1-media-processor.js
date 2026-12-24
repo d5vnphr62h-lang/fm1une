@@ -54,6 +54,11 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       cmnd[lag] = Math.fround(cumulative > 0
         ? difference[lag] * lag / cumulative : 1);
     }
+    // C populates caller-owned diagnostic scratch arrays before its later
+    // unvoiced / minimum-cycle rejection branches. Preserve those values in
+    // the reference result even when no voiced estimate is returned.
+    result.difference = Array.from(difference.slice(0, maxLag + 1));
+    result.cmnd = Array.from(cmnd.slice(0, maxLag + 1));
     let bestLag = minLag;
     let best = cmnd[minLag];
     for (let lag = minLag + 1; lag <= maxLag; lag++) {
