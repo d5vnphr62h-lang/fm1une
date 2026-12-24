@@ -224,6 +224,7 @@
             "enum": [
               "runtime_2048",
               "direct_yin_workspace",
+              "direct_lag_bounded_workspace",
               "runtime_decimated_4096"
             ]
           },
@@ -480,22 +481,41 @@
               "else": {
                 "if": {
                   "properties": {
-                    "window_samples": {
-                      "maximum": 2048
+                    "algorithm": {
+                      "const": "yin_lag_bounded"
                     }
                   }
                 },
                 "then": {
                   "properties": {
                     "entry_path": {
-                      "const": "runtime_2048"
+                      "const": "direct_lag_bounded_workspace"
+                    },
+                    "execution_path": {
+                      "const": "lower_level_detector"
                     }
                   }
                 },
                 "else": {
-                  "properties": {
-                    "entry_path": {
-                      "const": "direct_yin_workspace"
+                  "if": {
+                    "properties": {
+                      "window_samples": {
+                        "maximum": 2048
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "entry_path": {
+                        "const": "runtime_2048"
+                      }
+                    }
+                  },
+                  "else": {
+                    "properties": {
+                      "entry_path": {
+                        "const": "direct_yin_workspace"
+                      }
                     }
                   }
                 }
