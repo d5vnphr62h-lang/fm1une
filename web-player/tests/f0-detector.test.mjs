@@ -122,6 +122,7 @@ test('anti-aliased decimated YIN tracks 65 Hz at 44.1 and 48 kHz', () => {
 test('worklet uses a 4096-sample input frame and 2048-sample decimated YIN frame', () => {
   const processor = createProcessor();
   assert.equal(processor.analysisSize, 4096);
+  assert.equal(processor.analysisHop, 2048);
   assert.equal(processor.detectorSize, 2048);
   assert.equal(processor.analysisFrame.length, 4096);
   assert.equal(processor.decimatedFrame.length, 2048);
