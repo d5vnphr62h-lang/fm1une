@@ -67,6 +67,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     this.peak = 0;
     // Capture 4096 original samples, low-pass and decimate to 2048 before YIN.
     this.analysisSize = 4096;
+    this.analysisHop = 2048;
     this.detectorSize = 2048;
     this.analysisBuffer = new Float32Array(this.analysisSize * 2);
     this.writeIndex = 0;
@@ -393,7 +394,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       const retune = this.sequenceRunning ? this.sequenceRetune : this.params.retune;
       this.pitchRatioTarget = this.sharedDsp.pitchRatio(
         sourceMidi, targetMidi, retune,
-        inputSize / sampleRate, modulationCents
+        this.analysisHop / sampleRate, modulationCents
       );
       this.unvoicedFrames = 0;
     } else {
@@ -507,7 +508,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
         this.port.postMessage({ type:'meter', rms, peak:this.peak, monitorRms, recordRms, monitorEnabled:audible, clipped:this.peak >= 0.99 });
         this.sampleCount = 0; this.sumSquares = 0; this.monitorSumSquares = 0; this.recordSumSquares = 0; this.peak = 0;
       }
-      if (this.samplesSinceAnalysis >= this.analysisSize) {
+      if (this.samplesSinceAnalysis >= this.analysisHop) {
         this.samplesSinceAnalysis = 0;
         this.estimatePitch();
       }
