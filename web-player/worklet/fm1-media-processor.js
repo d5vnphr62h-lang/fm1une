@@ -26,11 +26,11 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     }
     const rms = Math.fround(Math.sqrt(energy / count));
     if (!Number.isFinite(rms)) return invalid;
-    const result = { ...invalid, rms, minLag, maxLag };
-    if (rms < Math.fround(PITCH_RMS_FLOOR)) return result;
+    if (rms < Math.fround(PITCH_RMS_FLOOR)) return { ...invalid, rms };
 
     const minLag = Math.max(2, Math.floor(sampleRate / 1000));
     const maxLag = Math.min(Math.floor(sampleRate / 65), Math.floor(count / 2) - 1);
+    const result = { ...invalid, rms, minLag, maxLag };
     if (maxLag <= minLag + 1) return result;
     const difference = new Float32Array(Math.floor(count / 2));
     const cmnd = new Float32Array(Math.floor(count / 2));
@@ -90,13 +90,10 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     const frequencyHz = Math.fround(sampleRate / period);
     if (!Number.isFinite(frequencyHz) || !(frequencyHz > 0)) return result;
     return {
-      voiced: true,
-      frequencyHz,
       ...result,
       voiced: true,
       frequencyHz,
       confidence: Math.max(0, Math.min(1, Math.fround(1 - center))),
-      rms,
       difference: Array.from(difference.slice(0, maxLag + 1)),
       cmnd: Array.from(cmnd.slice(0, maxLag + 1))
     };
