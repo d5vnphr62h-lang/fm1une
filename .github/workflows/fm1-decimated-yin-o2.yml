@@ -53,6 +53,12 @@ jobs:
           echo "BENCH_SHA=$SHA" >> "$GITHUB_ENV"
       - name: Run native C regression suite
         run: make test
+      - name: Run ASan fixture gate
+        run: |
+          python3 bench/run_matrix.py --profile asan --git-sha "$BENCH_SHA" --out bench/report.asan.json
+      - name: Run UBSan fixture gate
+        run: |
+          python3 bench/run_matrix.py --profile ubsan --git-sha "$BENCH_SHA" --out bench/report.ubsan.json
       - name: Run optimized host benchmark
         run: |
           python3 bench/run_matrix.py \
