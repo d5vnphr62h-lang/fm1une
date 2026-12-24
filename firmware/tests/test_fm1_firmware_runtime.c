@@ -231,6 +231,27 @@ int main(void)
     assert(fm1_fw_runtime_apply_midi_event(&runtime, &midi) == 1);
     assert(!fm1_pitch_profile_is_note_bypassed(&runtime.pitch_profile, 74));
 
+    /* ALL_NOTES_OFF from one source also invalidates that source's pending pair. */
+    midi.data1 = 61u;
+    midi.data2 = 75u;
+    assert(fm1_fw_runtime_apply_midi_event(&runtime, &midi) == 1);
+    midi.type = FM1_MIDI_EVENT_ALL_NOTES_OFF;
+    midi.source = FM1_MIDI_SOURCE_USB;
+    assert(fm1_fw_runtime_apply_midi_event(&runtime, &midi) == 1);
+    midi.type = FM1_MIDI_EVENT_CONTROL_CHANGE;
+    midi.data1 = 62u;
+    midi.data2 = 127u;
+    assert(fm1_fw_runtime_apply_midi_event(&runtime, &midi) == 1);
+    assert(!fm1_pitch_profile_is_note_bypassed(&runtime.pitch_profile, 75));
+
+    /* Invalid source IDs must be rejected before indexing source-owned state. */
+    midi.source = FM1_MIDI_SOURCE_COUNT;
+    midi.data1 = 61u;
+    midi.data2 = 76u;
+    assert(fm1_fw_runtime_apply_midi_event(&runtime, &midi) == 0);
+    midi.data1 = 62u;
+    assert(fm1_fw_runtime_apply_midi_event(&runtime, &midi) == 0);
+
     midi.type = FM1_MIDI_EVENT_ALL_NOTES_OFF;
     midi.source = FM1_MIDI_SOURCE_ALL;
     assert(fm1_fw_runtime_apply_midi_event(&runtime, &midi) == 1);
