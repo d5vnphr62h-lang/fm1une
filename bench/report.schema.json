@@ -480,22 +480,38 @@
               "else": {
                 "if": {
                   "properties": {
-                    "window_samples": {
-                      "maximum": 2048
+                    "algorithm": {
+                      "const": "yin_lag_bounded"
                     }
                   }
                 },
                 "then": {
                   "properties": {
                     "entry_path": {
-                      "const": "runtime_2048"
+                      "const": "direct_yin_workspace"
                     }
                   }
                 },
                 "else": {
-                  "properties": {
-                    "entry_path": {
-                      "const": "direct_yin_workspace"
+                  "if": {
+                    "properties": {
+                      "window_samples": {
+                        "maximum": 2048
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "entry_path": {
+                        "const": "runtime_2048"
+                      }
+                    }
+                  },
+                  "else": {
+                    "properties": {
+                      "entry_path": {
+                        "const": "direct_yin_workspace"
+                      }
                     }
                   }
                 }
