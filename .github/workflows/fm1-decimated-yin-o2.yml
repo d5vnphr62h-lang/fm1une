@@ -68,12 +68,17 @@ jobs:
           coverage = report["algorithm_coverage"]
           assert "yin_stride1" in coverage["present"], coverage
           assert "yin_decimated_antialias" in coverage["present"], coverage
-          assert "yin_lag_bounded" in coverage["missing"], coverage
+          assert "yin_lag_bounded" in coverage["present"], coverage
+          assert coverage["missing"] == [], coverage
+          assert coverage["comparison_ready"] is True, coverage
+          lag_bounded = [r for r in report["runs"] if r["algorithm"] == "yin_lag_bounded"]
+          assert lag_bounded, "No lag-bounded YIN measurements were emitted"
+          assert all(r["entry_path"] == "direct_yin_workspace" for r in lag_bounded)
           decimated = [r for r in report["runs"] if r["algorithm"] == "yin_decimated_antialias"]
           assert decimated, "No decimated YIN measurements were emitted"
           assert all(r["window_samples"] == 4096 for r in decimated)
           assert all(r["entry_path"] == "runtime_decimated_4096" for r in decimated)
-          print(f"PASS: {len(report['runs'])} measured records; stride-1 and decimated YIN measured; lag-bounded remains explicitly missing.")
+          print(f"PASS: {len(report['runs'])} measured records; stride-1, decimated and full-overlap lag-bounded YIN measured; three-way comparison ready.")
           PY
       - name: Upload benchmark report
         uses: actions/upload-artifact@v4

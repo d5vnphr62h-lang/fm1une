@@ -177,6 +177,23 @@ int main(void) {
         assert(e.rms >= 0.0025f);
     }
 
-    puts("FM1 YIN pitch detector tests passed");
+
+    {
+        /* Full-overlap lag-bounded YIN independently covers the bass boundary
+         * and the harmonic-rich cases used by the existing detector. */
+        float frame[4096], ld[2048], lc[2048];
+        make_tone(frame,4096u,48000u,65.0f,0.35f);
+        assert(fm1_pitch_detect_yin_lag_bounded(frame,4096u,48000u,ld,lc,2048u,&e));
+        assert(fabsf(e.frequency_hz-65.0f)<2.0f);
+        for (size_t i=0;i<4096u;++i) {
+            const float phase=(float)(2.0*PI)*110.0f*(float)i/48000.0f;
+            frame[i]=0.10f*sinf(phase)+0.50f*sinf(2.0f*phase)+0.08f*sinf(3.0f*phase);
+        }
+        assert(fm1_pitch_detect_yin_lag_bounded(frame,4096u,48000u,ld,lc,2048u,&e));
+        assert(fabsf(e.frequency_hz-110.0f)<4.0f);
+        assert(!fm1_pitch_detect_yin_lag_bounded(frame,4096u,48000u,ld,lc,100u,&e));
+        assert(!fm1_pitch_detect_yin_lag_bounded(NULL,4096u,48000u,ld,lc,2048u,&e));
+    }
+\n    puts("FM1 YIN pitch detector tests passed");
     return 0;
 }
