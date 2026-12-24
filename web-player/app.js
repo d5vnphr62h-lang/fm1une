@@ -389,9 +389,7 @@ async function connectMidi(){
   }catch(e){$('midi-status').textContent=e.name==='NotAllowedError'?'MIDI PERMISSION DENIED':'MIDI ERROR';}
 }
 function releaseMidiNotesForPort(portId){
-  for(const [id,note] of [...heldNotes.entries()]){
-    if(midiNotesOwnedByPort(heldNotes,portId).includes(id))releaseNote(id);
-  }
+  for(const id of midiNotesOwnedByPort(heldNotes,portId))releaseNote(id);
 }
 function refreshMidi(){
   if(!midiAccess)return;
@@ -420,7 +418,7 @@ function onMidiMessage(event){
     return;
   }
   if(message.type==='noteoff'){
-    releaseNote('midi:'+portId+':'+message.channel+':'+message.note);
+    releaseNote(midiNoteOwnerKey(portId,message.channel,message.note));
     return;
   }
   if(message.type==='cc'){
