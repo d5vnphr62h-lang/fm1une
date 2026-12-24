@@ -4,18 +4,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* Canonical lag-bounded YIN variant. Unlike the fixed-overlap detector above,
- * each lag uses its full N-lag overlap. The search band is derived from the
- * documented 65..1000 Hz pitch range. Caller supplies two scratch arrays
- * with at least sample_count/2 float elements. */
-int fm1_pitch_detect_yin_lag_bounded(const float *samples,
-                                     size_t sample_count,
-                                     uint32_t sample_rate,
-                                     float *difference,
-                                     float *cmnd,
-                                     size_t scratch_count,
-                                     Fm1PitchEstimate *estimate);
-
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -51,6 +39,18 @@ int fm1_pitch_detect_yin_decimated(const float *samples,
                                    float *cmnd,
                                    size_t scratch_count,
                                    Fm1PitchEstimate *estimate);
+
+/* Canonical lag-bounded YIN variant. Unlike the fixed-overlap detector above,
+ * each lag uses its full N-lag overlap. The search band is derived from the
+ * documented 65..1000 Hz pitch range. Caller supplies two scratch arrays
+ * with at least sample_count/2 float elements. */
+int fm1_pitch_detect_yin_lag_bounded(const float *samples,
+                                     size_t sample_count,
+                                     uint32_t sample_rate,
+                                     float *difference,
+                                     float *cmnd,
+                                     size_t scratch_count,
+                                     Fm1PitchEstimate *estimate);
 
 #ifdef __cplusplus
 }
