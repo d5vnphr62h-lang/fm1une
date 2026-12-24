@@ -57,9 +57,14 @@ function runNative(frame, rate) {
 function assertFloat32ArrayClose(actual, expected, label) {
   assert.equal(actual.length, expected.length, label + ' length mismatch');
   for (let i = 0; i < expected.length; i++) {
-    const delta = Math.abs(actual[i] - expected[i]);
-    assert.ok(delta <= 1.1e-7, label + '[' + i + '] delta=' + delta +
-      ' JS=' + actual[i] + ' C=' + expected[i]);
+    // The native helper serializes C float values as 9 significant decimal
+    // digits, which is sufficient for binary32 round-trip. Parse that value
+    // back to binary32 before comparing it with the JS Float32Array element;
+    // comparing the decimal JSON number as a binary64 value adds a spurious
+    // representation error and can reject identical float32 results.
+    const cFloat32 = Math.fround(expected[i]);
+    assert.equal(actual[i], cFloat32, label + '[' + i + '] JS=' +
+      actual[i] + ' C(float32)=' + cFloat32 + ' JSON=' + expected[i]);
   }
 }
 
@@ -82,11 +87,10 @@ for (const rate of [44100, 48000]) {
       assert.equal(js.maxLag, c.maxLag, 'maximum lag');
       assertFloat32ArrayClose(js.difference, c.difference, 'difference');
       assertFloat32ArrayClose(js.cmnd, c.cmnd, 'CMND');
-      assert.ok(Math.abs(js.rms - c.rms) <= 1.1e-7, 'RMS mismatch');
-      assert.ok(Math.abs(js.frequencyHz - c.frequencyHz) <= 1.1e-4,
-        'frequency mismatch JS=' + js.frequencyHz + ' C=' + c.frequencyHz);
-      assert.ok(Math.abs(js.confidence - c.confidence) <= 1.1e-7,
-        'confidence mismatch');
+      assert.equal(js.rms, Math.fround(c.rms), 'RMS float32 parity');
+      assert.equal(js.frequencyHz, Math.fround(c.frequencyHz),
+        'frequency float32 parity JS=' + js.frequencyHz + ' C=' + c.frequencyHz);
+      assert.equal(js.confidence, Math.fround(c.confidence), 'confidence float32 parity');
       assert.ok(js.bestLag > 0 && js.candidateLag > 0, 'lag selection diagnostics missing');
     });
   }
