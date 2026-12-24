@@ -58,7 +58,7 @@ int main(int argc, char **argv) {
             lag_estimate.frequency_hz < 0.0f ||
             lag_estimate.confidence < 0.0f ||
             lag_estimate.confidence > 1.0f) {
-            fprintf(stderr, "invalid lag-bounded estimate at frame %zu\\n", frames);
+            fprintf(stderr, "invalid lag-bounded estimate at frame %zu\n", frames);
             free(samples); return 9;
         }
         if (lag_ok && lag_estimate.voiced) lag_bounded_voiced++;
