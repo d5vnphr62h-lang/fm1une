@@ -51,6 +51,8 @@ jobs:
         run: python -m pip install --disable-pip-version-check jsonschema==4.23.0
       - name: Validate preset banks against JSON Schema
         run: python scripts/validate_preset_banks.py
+      - name: Test MIDI bridge, router and Auto Learn contracts
+        run: node --test web-player/tests/midi-protocol-contract.test.mjs web-player/tests/midi-learn-behaviour.test.mjs web-player/tests/midi-bridge.test.mjs web-player/tests/midi-router.test.mjs
       - name: Install Emscripten
         run: |
           sudo apt-get update
@@ -62,16 +64,8 @@ jobs:
           make BUILD_DIR=build-sanitize CFLAGS="-O1 -g -Wall -Wextra -Wpedantic -Werror -std=c11 -fsanitize=address,undefined -fno-omit-frame-pointer" test
       - name: Test WebAssembly parity
         run: node --test web-player/tests/wasm-parity.test.mjs
-      - name: Test MIDI protocol and 27-key contract
-        run: node --test web-player/tests/midi-protocol-contract.test.mjs
       - name: Test F0 detector, monitor safety and independent record bus
         run: node --test web-player/tests/f0-detector.test.mjs
-      - name: Test MIDI Auto Learn behaviour
-        run: node --test web-player/tests/midi-learn-behaviour.test.mjs
-      - name: Test native iOS MIDI bridge contract
-        run: node --test web-player/tests/midi-bridge.test.mjs
-      - name: Test source-aware MIDI router
-        run: node --test web-player/tests/midi-router.test.mjs
       - name: Test diagnostic console validators
         run: node --test web-player/tests/diag-console.test.mjs
       - name: Syntax-check diagnostic console
