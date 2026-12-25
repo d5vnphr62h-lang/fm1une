@@ -512,6 +512,16 @@ test('standalone lag-bounded YIN JS reference matches input validation and RMS g
   assert.equal(Processor.detectYinLagBounded(silence, 7000).voiced, false);
   assert.equal(Processor.detectYinLagBounded(new Int32Array(4096), 48000).voiced, false,
     'integer typed arrays must not be accepted as Float32 PCM');
+  const spoofedInt32 = new Int32Array(4096);
+  for (let i = 0; i < spoofedInt32.length; i++) {
+    spoofedInt32[i] = Math.round(1000 * Math.sin(2 * Math.PI * 220 * i / 48000));
+  }
+  Object.defineProperty(spoofedInt32, Symbol.toStringTag, { value: 'Float32Array' });
+  const spoofedResult = Processor.detectYinLagBounded(spoofedInt32, 48000);
+  assert.equal(spoofedResult.voiced, false,
+    'Symbol.toStringTag spoofing must not bypass the Float32 PCM contract');
+  assert.equal(spoofedResult.rms, 0,
+    'spoofed integer arrays must be rejected before sample analysis');
   assert.equal(Processor.detectYinLagBounded(silence, 0x100000000).voiced, false,
     'sample rate must fit the C uint32_t contract');
 
