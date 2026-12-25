@@ -37,9 +37,9 @@ test('the 27-key surface remains exclusively a musical keyboard', () => {
   assert.equal(black.length, 11, 'expected 11 black keys');
   assert.equal(new Set([...white, ...black]).size, 27, 'all 27 MIDI note numbers must be unique');
 
-  assert.match(app, /midiOutput\.send\(\[0x90\|MIDI_CHANNEL,note,100\]\)/,
+  assert.match(app, /sendMidiMessage\(\[0x90\|MIDI_CHANNEL,note,100\]\)/,
     'UI key-down must send Note On');
-  assert.match(app, /midiOutput\.send\(\[0x80\|MIDI_CHANNEL,entry\.note,0\]\)/,
+  assert.match(app, /sendMidiMessage\(\[0x80\|MIDI_CHANNEL,entry\.note,0\]\)/,
     'UI key-up must send matching Note Off');
   assert.match(app, /function bindKey\(button,baseNote\)/,
     'each key must be bound through the musical note handler');
@@ -69,12 +69,11 @@ test('inbound MIDI updates state without calling the outbound CC sender', () => 
   assert.ok(start >= 0 && end > start, 'MIDI message handler boundaries missing');
   const handler = app.slice(start, end);
   assert.match(handler, /if\(channel!==MIDI_CHANNEL\)return/);
-  assert.match(handler, /if\(kind===0xB0\)/);
+  assert.match(handler, /message\.type==='cc'/);
   assert.match(handler, /el\.value=String\(value\);syncControls\(\)/);
   assert.doesNotMatch(handler, /sendCc\(/,
     'inbound CC handling must not echo the same update through sendCc');
 
-  // Current limitation: inbound note ownership is keyed by channel + note,
-  // not by physical source-port identity.
-  assert.match(handler, /'midi:'\+channel\+':'\+data1/);
+  // Input note ownership is keyed by source port + channel + note.
+  assert.match(handler, /'midi:'\+port\+':'\+channel\+':'\+data1/);
 });
