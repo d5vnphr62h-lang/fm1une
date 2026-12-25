@@ -262,5 +262,27 @@ int main(void)
     assert(fm1_fw_runtime_process_block(&runtime, NULL, block_output, 1u,
                                         &block, NULL, NULL, NULL) == 0);
 
+    /* Null runtime/configuration must fail closed without touching output. */
+    for (unsigned i = 0u; i < 8u; ++i) block_output[i] = 321.0f;
+    assert(fm1_fw_runtime_process_block(NULL, block_input, block_output,
+                                        8u, &block, NULL, NULL, NULL) == 0);
+    for (unsigned i = 0u; i < 8u; ++i) assert(block_output[i] == 321.0f);
+    assert(fm1_fw_runtime_process_block(&runtime, block_input, block_output,
+                                        8u, NULL, NULL, NULL, NULL) == 0);
+    for (unsigned i = 0u; i < 8u; ++i) assert(block_output[i] == 321.0f);
+
+    /* Non-finite ingress samples are sanitized before DSP and output. */
+    block.flags = 0u;
+    block_input[0] = NAN;
+    block_input[1] = INFINITY;
+    block_input[2] = -INFINITY;
+    block_input[3] = 0.25f;
+    assert(fm1_fw_runtime_process_block(&runtime, block_input, block_output,
+                                        4u, &block, NULL, NULL, NULL) == 1);
+    assert(block_output[0] == 0.0f);
+    assert(block_output[1] == 0.0f);
+    assert(block_output[2] == 0.0f);
+    assert(block_output[3] == 0.25f);
+
     return 0;
 }
