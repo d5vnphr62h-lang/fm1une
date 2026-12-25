@@ -239,3 +239,25 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .keybed-inner .white-key.active{background:linear-gradient(180deg,#e2a36f,#c47a42 85%,#8c5734);transform:translateY(2px)}
 .keybed-inner .black-key.active{background:linear-gradient(180deg,#e2a36f,#c47a42 85%,#8c5734);transform:translateX(-50%) translateY(2px)}
 .keybed-inner .key-dot{position:absolute;top:104px;width:5px;height:5px;border-radius:50%;background:#c6ccd4;transform:translateX(-50%);pointer-events:none}
+
+
+/* Compact MIDI routing popover for explicit FM-1 IN/OUT selection. */
+.media-strip{position:relative;z-index:5}
+.midi-port-panel[hidden]{display:none}
+.midi-port-panel{
+  position:absolute;right:110px;top:calc(100% + 6px);z-index:30;
+  display:grid;grid-template-columns:1fr 1fr;gap:8px;
+  width:min(420px,calc(100vw - 32px));padding:10px;
+  border:1px solid #68788a;border-radius:7px;
+  background:linear-gradient(180deg,#303945,#171c22);
+  box-shadow:0 10px 24px #000b;
+}
+.midi-port-panel label{display:flex;flex-direction:column;gap:4px;color:#d7c3a9;font-size:9px;letter-spacing:.08em}
+.midi-port-panel select{width:100%;min-width:0;height:26px;padding:3px 5px;border:1px solid #546c86;border-radius:4px;background:#11161c;color:#eceef0;font-size:10px}
+#midi-port-hint{grid-column:1/-1;margin:0;color:#aab4bf;font-size:9px}
+.state-controls input[type=range]{display:none}
+@media(max-width:700px){.midi-port-panel{right:4px;grid-template-columns:1fr}.midi-port-panel label{font-size:8px}}
+
+/* Diagnostics are a collapsible overlay; the DIAG trigger remains in the media strip. */
+.output-route-note strong{font-size:10px;font-weight:800;letter-spacing:.06em;color:var(--ivory)}
+#diag-toggle{border-color:#9b744e;color:#f0d2b2}

@@ -75,6 +75,7 @@ export class Fm1DiagnosticConsole {
     this.workletModuleLoaded = false;
     this.activeSources = new Set();
     this.activeStreams = new Set();
+    this.startOpen = false;
   }
 
   mount() {
@@ -87,7 +88,7 @@ export class Fm1DiagnosticConsole {
       'position:fixed;left:8px;right:8px;bottom:8px;z-index:99999;',
       'background:#0e1116;color:#e6edf3;border:1px solid #30363d;border-radius:10px;',
       'padding:10px;font:12px/1.35 ui-monospace,SFMono-Regular,Menlo,monospace;',
-      'max-height:52vh;display:flex;flex-direction:column;gap:8px;',
+      'max-height:34vh;display:flex;flex-direction:column;gap:8px;',
       'padding-bottom:max(10px,env(safe-area-inset-bottom));'
     ].join('');
 
@@ -110,7 +111,8 @@ export class Fm1DiagnosticConsole {
     addBtn('440 Hz Tone', () => this.testTone());
     addBtn('Mic RMS', () => this.testMic());
     addBtn('Copy Log', () => this.copyLog());
-    addBtn('Close', () => this.unmount());
+    addBtn('Prepare GitHub report', () => this.prepareGitHubReport());
+    addBtn('Hide', () => this.hide());
 
     this.fileInput = document.createElement('input');
     this.fileInput.type = 'file';
@@ -130,16 +132,26 @@ export class Fm1DiagnosticConsole {
     el.append(bar, this.logEl);
     this.container.appendChild(el);
     this.root = el;
+    this.root.hidden = !this.startOpen;
+    this.root.style.display = this.startOpen ? 'flex' : 'none';
     this._render();
     return el;
   }
 
   log(tag, ok, message) {
     const ts = new Date().toISOString().slice(11, 23);
-    this.logs.push(`${ts} [${ok ? 'OK' : 'ERR'}] ${tag}: ${message}`);
+    const safeTag = String(tag).replace(/[^A-Z0-9 _.-]/gi, '').slice(0, 32);
+    const safeMessage = String(message).replace(/(Bearer|token|password|authorization)\s*[:=]\s*\S+/gi, '$1=[redacted]').replace(/https?:\/\/[^\s?]+\?[^\s]+/gi, '[URL with query redacted]').slice(0, 500);
+    this.logs.push(`${ts} [${ok ? 'OK' : 'ERR'}] ${safeTag}: ${safeMessage}`);
     if (this.logs.length > 120) this.logs.shift();
     this._render();
   }
+
+  event(tag, ok = true, detail = '') { this.log(tag, ok, detail); }
+
+  show() { if (!this.root) this.mount(); this.root.hidden = false; this.root.style.display = 'flex'; }
+  hide() { if (this.root) { this.root.hidden = true; this.root.style.display = 'none'; } }
+  toggle() { if (!this.root) this.mount(); if (this.root.hidden) this.show(); else this.hide(); }
 
   _render() {
     if (!this.logEl) return;
@@ -170,11 +182,11 @@ export class Fm1DiagnosticConsole {
     const snapshot = this.controller?.getSnapshot?.() ?? null;
     const sessionType = navigator.audioSession?.type ?? 'n/a';
     const secure = Boolean(window.isSecureContext);
-    const route = `session=${sessionType} baseLatency=${snapshot?.baseLatency ?? this.testCtx?.baseLatency ?? 'n/a'} outputLatency=${snapshot?.outputLatency ?? this.testCtx?.outputLatency ?? 'n/a'} routeSelection=${snapshot?.outputRoute ?? 'browser/system'}`;
+    const route = `session=${sessionType} baseLatency=${snapshot?.baseLatency ?? 'n/a'} outputLatency=${snapshot?.outputLatency ?? 'n/a'} routeSelection=${snapshot?.outputRoute ?? 'browser/system'}`;
     this.log('ENV', secure, `secure=${secure} ${route}`);
     if (snapshot) {
       this.log('LIVE_APP', true,
-        `running=${Boolean(snapshot.running)} ctx=${snapshot.audioContextState || 'none'} sr=${snapshot.sampleRate || '-'} worklet=${Boolean(snapshot.workletConnected)} source=${snapshot.sourceMode || '-'} monitor=${snapshot.monitorEnabled ?? '-'} bypass=${snapshot.bypass ?? '-'} rms=${Number(snapshot.rms || 0).toFixed(5)}`);
+        `running=${Boolean(snapshot.running)} ctx=${snapshot.audioContextState || 'none'} sr=${snapshot.sampleRate || '-'} worklet=${Boolean(snapshot.workletConnected)} dsp=${snapshot.dspMode || 'unknown'} source=${snapshot.sourceMode || '-'} monitor=${snapshot.monitorEnabled ?? '-'} output=${snapshot.outputConnected ?? '-'} f0=${snapshot.f0Hz || 0} target=${snapshot.pitchTargetMidi ?? '-'} confidence=${Number(snapshot.pitchConfidence || 0).toFixed(2)} ratio=${Number(snapshot.correctionRatio || 1).toFixed(4)} rms=${Number(snapshot.rms || 0).toFixed(5)}`);
     } else {
       this.log('LIVE_APP', false, 'Geen live-app snapshot gekoppeld');
     }
@@ -199,7 +211,8 @@ export class Fm1DiagnosticConsole {
   }
 
   async checkWorklet() {
-    const ctx = await this._ensureTestCtx();
+    const ctx = this.controller?.getAudioContext?.() || await this._ensureTestCtx();
+    if (!ctx.audioWorklet) { this.log('ADD_MODULE', false, 'AudioWorklet ontbreekt in de actieve browsercontext'); return; }
     if (!this.workletUrl) {
       this.log('WORKLET', false, 'Geen workletUrl opgegeven');
       return;
@@ -220,7 +233,7 @@ export class Fm1DiagnosticConsole {
       await ctx.audioWorklet.addModule(url);
       this.workletModuleLoaded = true;
     }
-    this.log('ADD_MODULE', true, 'addModule geslaagd op geïsoleerde diagnostische context');
+    this.log('ADD_MODULE', true, `addModule geslaagd op ${this.controller?.getAudioContext?.() === ctx ? 'actieve WebPlayer-context' : 'diagnostische context'}`);
   }
 
   async checkPresets() {
@@ -250,7 +263,8 @@ export class Fm1DiagnosticConsole {
   }
 
   async testTone() {
-    const ctx = await this._ensureTestCtx();
+    const ctx = this.controller?.getAudioContext?.() || await this._ensureTestCtx();
+    if (ctx.state === 'suspended') await ctx.resume();
     const oscillator = ctx.createOscillator();
     const gain = ctx.createGain();
     oscillator.frequency.value = 440;
@@ -263,11 +277,12 @@ export class Fm1DiagnosticConsole {
     this.activeSources.add(oscillator);
     oscillator.start();
     oscillator.stop(ctx.currentTime + 0.35);
-    this.log('TONE', true, `440 Hz / 350 ms aangevraagd (state=${ctx.state}, sr=${ctx.sampleRate}); controleer hoorbaarheid via de gekozen iOS-uitgang`);
+    this.log('TONE', true, `440 Hz / 350 ms naar AudioContext.destination gestuurd (state=${ctx.state}, sr=${ctx.sampleRate}); systeem/OS bepaalt de fysieke uitgang`);
   }
 
   async testFileDecode(file) {
-    const ctx = await this._ensureTestCtx();
+    const ctx = this.controller?.getAudioContext?.() || await this._ensureTestCtx();
+    if (ctx.state === 'suspended') await ctx.resume();
     const audioBuffer = await ctx.decodeAudioData(await file.arrayBuffer());
     const source = ctx.createBufferSource();
     const gain = ctx.createGain();
@@ -281,10 +296,15 @@ export class Fm1DiagnosticConsole {
     this.activeSources.add(source);
     source.start();
     source.stop(ctx.currentTime + Math.min(1.2, Math.max(0.1, audioBuffer.duration)));
-    this.log('FILE', true, `${file.name} ch=${audioBuffer.numberOfChannels} dur=${audioBuffer.duration.toFixed(2)}s sr=${audioBuffer.sampleRate}`);
+    this.log('FILE', true, `selected audio file decoded; ch=${audioBuffer.numberOfChannels} dur=${audioBuffer.duration.toFixed(2)}s sr=${audioBuffer.sampleRate}; filename omitted`);
   }
 
   async testMic() {
+    const live = this.controller?.getSnapshot?.();
+    if (live?.running) {
+      this.log('MIC_LIVE', Number(live.rms || 0) > 1e-5, `bestaande WebPlayer-input rms=${Number(live.rms || 0).toFixed(6)} peak=${Number(live.peak || 0).toFixed(5)} f0=${live.f0Hz || 0}Hz; geen tweede microfoonsessie gestart`);
+      return;
+    }
     const ctx = await this._ensureTestCtx();
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('getUserMedia niet beschikbaar');
     let stream;
@@ -322,6 +342,21 @@ export class Fm1DiagnosticConsole {
     }
   }
 
+  async prepareGitHubReport() {
+    const snapshot = this.controller?.getSnapshot?.() ?? {};
+    const report = [
+      'FM1UNE WebPlayer diagnostic report (user-reviewed; no audio data)',
+      `Platform: ${snapshot.platform || 'unknown'}; secure=${Boolean(window.isSecureContext)} audioContext=${Boolean(snapshot.hasAudioContext)} worklet=${Boolean(snapshot.hasAudioWorklet)} getUserMedia=${Boolean(snapshot.hasGetUserMedia)} webMIDI=${Boolean(snapshot.hasWebMidi)}`,
+      `Audio: running=${Boolean(snapshot.running)} context=${snapshot.audioContextState || 'none'} sampleRate=${snapshot.sampleRate || 'n/a'} worklet=${Boolean(snapshot.workletConnected)} dsp=${snapshot.dspMode || 'unknown'} monitor=${Boolean(snapshot.monitorEnabled)} output=${Boolean(snapshot.outputConnected)}`,
+      `Pitch: f0=${snapshot.f0Hz || 0} target=${snapshot.pitchTargetMidi ?? 'n/a'} confidence=${Number(snapshot.pitchConfidence || 0).toFixed(2)} ratio=${Number(snapshot.correctionRatio || 1).toFixed(4)}`,
+      `MIDI: api=${Boolean(snapshot.hasWebMidi)} input=${Boolean(snapshot.midiInputConnected)} output=${Boolean(snapshot.midiOutputConnected)} inPorts=${snapshot.midiInputCount ?? 'n/a'} outPorts=${snapshot.midiOutputCount ?? 'n/a'}`,
+      '', 'Event log:', this.logs.slice(-40).join('\n')
+    ].join('\n').slice(0, 4500);
+    const url = 'https://github.com/d5vnphr62h-lang/fm1une/issues/new?' + new URLSearchParams({title:'WebPlayer diagnostic report',body:report}).toString();
+    this.log('GITHUB_DRAFT', true, 'Opent een vooraf ingevuld issue; controleer en verstuur pas op GitHub. Alleen technische status en maximaal 40 logregels; geen audio of bestanden.');
+    window.open(url, '_blank', 'noopener,noreferrer');
+  }
+
   async copyLog() {
     const text = this.logs.join('\n');
     if (!text) {
@@ -339,7 +374,13 @@ export class Fm1DiagnosticConsole {
   async runAll() {
     // Unlock/resume synchronously from the Run All click before any network await.
     try {
-      await this._ensureTestCtx();
+      const activeContext = this.controller?.getAudioContext?.();
+      if (activeContext) {
+        if (activeContext.state === 'suspended') await activeContext.resume();
+        if (activeContext.state !== 'running') throw new Error(`Actieve WebPlayer AudioContext niet actief: ${activeContext.state}`);
+      } else {
+        await this._ensureTestCtx();
+      }
     } catch (error) {
       this.log('AUDIO_CONTEXT', false, `${error?.name || 'Error'}: ${error?.message || String(error)}`);
     }
@@ -347,7 +388,11 @@ export class Fm1DiagnosticConsole {
     await this._runSafe('Worklet/MIME', () => this.checkWorklet());
     await this._runSafe('Presets', () => this.checkPresets());
     await this._runSafe('Tone', () => this.testTone());
-    await this._runSafe('Mic RMS', () => this.testMic());
+    if (this.controller?.getSnapshot?.()?.running) {
+      await this._runSafe('Live Mic RMS', () => this.testMic());
+    } else {
+      this.log('MIC_TEST_SKIPPED', true, 'geen actieve WebPlayer-input; gebruik de afzonderlijke Mic RMS-knop om bewust een microfoontest te starten');
+    }
   }
 
   async unmount() {

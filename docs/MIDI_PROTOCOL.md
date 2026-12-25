@@ -1,51 +1,68 @@
-# MIDI control protocol (proposal v0)
+# FM1UNE MIDI control protocol (proposal v1)
 
-This is a proposed project-level mapping, not a claim about stock FM-1 firmware or GarageBand behavior. Keep the mapping versioned and configurable.
+This is a **project-level proposed mapping**, not a claim about stock M-VAVE FM-1 firmware, its factory CC assignments, or GarageBand behavior. The physical FM-1's outgoing CC numbers still need to be observed on hardware and may require a configurable remap. Do not treat this proposal as a verified stock-device contract.
 
-## Transport
+## Transport and channel
 
-- USB-MIDI 1.0: preferred wired control path where the FM-1 USB implementation supports it.
-- BLE-MIDI: optional wireless path; platform support and reconnection behavior must be tested.
-- MIDI carries control and musical metadata. It does not carry the microphone audio stream.
+- USB-MIDI 1.0 is the preferred wired control path where the FM-1 exposes a class-compliant MIDI port.
+- BLE-MIDI is optional; Android pairing, reconnection, and browser exposure require physical testing.
+- MIDI carries note/control data, not microphone audio.
+- The current browser prototype uses MIDI channel 1 only (status nibble 0). Other channels are ignored.
+- MIDI IN and MIDI OUT are selected independently in the PORTS panel. The browser does not automatically select the first device.
+- MIDI Target is enabled by default. Incoming Note On/Off from the selected input controls the pitch target. Disable MIDI Target on the NOTES page to ignore incoming note targets.
 
-## Channel
+## Project CC map
 
-The browser prototype sends and accepts Control Change messages on MIDI channel 1 only (status nibble 0). Other channels are ignored on input. Explicit channel selection is not implemented.
+| CC | Parameter | Range / encoding | Status |
+|---:|---|---|---|
+| 20 | Key / root | 0–11 | Existing mapping |
+| 21 | Scale | 0–2 | Existing subset |
+| 22 | Retune | 0–127 | Existing |
+| 23 | Pitch Window | 0–127 | Existing |
+| 24 | Sustain | 0–127 | Existing |
+| 25 | Vibrato depth | 0–127 | Existing |
+| 26 | Reserved | — | Not used by this extension |
+| 27 | Input gain | 0–127 | Existing |
+| 28 | Output level | 0–127 | Existing |
+| 29 | Bypass | 0–1 | Existing |
+| 40 | Source Range | 0–3 | Proposed extension |
+| 41 | Pitch Tracking | 0–100 normalized | Proposed extension |
+| 42 | Detune | -100…+100 cents normalized | Proposed extension |
+| 43 | Octave Link | 0/1 | Proposed extension |
+| 44 | Transpose | -12…+12 semitones normalized | Proposed extension |
+| 45 | Formant Shift | -12…+12 semitones normalized | Host plan only |
+| 46 | Vocal Tract | 50…190% normalized | Host plan only |
+| 47 | Tone Link | 0/1 | Host plan only |
+| 48 | Vibrato Depth | -12…+12 semitones normalized | Host plan only |
+| 49 | Vibrato Delay | 0…2000 ms normalized | Host plan only |
+| 50 | Vibrato Attack | 0…2000 ms normalized | Host plan only |
+| 51 | Keep Natural | 0/1 | Host plan only |
+| 52 | Pitch-class Bypass Mask | 0…4095 mapped to 0…127 | Browser pitch path |
+| 53 | MIDI Target | 0/1 | Browser note target |
+| 54 | Harmony Voices | 0…4 | Host plan only |
+| 55 | Selected Harmony Voice Interval | -24…+24 semitones normalized | Host plan only |
+| 56 | Selected Harmony Voice Level | 0…127 | Host plan only |
+| 57 | Selected Harmony Voice Pan | -64…+63 normalized | Host plan only |
+| 58 | Pitch Profile | 0 = Smooth, 127 = Edge | Browser pitch path |
+| 59 | Latency Profile | 0 = Live, 64 = Low, 127 = Quality | Host planning only |
+| 60 | Voice Effect | 0–2 | Existing effect selector |
+| 61 | Bypass Note Select | 0–127 MIDI note | Proposed extension; paired with CC 62 |
+| 62 | Bypass Note State | 0 = off, 127 = on | Proposed extension; applies CC 61 to the selected note or pitch class according to Octave Link |
 
-## Control-change map
+For CC 55–57, SELECT chooses which of the four harmony slots receives the control update. The 7-bit CC ranges are converted to the semantic ranges shown above. On the NOTES page, SELECT toggles bypass for the currently held target note. The browser emits CC 61 (note number) followed by CC 62 (bypass state); when Octave Link is enabled this changes the entire pitch class, otherwise it changes only that MIDI note.
 
-| CC | Parameter | Range | Status in browser prototype 0.1 |
-|---:|---|---:|---|
-| 20 | Key/root | 0–11 | Implemented; key selector only |
-| 21 | Scale preset | 0–2 | Implemented subset: Major, Minor, Chromatic |
-| 22 | Retune | 0–127 | Implemented |
-| 23 | Flex | 0–127 | Implemented |
-| 24 | Humanize | 0–127 | Implemented |
-| 25 | Vibrato depth | 0–127 | Implemented |
-| 26 | Formant mode | 0–3 | Proposed only; not implemented |
-| 27 | Input gain | 0–127 | Control metadata only; no audio gain stage |
-| 28 | Output level | 0–127 | Control metadata only; no audio output stage |
-| 29 | Bypass | 0–1 | Outbound only; no DSP bypass or inbound UI sync |
-| 30 | Preset | 0–15 | Proposed only; not implemented |
+## Note and port behavior
 
-The 27-key on-screen keyboard sends MIDI Note On on pointer-down and the matching Note Off on pointer-up/cancel (channel 1, velocity 100). These notes are currently control events only; the WebPlayer stores the most recently held note as a target selection, but the AudioWorklet does not yet apply pitch correction. This target-note path is separate from CC key/scale quantization.
+- The virtual 27-key keyboard remains musical input and sends matching Note On/Off events.
+- Incoming notes from the selected MIDI input become pitch targets when MIDI Target is enabled.
+- Incoming supported CC messages update the corresponding UI controls. They are not echoed automatically.
+- If the selected input and output share the same port ID, recent identical transmitted messages are filtered to reduce MIDI echo loops.
+- Changing or disconnecting a selected input releases notes owned by that input. Changing the output sends All Notes Off (CC 123) to the old output and resynchronizes the newly selected output.
 
-## Bidirectional state
+## DSP and compatibility boundary
 
-- The prototype sends its implemented parameter snapshot after connection, if an output port exists.
-- Incoming supported CCs on channel 1 update corresponding UI controls without echoing the update.
-- This is not robust multi-device origin tracking. Repeated identical CC values are deduplicated per controller; rapid multi-source arbitration is not implemented.
-- The prototype automatically selects the first available output and listens to all available inputs. There is no port chooser.
-- A zero-input/zero-output state is reported as NO MIDI PORTS.
+Source Range, Pitch Tracking, Detune, Transpose, Smooth/Edge response, octave-linked pitch-class bypass, and individual MIDI-note bypass are connected to the browser AudioWorklet. The portable C11 runtime has corresponding pitch-profile configuration and processing hooks.
 
-## SysEx (optional future extension)
+Formant Shift, Vocal Tract, Tone Link, vibrato shaping, and Harmony Stack currently produce host-side parameter plans only; they are not yet audible processing.
 
-Reserve a manufacturer-independent project message envelope only after selecting a legal project ID strategy. Include protocol version, message type, payload length, and checksum. Do not impersonate Antares or M-VAVE manufacturer IDs. No SysEx handshake is implemented in 0.1.
-
-## Future proposal (not implemented)
-
-The full project mapping may reserve CC 26 for formant mode and CC 30 for preset selection. A configurable channel and explicit port selection may be added after host compatibility testing. Do not treat this proposal as an implemented contract.
-
-## Implementation boundary
-
-The current browser prototype includes AudioWorklet capture/metering and a provisional YIN-based fundamental-frequency estimator for a 65–1000 Hz range. It does not yet include a pitch shifter or completed vocal DSP. BLE-MIDI-specific behavior and standalone FM-1 firmware remain unverified/unimplemented. Microphone access is used for analysis and an explicitly gated monitor path.
+The proposed extension CC numbers must be compared with the actual FM-1's MIDI output before claiming direct factory-firmware compatibility. A future firmware mapping should use this table only after confirming the hardware's available CC/control routing.

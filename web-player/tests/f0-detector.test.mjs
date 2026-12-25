@@ -53,6 +53,7 @@ function feedTone(processor, hz, sampleCount = 8192, rate = 48000) {
 for (const hz of [110, 220, 440, 880]) {
   test('YIN estimates ' + hz + ' Hz sine within 1%', () => {
     const processor = createProcessor();
+    if (hz === 880) processor.port.onmessage({data:{type:'params',version:1,pitchInputType:3}});
     const result = feedTone(processor, hz);
     assert.ok(result && result.f0Hz > 0, 'expected voiced pitch result');
     assert.ok(Math.abs(result.f0Hz - hz) / hz < 0.01,
@@ -60,6 +61,101 @@ for (const hz of [110, 220, 440, 880]) {
     assert.ok(result.confidence > 0.8);
   });
 }
+
+
+test('selected source range bounds the detector search window',()=>{
+  const high=createProcessor();
+  high.port.onmessage({data:{type:'params',version:1,pitchInputType:0,pitchTracking:50}});
+  const rejected=feedTone(high,110);
+  assert.equal(rejected.f0Hz,0,'110 Hz is outside the high voice range');
+
+  const low=createProcessor();
+  low.port.onmessage({data:{type:'params',version:1,pitchInputType:2,pitchTracking:50}});
+  const accepted=feedTone(low,80);
+  assert.ok(accepted.f0Hz>0 && Math.abs(accepted.f0Hz-80)<1,'80 Hz should be accepted in the low voice range');
+});
+
+test('detune shifts the target reference independently of retune and flex',()=>{
+  const processor=createProcessor();
+  processor.port.onmessage({data:{
+    type:'params',version:1,mode:'scale',activeTargetMidi:null,
+    rootPc:0,scaleMask:0xAB5,retune:0,flex:0,
+    pitchDetuneCents:50,inputGain:127,outputLevel:127,
+    gateThreshold:0,compThreshold:127,compRatio:0,compMakeup:0,
+    monitorEnabled:false,bypass:false
+  }});
+  feedTone(processor,440);
+  assert.ok(processor.pitchRatioTarget>1.028 && processor.pitchRatioTarget<1.031,
+    '50 cents should produce an independent +50 cent ratio');
+});
+
+test('octave-linked pitch-class bypass leaves matching notes uncorrected',()=>{
+  const processor=createProcessor();
+  processor.port.onmessage({data:{
+    type:'params',version:1,mode:'scale',activeTargetMidi:null,
+    rootPc:0,scaleMask:0xAB5,retune:0,flex:0,
+    pitchBypassMask:1<<1,pitchOctaveLink:true,
+    inputGain:127,outputLevel:127,gateThreshold:0,
+    compThreshold:127,compRatio:0,compMakeup:0,
+    monitorEnabled:false,bypass:false
+  }});
+  feedTone(processor,277.18);
+  assert.ok(Math.abs(processor.pitchRatioTarget-1)<0.002,'C-sharp pitch class should bypass in every octave');
+});
+
+test('individual note bypass affects one MIDI note when octave link is off',()=>{
+  const oneNote=createProcessor();
+  const noteMask=new Array(16).fill(0);
+  noteMask[7]=1<<5; // MIDI note 61 only
+  oneNote.port.onmessage({data:{
+    type:'params',version:1,mode:'scale',activeTargetMidi:null,
+    rootPc:0,scaleMask:0xAB5,retune:0,flex:0,
+    pitchOctaveLink:false,pitchBypassMask:0,pitchNoteBypassMask:noteMask,
+    inputGain:127,outputLevel:127,gateThreshold:0,
+    compThreshold:127,compRatio:0,compMakeup:0,
+    monitorEnabled:false,bypass:false
+  }});
+  feedTone(oneNote,277.18);
+  assert.ok(Math.abs(oneNote.pitchRatioTarget-1)<0.002,'MIDI 61 should bypass');
+
+  const octave=createProcessor();
+  octave.port.onmessage({data:{
+    type:'params',version:1,mode:'scale',activeTargetMidi:null,
+    rootPc:0,scaleMask:0xAB5,retune:0,flex:0,
+    pitchOctaveLink:false,pitchBypassMask:0,pitchNoteBypassMask:noteMask,
+    inputGain:127,outputLevel:127,gateThreshold:0,
+    compThreshold:127,compRatio:0,compMakeup:0,
+    monitorEnabled:false,bypass:false
+  }});
+  feedTone(octave,554.37);
+  assert.ok(octave.pitchRatioTarget<0.99,'MIDI 73 must remain correctable');
+});
+
+test('Edge profile ignores transpose while Smooth applies it',()=>{
+  const edge=createProcessor();
+  edge.port.onmessage({data:{
+    type:'params',version:1,mode:'scale',activeTargetMidi:null,
+    rootPc:0,scaleMask:0xAB5,retune:0,flex:0,
+    pitchMode:'edge',voiceTranspose:12,pitchDetuneCents:0,
+    inputGain:127,outputLevel:127,gateThreshold:0,
+    compThreshold:127,compRatio:0,compMakeup:0,
+    monitorEnabled:false,bypass:false
+  }});
+  const result=feedTone(edge,440);
+  assert.equal(result.targetMidi,69,'Edge profile must not transpose');
+
+  const smooth=createProcessor();
+  smooth.port.onmessage({data:{
+    type:'params',version:1,mode:'scale',activeTargetMidi:null,
+    rootPc:0,scaleMask:0xAB5,retune:0,flex:0,
+    pitchMode:'smooth',voiceTranspose:12,pitchDetuneCents:0,
+    inputGain:127,outputLevel:127,gateThreshold:0,
+    compThreshold:127,compRatio:0,compMakeup:0,
+    monitorEnabled:false,bypass:false
+  }});
+  const smoothResult=feedTone(smooth,440);
+  assert.equal(smoothResult.targetMidi,81,'Smooth profile should apply transpose');
+});
 
 test('silence is reported as unvoiced', () => {
   const processor = createProcessor();
