@@ -171,6 +171,14 @@ for (const rate of [44100, 48000]) {
     const tone220 = makeFrame(rate, { f0: 220, amplitude: 0.35 });
     const tone440 = makeFrame(rate, { f0: 440, amplitude: 0.30 });
     const silence = new Float32Array(4096);
+    const noise = new Float32Array(4096);
+    let noiseState = 0x13579bdf;
+    for (let i = 0; i < noise.length; i++) {
+      noiseState ^= noiseState << 13;
+      noiseState ^= noiseState >>> 17;
+      noiseState ^= noiseState << 5;
+      noise[i] = Math.fround(0.20 * (((noiseState >>> 8) / 8388607.5) - 1));
+    }
 
     const initial = capture(tone220);
     assert.ok(initial.confidence >= 0.72, '220 Hz fixture must cross WASM guard entry confidence');
@@ -183,11 +191,17 @@ for (const rate of [44100, 48000]) {
     assert.ok(Math.abs(jump2.f0Hz - 220) <= 8, 'second octave jump must retain prior pitch');
     assert.ok(Math.abs(jump3.f0Hz - 440) <= 12, 'third consistent octave jump must be admitted');
 
+    const noisy = capture(noise);
+    assert.equal(noisy.f0Hz, 0, 'broadband noise must clear WASM guard voicing');
+    const reenteredAfterNoise = capture(tone440);
+    assert.ok(Math.abs(reenteredAfterNoise.f0Hz - 440) <= 12,
+      'new voiced signal must re-enter after broadband noise without stale pitch state');
+
     const silent = capture(silence);
     assert.equal(silent.f0Hz, 0, 'silence must immediately clear WASM guard voicing');
-    const reentered = capture(tone440);
-    assert.ok(Math.abs(reentered.f0Hz - 440) <= 12,
-      'new voiced signal must re-enter after silence without stale 220 Hz state');
+    const reenteredAfterSilence = capture(tone440);
+    assert.ok(Math.abs(reenteredAfterSilence.f0Hz - 440) <= 12,
+      'new voiced signal must re-enter after silence without stale pitch state');
   });
 }
 test('active AudioWorklet sequential frame recovery and stale-state reset at 48000', () => {
