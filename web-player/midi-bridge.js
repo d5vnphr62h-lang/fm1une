@@ -74,6 +74,7 @@ function createNativeAccess(windowRef, timeoutMs) {
     onstatechange: null,
     sysexEnabled: false,
     close() {
+      try { handler.postMessage({ version: BRIDGE_VERSION, type: 'close' }); } catch {}
       closed = true;
       for (const entry of pending.values()) {
         clearTimeout(entry.timer);
@@ -81,7 +82,6 @@ function createNativeAccess(windowRef, timeoutMs) {
       }
       pending.clear();
       if (windowRef.fm1MidiBridge?.receive === receive) delete windowRef.fm1MidiBridge;
-      try { postMessage({ version: BRIDGE_VERSION, type: 'close' }); } catch {}
     }
   };
 
@@ -118,19 +118,27 @@ function createNativeAccess(windowRef, timeoutMs) {
       return;
     }
     if (message.type === 'portsChanged') {
-      const before = new Map([...inputs, ...outputs]);
+      const before = new Map([
+        ...[...inputs].map(([id, port]) => ['input:' + id, { port, state: port.state }]),
+        ...[...outputs].map(([id, port]) => ['output:' + id, { port, state: port.state }])
+      ]);
       updatePorts(inputs, message.inputs, 'input');
       updatePorts(outputs, message.outputs, 'output');
-      const after = new Map([...inputs, ...outputs]);
-      for (const [id, port] of before) {
-        if (!after.has(id)) port.state = 'disconnected';
-        if (!after.has(id) || port.state === 'disconnected') {
+      const after = new Map([
+        ...[...inputs].map(([id, port]) => ['input:' + id, port]),
+        ...[...outputs].map(([id, port]) => ['output:' + id, port])
+      ]);
+      for (const [key, previous] of before) {
+        const current = after.get(key);
+        if (!current || previous.state !== current.state) {
+          const port = current || previous.port;
+          if (!current) port.state = 'disconnected';
           stateHandler?.({ port, type: 'statechange' });
           access.onstatechange?.({ port, type: 'statechange' });
         }
       }
-      for (const [id, port] of after) {
-        if (!before.has(id) || before.get(id).state !== port.state) {
+      for (const [key, port] of after) {
+        if (!before.has(key)) {
           stateHandler?.({ port, type: 'statechange' });
           access.onstatechange?.({ port, type: 'statechange' });
         }
