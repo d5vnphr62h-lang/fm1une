@@ -1,0 +1,161 @@
+const ECHO_WINDOW_MS = 120;
+
+function bytesOf(data) {
+  if (!data || typeof data.length !== 'number' || data.length < 1 || data.length > 3) return null;
+  const bytes = Array.from(data);
+  return bytes.every(value => Number.isInteger(value) && value >= 0 && value <= 255) ? bytes : null;
+}
+
+function portId(port) {
+  return String(port?.id || port?.name || 'unknown-midi-port');
+}
+
+function fingerprint(bytes) {
+  return bytes.join(',');
+}
+
+export function createMidiRouter({ onEvent = () => {}, onPortLost = () => {},
+  now = () => Date.now(), echoWindowMs = ECHO_WINDOW_MS } = {}) {
+  const inputs = new Map();
+  const outputs = new Map();
+  const held = new Map();
+  const echoLedger = new Map();
+  let disposed = false;
+
+  function pruneEchoes(time) {
+    for (const [key, entries] of echoLedger) {
+      const fresh = entries.filter(entry => time - entry.time <= echoWindowMs);
+      if (fresh.length) echoLedger.set(key, fresh);
+      else echoLedger.delete(key);
+    }
+  }
+
+  function consumeEcho(sourceGroupId, bytes, time) {
+    if (!sourceGroupId) return false;
+    pruneEchoes(time);
+    const key = sourceGroupId + '|' + fingerprint(bytes);
+    const entries = echoLedger.get(key);
+    if (!entries?.length) return false;
+    entries.shift();
+    if (!entries.length) echoLedger.delete(key);
+    return true;
+  }
+
+  function handleMessage(event) {
+    if (disposed) return;
+    const bytes = bytesOf(event?.data);
+    if (!bytes) return;
+    const status = bytes[0];
+    if (status < 0x80 || status >= 0xF0) return;
+    const kind = status & 0xF0;
+    const channel = status & 0x0F;
+    const data1 = bytes[1] ?? 0;
+    const data2 = bytes[2] ?? 0;
+    if (data1 > 127 || data2 > 127) return;
+
+    const port = event.target || event.currentTarget;
+    const sourcePortId = portId(port);
+    const sourceGroupId = String(port?.groupId || '');
+    const time = Number.isFinite(event.timeStamp) ? event.timeStamp : now();
+    if (consumeEcho(sourceGroupId, bytes, time)) return;
+
+    const normalized = { status, kind, channel, data1, data2, bytes,
+      sourcePortId, sourceGroupId, target: port, timeStamp: time };
+
+    if (kind === 0x90 && data2 > 0) {
+      const key = sourcePortId + ':' + channel + ':' + data1;
+      if (!held.has(key)) {
+        held.set(key, { sourcePortId, channel, note: data1 });
+        onEvent({ ...normalized, type: 'noteon', note: data1, velocity: data2 });
+      }
+      return;
+    }
+    if (kind === 0x80 || (kind === 0x90 && data2 === 0)) {
+      const key = sourcePortId + ':' + channel + ':' + data1;
+      if (!held.has(key)) return;
+      held.delete(key);
+      onEvent({ ...normalized, type: 'noteoff', note: data1, velocity: kind === 0x80 ? data2 : 0 });
+      return;
+    }
+    if (kind === 0xB0) {
+      if (data1 >= 120) {
+        if (data1 === 123 || data1 === 120) releaseSource(sourcePortId);
+        return;
+      }
+      onEvent({ ...normalized, type: 'cc', cc: data1, value: data2 });
+    }
+  }
+
+  function releaseSource(sourcePortId) {
+    for (const [key, entry] of held) {
+      if (entry.sourcePortId !== sourcePortId) continue;
+      held.delete(key);
+      onEvent({ type: 'noteoff', status: 0x80 | entry.channel, kind: 0x80,
+        channel: entry.channel, data1: entry.note, data2: 0,
+        note: entry.note, velocity: 0, sourcePortId, sourceGroupId: '',
+        bytes: [0x80 | entry.channel, entry.note, 0], timeStamp: now(), synthetic: true });
+    }
+    onPortLost(sourcePortId);
+  }
+
+  function syncInputs(nextInputs = []) {
+    if (disposed) return;
+    const next = new Map(nextInputs.map(port => [portId(port), port]));
+    for (const [id, old] of inputs) {
+      const replacement = next.get(id);
+      if (!replacement || replacement.state === 'disconnected') {
+        old.onmidimessage = null;
+        inputs.delete(id);
+        releaseSource(id);
+      }
+    }
+    for (const [id, port] of next) {
+      if (port.state === 'disconnected') continue;
+      inputs.set(id, port);
+      port.onmidimessage = handleMessage;
+    }
+  }
+
+  function syncOutputs(nextOutputs = []) {
+    outputs.clear();
+    for (const port of nextOutputs) {
+      if (port?.state !== 'disconnected') outputs.set(portId(port), port);
+    }
+  }
+
+  function send(output, data) {
+    const bytes = bytesOf(data);
+    if (!output || !bytes || output.state === 'disconnected') return false;
+    const groupId = String(output.groupId || '');
+    if (groupId) {
+      const key = groupId + '|' + fingerprint(bytes);
+      const entries = echoLedger.get(key) || [];
+      entries.push({ time: now() });
+      echoLedger.set(key, entries);
+    }
+    output.send(bytes);
+    return true;
+  }
+
+  function dispose() {
+    if (disposed) return;
+    for (const [id, port] of inputs) {
+      port.onmidimessage = null;
+      releaseSource(id);
+    }
+    inputs.clear();
+    outputs.clear();
+    echoLedger.clear();
+    disposed = true;
+  }
+
+  return {
+    syncInputs,
+    syncOutputs,
+    send,
+    dispose,
+    get heldNoteCount() { return held.size; },
+    get inputCount() { return inputs.size; },
+    get outputCount() { return outputs.size; }
+  };
+}
