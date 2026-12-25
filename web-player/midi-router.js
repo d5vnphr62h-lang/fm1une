@@ -1,9 +1,10 @@
 const ECHO_WINDOW_MS = 120;
 
 function bytesOf(data) {
-  if (!data || typeof data.length !== 'number' || data.length < 1 || data.length > 3) return null;
+  if (!data || typeof data.length !== 'number' || data.length !== 3) return null;
   const bytes = Array.from(data);
-  return bytes.every(value => Number.isInteger(value) && value >= 0 && value <= 255) ? bytes : null;
+  return bytes[0] >= 0x80 && bytes[0] < 0xF0 && bytes[1] <= 127 && bytes[2] <= 127 &&
+    bytes.every(value => Number.isInteger(value) && value >= 0 && value <= 255) ? bytes : null;
 }
 
 function portId(port) {
