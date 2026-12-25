@@ -62,7 +62,7 @@ Port list change:
 {"version":1,"type":"portsChanged","inputs":[{"id":"in-1","name":"FM-1 Input","groupId":"fm1-pair","state":"disconnected"}],"outputs":[]}
 ```
 
-Port IDs must be unique within the input or output collection and stable for the lifetime of a connection. `groupId` identifies the paired input/output endpoint when the host can establish that relationship. The router uses it only for exact-byte echo suppression; do not invent a shared group ID for unrelated endpoints.
+Port IDs must be unique within the input or output collection and stable across app sessions where the CoreMIDI endpoint exposes a persistent unique ID. Use the CoreMIDI endpoint unique ID for native IDs; never generate a fresh random ID on each enumeration. `groupId` identifies the paired input/output endpoint when the host can establish that relationship. The router uses it only for exact-byte echo suppression; do not invent a shared group ID for unrelated endpoints.
 
 ## 3. Native host responsibilities
 
