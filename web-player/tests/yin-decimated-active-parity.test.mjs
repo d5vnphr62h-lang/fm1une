@@ -285,3 +285,32 @@ test('real WASM pitch guard enforces entry/exit hysteresis and non-octave jump c
   assert.ok(Math.abs(guard.pitchGuardUpdate(499, 0.90) - 499) < 0.01,
     'third consistent non-octave jump confirmation must be admitted');
 });
+
+
+test('real WASM pitch guard rejects non-finite and out-of-range inputs without stale state', () => {
+  const processor = loadProcessorWithRealWasm(48000);
+  const guard = processor.sharedDsp;
+  assert.ok(guard?.pitchGuardReset && guard?.pitchGuardUpdate,
+    'real WASM pitch guard exports must be available');
+
+  guard.pitchGuardReset();
+  assert.equal(guard.pitchGuardUpdate(Number.NaN, 0.95), 0,
+    'NaN frequency must not enter voiced state');
+  assert.equal(guard.pitchGuardUpdate(Number.POSITIVE_INFINITY, 0.95), 0,
+    'infinite frequency must not enter voiced state');
+  assert.equal(guard.pitchGuardUpdate(220, Number.NaN), 0,
+    'NaN confidence must be treated as zero confidence');
+  assert.equal(guard.pitchGuardUpdate(220, Number.POSITIVE_INFINITY), 0,
+    'infinite confidence must be treated as zero confidence');
+  assert.equal(guard.pitchGuardUpdate(20, 0.95), 0,
+    'lower frequency boundary is exclusive');
+  assert.equal(guard.pitchGuardUpdate(4000, 0.95), 0,
+    'upper frequency boundary is exclusive');
+
+  assert.ok(Math.abs(guard.pitchGuardUpdate(220, 0.80) - 220) < 0.01,
+    'valid pitch must enter after invalid inputs');
+  assert.equal(guard.pitchGuardUpdate(Number.NaN, 0.95), 0,
+    'invalid frequency must immediately clear an active pitch');
+  assert.ok(Math.abs(guard.pitchGuardUpdate(330, 0.80) - 330) < 0.01,
+    'valid pitch must re-enter after invalid input without stale state');
+});
