@@ -5,9 +5,10 @@ function asBytes(data) {
     throw new TypeError('MIDI data must be an array of bytes');
   }
   const bytes = Array.from(data);
-  if (bytes.length < 1 || bytes.length > 3 ||
+  if (bytes.length !== 3 || bytes[0] < 0x80 || bytes[0] >= 0xF0 ||
+      bytes[1] > 127 || bytes[2] > 127 ||
       bytes.some(value => !Number.isInteger(value) || value < 0 || value > 255)) {
-    throw new RangeError('Only 1–3 byte MIDI messages are supported by this bridge');
+    throw new RangeError('Only three-byte channel-voice MIDI messages are supported by this bridge');
   }
   return bytes;
 }
