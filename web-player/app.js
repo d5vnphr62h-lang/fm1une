@@ -1,3 +1,5 @@
+import { midiNoteOwnerKey, midiNotesOwnedByPort, parseMidi1Message } from './midi-core.mjs';
+
 const WHITE = [48,50,52,53,55,57,59,60,62,64,65,67,69,71,72,74];
 const BLACK = [[49,6.25,'OP1'],[51,12.5,'OP2'],[54,18.75,'OP3'],[56,31.25,'OP4'],[58,37.5,'OP5'],[61,50,'OP6'],[63,56.25,'PIT'],[66,62.5,'GLD'],[68,75,'MONO'],[70,81.25,'POLY'],[73,93.75,'']];
 
@@ -167,8 +169,8 @@ function updateTarget(){
   keyElements.forEach((el,note)=>el.classList.toggle('active',[...heldNotes.values()].some(v=>v.note===note)));
   syncWorkletParams();drawTft();
 }
-function holdNote(id,note,source){
-  heldNotes.delete(id);heldNotes.set(id,{note,source});
+function holdNote(id,note,source,sourcePort=null){
+  heldNotes.delete(id);heldNotes.set(id,{note,source,sourcePort});
   if(source==='ui'&&midiOutput)midiOutput.send([0x90|MIDI_CHANNEL,note,100]);
   updateTarget();
 }
@@ -386,25 +388,44 @@ async function connectMidi(){
     midiAccess.onstatechange=refreshMidi;
   }catch(e){$('midi-status').textContent=e.name==='NotAllowedError'?'MIDI PERMISSION DENIED':'MIDI ERROR';}
 }
+function releaseMidiNotesForPort(portId){
+  for(const id of midiNotesOwnedByPort(heldNotes,portId))releaseNote(id);
+}
 function refreshMidi(){
   if(!midiAccess)return;
-  midiInputs.forEach(i=>{i.onmidimessage=null;});midiInputs=[...midiAccess.inputs.values()];
+  const nextInputs=[...midiAccess.inputs.values()].filter(i=>i.state!=='disconnected');
+  const selectedInput=nextInputs.length===1?nextInputs[0]:null;
+  midiInputs.forEach(i=>{
+    i.onmidimessage=null;
+    if(!selectedInput||selectedInput.id!==i.id)releaseMidiNotesForPort(i.id);
+  });
+  midiInputs=selectedInput?[selectedInput]:[];
   midiInputs.forEach(i=>i.onmidimessage=onMidiMessage);
-  const outputs=[...midiAccess.outputs.values()];midiOutput=outputs[0]||null;
-  $('midi-led').classList.toggle('on',midiInputs.length+outputs.length>0);
-  $('midi-status').textContent=midiInputs.length+' IN / '+outputs.length+' OUT · CH 1';
-  $('midi-connect').textContent=outputs.length?'MIDI CONNECTED':'NO MIDI OUTPUT';
+  const outputs=[...midiAccess.outputs.values()].filter(o=>o.state!=='disconnected');
+  midiOutput=outputs.length===1?outputs[0]:null;
+  $('midi-led').classList.toggle('on',nextInputs.length+outputs.length>0);
+  const ambiguous=nextInputs.length>1||outputs.length>1;
+  $('midi-status').textContent=ambiguous?'MULTIPLE MIDI PORTS · AUTO-SELECT OFF':nextInputs.length+' IN / '+outputs.length+' OUT · CH 1';
+  $('midi-connect').textContent=midiOutput?'MIDI CONNECTED':outputs.length>1?'MIDI PORTS AMBIGUOUS':'NO MIDI OUTPUT';
 }
 function onMidiMessage(event){
-  const [status,data1,data2]=event.data,kind=status&0xF0,channel=status&0x0F;
-  if(channel!==MIDI_CHANNEL)return;
-  if(kind===0x90&&data2>0){holdNote('midi:'+channel+':'+data1,data1,'midi');return;}
-  if(kind===0x80||(kind===0x90&&data2===0)){releaseNote('midi:'+channel+':'+data1);return;}
-  if(kind===0xB0){
-    const pair=Object.entries(CC).find(([,cc])=>cc===data1);if(!pair)return;
-    const [id]=pair;if(id==='bypass'){setBypass(data2>0,false);return;}
+  const message=parseMidi1Message(event?.data);
+  if(!message||message.type==='realtime'||message.type==='sysex'||message.type==='system')return;
+  if(message.channel!==MIDI_CHANNEL+1)return;
+  const portId=String(event?.target?.id||'web-midi-input');
+  if(message.type==='noteon'){
+    holdNote(midiNoteOwnerKey(portId,message.channel,message.note),message.note,'midi',portId);
+    return;
+  }
+  if(message.type==='noteoff'){
+    releaseNote(midiNoteOwnerKey(portId,message.channel,message.note));
+    return;
+  }
+  if(message.type==='cc'){
+    const pair=Object.entries(CC).find(([,cc])=>cc===message.controller);if(!pair)return;
+    const [id]=pair;if(id==='bypass'){setBypass(message.value>0,false);return;}
     const el=$(id);if(!el)return;
-    const value=id==='root'?data2%12:id==='scale'?Math.min(2,data2):data2;
+    const value=id==='root'?message.value%12:id==='scale'?Math.min(2,message.value):message.value;
     el.value=String(value);syncControls();
   }
 }
