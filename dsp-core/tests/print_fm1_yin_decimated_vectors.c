@@ -18,8 +18,6 @@ int main(int argc, char **argv) {
     const uint32_t rate = (uint32_t)rate_value;
     float input[4096], decimated[2048], difference[1024] = {0}, cmnd[1024] = {0};
     if (fread(input, sizeof(float), 4096u, stdin) != 4096u) return 3;
-    double energy = 0.0;
-    for (size_t i = 0; i < 2048u; ++i) energy += 0.0;
     Fm1PitchEstimate estimate;
     const int voiced = fm1_pitch_detect_yin_decimated(input, 4096u, rate,
         decimated, 2048u, difference, cmnd, 1024u, &estimate);
