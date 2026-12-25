@@ -459,8 +459,8 @@ function applyLearnedMidiControl(event,channel,cc,value){
 function refreshMidi(){
   if(!midiAccess)return;
   midiInputs=[...midiAccess.inputs.values()].filter(i=>i.state!=='disconnected');
-  midiRouter?.syncInputs(midiInputs);
   const inputLost=Boolean(midiLearnState&&!midiInputs.some(i=>midiInputKey(i)===midiLearnState.inputKey));
+  midiRouter?.syncInputs(midiInputs);
   if(inputLost)midiLearnState=null;
   const outputs=[...midiAccess.outputs.values()].filter(i=>i.state!=='disconnected');
   midiRouter?.syncOutputs(outputs);midiOutput=outputs[0]||null;
@@ -542,7 +542,7 @@ function bindUi(){
   window.addEventListener('pagehide',()=>{releaseAllNotes();stopAudio();});
 }
 midiBridge=createMidiAccess({navigatorRef:navigator,windowRef:window});
-midiRouter=createMidiRouter({onEvent:onMidiMessage,onPortLost:sourcePortId=>{if(midiLearnState&&midiLearnState.inputKey==='id:'+sourcePortId)midiLearnState=null;},now:()=>performance.now()});
+midiRouter=createMidiRouter({onEvent:onMidiMessage,onPortLost:()=>{},now:()=>performance.now()});
 buildKeybed();bindKnobs();bindUtilityKnobs();bindUi();syncControls();setPage('HOME');loadPreset(0);fit();drawTft();
 addEventListener('resize',fit);addEventListener('orientationchange',fit);
 
