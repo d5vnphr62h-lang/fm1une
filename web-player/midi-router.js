@@ -149,6 +149,10 @@ export function createMidiRouter({ onEvent = () => {}, onPortLost = () => {},
     }
   }
 
+  function releaseAll() {
+    for (const id of inputs.keys()) releaseSource(id, false);
+  }
+
   function dispose() {
     if (disposed) return;
     for (const [id, port] of inputs) {
@@ -165,6 +169,7 @@ export function createMidiRouter({ onEvent = () => {}, onPortLost = () => {},
     syncInputs,
     syncOutputs,
     send,
+    releaseAll,
     dispose,
     get heldNoteCount() { return held.size; },
     get inputCount() { return inputs.size; },
