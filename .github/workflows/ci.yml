@@ -59,6 +59,8 @@ jobs:
         run: node --test web-player/tests/f0-detector.test.mjs
       - name: Test native C versus JavaScript lag-bounded YIN parity
         run: node --test web-player/tests/yin-lag-bounded-parity.test.mjs
+      - name: Test active AudioWorklet versus C decimated YIN arrays
+        run: node --test web-player/tests/yin-decimated-active-parity.test.mjs
       - name: Test diagnostic console validators
         run: node --test web-player/tests/diag-console.test.mjs
       - name: Syntax-check diagnostic console
