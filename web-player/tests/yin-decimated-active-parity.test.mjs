@@ -105,8 +105,8 @@ const fixtures = [
   { name: '220 Hz with deterministic broadband noise', f0: 220, amplitude: 0.35, noise: 0.025, expectedF0: 220, toleranceHz: 8 },
   { name: '1000 Hz upper band', f0: 1000, amplitude: 0.30, expectedF0: 1000, toleranceHz: 15 },
   { name: 'below input RMS gate', f0: 220, amplitude: 0.0020 * Math.SQRT2, expectVoiced: false },
-  { name: 'at input RMS gate', f0: 220, amplitude: 0.0025 * Math.SQRT2 },
-  { name: 'above input RMS gate', f0: 220, amplitude: 0.0030 * Math.SQRT2 },
+  { name: 'at input RMS gate', f0: 220, amplitude: 0.0025 * Math.SQRT2, expectedF0: 220, toleranceHz: 10 },
+  { name: 'above input RMS gate', f0: 220, amplitude: 0.0030 * Math.SQRT2, expectedF0: 220, toleranceHz: 10 },
   { name: 'high-frequency stop-band rejection', f0: 15000, amplitude: 0.30, expectVoiced: false }
 ];
 
@@ -125,6 +125,16 @@ for (const rate of [44100, 48000]) {
       assert.equal(js.voiced, Boolean(c.voiced), 'voiced decision');
       assert.equal(js.frequencyHz, Math.fround(c.frequencyHz), 'frequency estimate');
       assert.equal(js.confidence, Math.fround(c.confidence), 'confidence');
+      if (fixture.expectVoiced === false) {
+        assert.equal(js.voiced, false, 'fixture must be rejected as unvoiced');
+        assert.equal(js.frequencyHz, 0, 'unvoiced fixture must not emit a frequency');
+      }
+      if (fixture.expectedF0 !== undefined) {
+        assert.equal(js.voiced, true, 'known voiced fixture must be accepted');
+        assert.ok(Math.abs(js.frequencyHz - fixture.expectedF0) <= fixture.toleranceHz,
+          'frequency truth: expected ' + fixture.expectedF0 + ' Hz ± ' +
+          fixture.toleranceHz + ', received ' + js.frequencyHz + ' Hz');
+      }
     });
   }
 }
