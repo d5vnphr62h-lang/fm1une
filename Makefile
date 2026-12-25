@@ -10,6 +10,7 @@ WASM_ABI_TEST := $(BUILD_DIR)/test_fm1_wasm
 FIRMWARE_TEST := $(BUILD_DIR)/test_fm1_firmware_runtime
 AUDIO_INPUT_TEST := $(BUILD_DIR)/test_fm1_audio_input
 PITCH_DETECT_TEST := $(BUILD_DIR)/test_fm1_pitch_detect
+YIN_PARITY_TOOL := $(BUILD_DIR)/print_fm1_yin_lag_bounded_vectors
 NATIVE_VECTOR_TOOL := $(BUILD_DIR)/print_fm1_wasm_vectors
 EMCC ?= emcc
 WASM_OUTPUT := web-player/fm1-dsp.wasm
@@ -58,7 +59,12 @@ $(NATIVE_VECTOR_TOOL): dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -Idsp-core/include dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/src/fm1_pitch_shifter.c dsp-core/src/fm1_dynamics.c dsp-core/src/fm1_eq.c dsp-core/src/fm1_wasm.c dsp-core/tests/print_fm1_wasm_vectors.c -lm -o $@
 
-test: $(PITCH_TEST) $(PITCH_SHIFTER_TEST) $(DYNAMICS_TEST) $(EQ_TEST) $(SEQUENCE_TEST) $(WASM_ABI_TEST) $(FIRMWARE_TEST) $(AUDIO_INPUT_TEST) $(PITCH_DETECT_TEST) $(NATIVE_VECTOR_TOOL)
+
+$(YIN_PARITY_TOOL): dsp-core/src/fm1_pitch_detect.c dsp-core/tests/print_fm1_yin_lag_bounded_vectors.c dsp-core/include/fm1_pitch_detect.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -Idsp-core/include dsp-core/src/fm1_pitch_detect.c dsp-core/tests/print_fm1_yin_lag_bounded_vectors.c -lm -o $@
+
+test: $(YIN_PARITY_TOOL) $(PITCH_TEST) $(PITCH_SHIFTER_TEST) $(DYNAMICS_TEST) $(EQ_TEST) $(SEQUENCE_TEST) $(WASM_ABI_TEST) $(FIRMWARE_TEST) $(AUDIO_INPUT_TEST) $(PITCH_DETECT_TEST) $(NATIVE_VECTOR_TOOL)
 	./$(PITCH_TEST)
 	./$(PITCH_SHIFTER_TEST)
 	./$(DYNAMICS_TEST)
