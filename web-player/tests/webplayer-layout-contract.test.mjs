@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs';
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
 const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+const router = readFileSync(new URL('../midi-router.js', import.meta.url), 'utf8');
+const bridge = readFileSync(new URL('../midi-bridge.js', import.meta.url), 'utf8');
 
 test('webplayer keeps all source, routing and status controls in the chassis', () => {
   for (const id of [
@@ -55,8 +57,13 @@ test('source strip displays only the active microphone or file selector', () => 
 });
 
 
-test('MIDI input accepts notes on every channel and supports persisted four-encoder Auto Learn', () => {
-  assert.match(app, /if\(kind===0x90&&data2>0\)/);
+test('MIDI input uses the native/Web MIDI adapter and source-aware router with persisted Auto Learn', () => {
+  assert.match(app, /createMidiAccess/);
+  assert.match(app, /createMidiRouter/);
+  assert.match(app, /message\.type==='noteon'/);
+  assert.match(router, /sourcePortId \+ ':' \+ channel \+ ':' \+ data1/);
+  assert.match(router, /releaseSource\(id, true\)/);
+  assert.match(bridge, /messageHandlers\?\.fm1Midi/);
   assert.match(app, /if\(channel!==MIDI_CHANNEL\)return/);
   assert.match(app, /const MIDI_LEARN_COUNT=4/);
   assert.match(app, /function startMidiLearn\(/);

@@ -15,7 +15,8 @@ const slice = (from, to) => {
 function setup(inputs = [], storage = new Map()) {
   const elements = {};
   const calls = { saved: 0, held: [], released: [], synced: 0 };
-  const ctx = vm.createContext({
+  let ctx;
+  ctx = vm.createContext({
     MIDI_LEARN_COUNT: 4,
     MIDI_CHANNEL: 0,
     PAGE_KNOBS: { HOME: ['inputGain', 'outputLevel', 'retune', 'flex'], PITCH: ['retune', 'flex', 'humanize', 'vibrato'] },
@@ -25,6 +26,10 @@ function setup(inputs = [], storage = new Map()) {
     midiInputs: inputs,
     midiAccess: null,
     midiOutput: null,
+    midiRouter: {
+      syncInputs: ports => ports.forEach(port => { port.onmidimessage = ctx.onMidiMessage; }),
+      syncOutputs: () => {}
+    },
     localStorage: {
       getItem: key => storage.has(key) ? storage.get(key) : null,
       setItem: (key, value) => { calls.saved++; storage.set(key, value); }
@@ -123,9 +128,9 @@ test('MIDI note-on and note-off remain musical events and do not enter CC learni
   ctx.onMidiMessage({ target: input, currentTarget: input, data: [0x90, 60, 100] });
   ctx.onMidiMessage({ target: input, currentTarget: input, data: [0x80, 60, 0] });
   assert.equal(calls.held.length, 1);
-  assert.deepEqual(Array.from(calls.held[0]), ['midi:0:60', 60, 'midi']);
+  assert.deepEqual(Array.from(calls.held[0]), ['midi:FM-1:0:60', 60, 'midi', 'FM-1']);
   assert.equal(calls.released.length, 1);
-  assert.deepEqual(Array.from(calls.released[0]), ['midi:0:60']);
+  assert.deepEqual(Array.from(calls.released[0]), ['midi:FM-1:0:60']);
   assert.equal(ctx.midiLearnState.controls.length, 0);
 });
 
