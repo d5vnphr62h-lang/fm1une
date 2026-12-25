@@ -79,16 +79,16 @@ export function createMidiRouter({ onEvent = () => {}, onPortLost = () => {},
     }
     if (kind === 0xB0) {
       if (data1 >= 120) {
-        if (data1 === 123 || data1 === 120) releaseSource(sourcePortId, false);
+        if (data1 === 123 || data1 === 120) releaseSource(sourcePortId, false, channel);
         return;
       }
       onEvent({ ...normalized, type: 'cc', cc: data1, value: data2 });
     }
   }
 
-  function releaseSource(sourcePortId, notify = true) {
+  function releaseSource(sourcePortId, notify = true, channel = null) {
     for (const [key, entry] of held) {
-      if (entry.sourcePortId !== sourcePortId) continue;
+      if (entry.sourcePortId !== sourcePortId || (channel !== null && entry.channel !== channel)) continue;
       held.delete(key);
       onEvent({ type: 'noteoff', status: 0x80 | entry.channel, kind: 0x80,
         channel: entry.channel, data1: entry.note, data2: 0,
