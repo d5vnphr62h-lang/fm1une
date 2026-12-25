@@ -13,6 +13,7 @@ on:
       - feat/portable-sequencer-core
       - feat/shared-dsp-web-firmware
       - fix/browser-c-yin-parity-2026-12-21
+      - feat/yin-lag-bounded-third-path-2026-12-24
   workflow_dispatch:
 
 permissions:
