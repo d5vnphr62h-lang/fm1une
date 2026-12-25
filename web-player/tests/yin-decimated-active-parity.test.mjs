@@ -99,11 +99,11 @@ function runActiveJavaScript(frame, rate) {
 }
 
 const fixtures = [
-  { name: '65 Hz bass', f0: 65, amplitude: 0.35 },
-  { name: '110 Hz with dominant harmonics', f0: 110, amplitude: 0.10,
+  { name: '65 Hz bass', f0: 65, amplitude: 0.35, expectedF0: 65, toleranceHz: 2.5 },
+  { name: '110 Hz with dominant harmonics', f0: 110, amplitude: 0.10, expectedF0: 110, toleranceHz: 5,
     harmonics: [[2, 0.50], [3, 0.08]] },
-  { name: '220 Hz with deterministic broadband noise', f0: 220, amplitude: 0.35, noise: 0.025 },
-  { name: '1000 Hz upper band', f0: 1000, amplitude: 0.30 },
+  { name: '220 Hz with deterministic broadband noise', f0: 220, amplitude: 0.35, noise: 0.025, expectedF0: 220, toleranceHz: 8 },
+  { name: '1000 Hz upper band', f0: 1000, amplitude: 0.30, expectedF0: 1000, toleranceHz: 15 },
   { name: 'below input RMS gate', f0: 220, amplitude: 0.0020 * Math.SQRT2, expectVoiced: false },
   { name: 'at input RMS gate', f0: 220, amplitude: 0.0025 * Math.SQRT2 },
   { name: 'above input RMS gate', f0: 220, amplitude: 0.0030 * Math.SQRT2 },
