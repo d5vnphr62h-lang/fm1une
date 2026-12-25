@@ -88,6 +88,7 @@ A minimal Swift host must own `MIDIClientRef`, `MIDIPortRef`, endpoint reference
 - A Note Off from one input cannot release a note held by another input.
 - Duplicate Note On from the same source does not acquire a second logical note.
 - Input disconnect synthesizes Note Off for every note owned by that input.
+- Focus loss / page hiding can release all source-owned notes without pretending the ports disconnected.
 - CC120–127 are channel-mode messages, never learned or mapped as ordinary continuous controls. CC120/123 additionally release notes owned by that source.
 - Only valid channel-voice messages with 7-bit data bytes enter the app event path.
 - Outbound echo suppression is limited to exact byte matches from an input whose `groupId` matches the output's `groupId`, within 120 ms. Unpaired endpoints are not guessed or globally suppressed.
