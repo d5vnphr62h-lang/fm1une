@@ -1,0 +1,126 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
+
+const source = readFileSync(new URL('../worklet/fm1-media-processor.js', import.meta.url), 'utf8');
+const nativeTool = fileURLToPath(new URL('../../build/print_fm1_yin_decimated_vectors', import.meta.url));
+
+class TestAudioWorkletProcessor {
+  constructor() { this.port = { onmessage: null, postMessage() {} }; }
+}
+
+function loadProcessor(rate) {
+  let Processor;
+  class FakeModule {}
+  const fakeWebAssembly = {
+    Module: FakeModule,
+    Instance: class {
+      constructor() {
+        const noop = () => 0;
+        this.exports = new Proxy({}, {
+          get: (_target, name) => {
+            if (name === '_initialize') return noop;
+            if (name === 'fm1_wasm_pitch_shifter_init') return () => 1;
+            if (name === 'fm1_wasm_pitch_guard_update') return (hz) => hz;
+            return noop;
+          }
+        });
+      }
+    }
+  };
+  vm.runInNewContext(source, {
+    AudioWorkletProcessor: TestAudioWorkletProcessor,
+    sampleRate: rate,
+    WebAssembly: fakeWebAssembly,
+    registerProcessor: (_name, constructor) => { Processor = constructor; }
+  });
+  return new Processor({ processorOptions: { dspModule: new FakeModule() } });
+}
+
+function makeFrame(rate, fixture) {
+  const frame = new Float32Array(4096);
+  let state = 0x6d2b79f5;
+  for (let i = 0; i < frame.length; i++) {
+    const phase = 2 * Math.PI * fixture.f0 * i / rate;
+    let value = fixture.amplitude * Math.sin(phase);
+    for (const [multiple, amplitude] of fixture.harmonics ?? [])
+      value += amplitude * Math.sin(multiple * phase);
+    if (fixture.noise) {
+      state ^= state << 13; state ^= state >>> 17; state ^= state << 5;
+      value += fixture.noise * (((state >>> 8) / 8388607.5) - 1);
+    }
+    frame[i] = Math.fround(value);
+  }
+  return frame;
+}
+
+function runNative(frame, rate) {
+  const input = Buffer.from(frame.buffer, frame.byteOffset, frame.byteLength);
+  const run = spawnSync(nativeTool, [String(rate)], {
+    input, encoding: 'utf8', maxBuffer: 1024 * 1024
+  });
+  assert.equal(run.status, 0, run.stderr || 'native decimated YIN helper failed');
+  return JSON.parse(run.stdout);
+}
+
+function assertFloat32ArrayEqual(actual, expected, label) {
+  assert.equal(actual.length, expected.length, label + ' length');
+  for (let i = 0; i < expected.length; i++) {
+    const cValue = Math.fround(expected[i]);
+    assert.equal(actual[i], cValue,
+      label + '[' + i + '] JS=' + actual[i] + ' C=' + cValue);
+  }
+}
+
+function runActiveJavaScript(frame, rate) {
+  const processor = loadProcessor(rate);
+  processor.analysisBuffer.set(frame, 0);
+  processor.writeIndex = 4096;
+  processor.analysisSamples = 4096;
+  let pitchMessage = null;
+  processor.port.postMessage = (message) => {
+    if (message?.type === 'pitch') pitchMessage = message;
+  };
+  processor.estimatePitch();
+  assert.ok(pitchMessage, 'active estimatePitch() did not emit a pitch result');
+  return {
+    decimated: processor.decimatedFrame,
+    difference: processor.difference,
+    cmnd: processor.cmnd,
+    inputRms: Math.fround(Math.sqrt(frame.reduce((sum, sample) => sum + sample * sample, 0) / frame.length)),
+    decimatedRms: Math.fround(Math.sqrt(processor.decimatedFrame.reduce((sum, sample) => sum + sample * sample, 0) / 2048)),
+    voiced: pitchMessage.f0Hz > 0,
+    frequencyHz: Math.fround(pitchMessage.f0Hz),
+    confidence: Math.fround(pitchMessage.confidence)
+  };
+}
+
+const fixtures = [
+  { name: '65 Hz bass', f0: 65, amplitude: 0.35 },
+  { name: '110 Hz with dominant harmonics', f0: 110, amplitude: 0.10,
+    harmonics: [[2, 0.50], [3, 0.08]] },
+  { name: '220 Hz with deterministic broadband noise', f0: 220, amplitude: 0.35, noise: 0.025 },
+  { name: '1000 Hz upper band', f0: 1000, amplitude: 0.30 }
+];
+
+for (const rate of [44100, 48000]) {
+  for (const fixture of fixtures) {
+    test('active AudioWorklet/C decimated YIN arrays — ' + fixture.name + ' at ' + rate, () => {
+      const frame = makeFrame(rate, fixture);
+      const js = runActiveJavaScript(frame, rate);
+      const c = runNative(frame, rate);
+      const maxLag = c.maxLag;
+      assertFloat32ArrayEqual(js.decimated, c.decimated, 'decimated samples');
+      assertFloat32ArrayEqual(js.difference.slice(0, maxLag + 1), c.difference, 'difference');
+      assertFloat32ArrayEqual(js.cmnd.slice(0, maxLag + 1), c.cmnd, 'CMND');
+      assert.equal(js.inputRms, Math.fround(c.inputRms), 'input RMS');
+      assert.equal(js.decimatedRms, Math.fround(c.decimatedRms), 'decimated RMS');
+      assert.equal(js.voiced, Boolean(c.voiced), 'voiced decision');
+      assert.equal(js.frequencyHz, Math.fround(c.frequencyHz), 'frequency estimate');
+      assert.equal(js.confidence, Math.fround(c.confidence), 'confidence');
+    });
+  }
+}
