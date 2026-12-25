@@ -42,7 +42,7 @@ The 27-key on-screen keyboard sends Note On on pointer-down and matching Note Of
 
 - Input note ownership is keyed by source-port identity, channel and note. A Note Off from one physical input cannot release another input's same note.
 - Duplicate Note On from the same source does not create duplicate logical ownership.
-- Disconnect synthesizes Note Off for all notes held by that source.
+- Disconnect synthesizes Note Off for all notes held by that source. Focus loss and page hiding release all source-owned notes without disconnecting the ports.
 - CC120–127 are excluded from learning and continuous-control mapping. CC120 and CC123 release held notes for the originating source.
 - Outbound echo suppression is exact-byte and limited to a paired input/output `groupId` within 120 ms. The router does not suppress matching messages from unrelated devices.
 - The native iOS bridge and Web MIDI feed the same normalized router.
