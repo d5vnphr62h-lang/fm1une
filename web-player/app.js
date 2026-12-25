@@ -1,3 +1,6 @@
+import { createMidiAccess } from './midi-bridge.js';
+import { createMidiRouter } from './midi-router.js';
+
 const WHITE = [48,50,52,53,55,57,59,60,62,64,65,67,69,71,72,74];
 const BLACK = [[49,6.25],[51,12.5],[54,18.75],[56,31.25],[58,37.5],[61,50],[63,56.25],[66,62.5],[68,75],[70,81.25],[73,93.75]];
 
@@ -136,7 +139,7 @@ const state = {
   status:'STOPPED',page:'HOME',master:100
 };
 let audioContext=null,workletNode=null,sourceNode=null,mediaStream=null,fileAudio=null,fileObjectUrl=null,recordDestination=null,mediaRecorder=null,recordChunks=[];
-let midiAccess=null,midiOutput=null,midiInputs=[],meterFrame=0,startGeneration=0;
+let midiAccess=null,midiOutput=null,midiInputs=[],midiBridge=null,midiRouter=null,meterFrame=0,startGeneration=0;
 const MIDI_LEARN_COUNT=4;
 let midiLearnState=null;
 let midiLearnProfiles=loadMidiLearnProfiles();
@@ -187,15 +190,15 @@ function updateTarget(){
   keyElements.forEach((el,note)=>el.classList.toggle('active',[...heldNotes.values()].some(v=>v.note===note)));
   syncWorkletParams();drawTft();
 }
-function holdNote(id,note,source){
-  heldNotes.delete(id);heldNotes.set(id,{note,source});
-  if(source==='ui'&&midiOutput)midiOutput.send([0x90|MIDI_CHANNEL,note,100]);
+function holdNote(id,note,source,sourcePortId=null){
+  heldNotes.delete(id);heldNotes.set(id,{note,source,sourcePortId});
+  if(source==='ui'&&midiOutput)sendMidiMessage([0x90|MIDI_CHANNEL,note,100]);
   updateTarget();
 }
 function releaseNote(id){
   const entry=heldNotes.get(id);if(!entry)return;
   heldNotes.delete(id);
-  if(entry.source==='ui'&&midiOutput)midiOutput.send([0x80|MIDI_CHANNEL,entry.note,0]);
+  if(entry.source==='ui'&&midiOutput)sendMidiMessage([0x80|MIDI_CHANNEL,entry.note,0]);
   updateTarget();
 }
 function releaseAllNotes(){
@@ -225,7 +228,7 @@ function bindKey(button,baseNote){
 function sendCc(id,value){
   if(!midiOutput||CC[id]===undefined)return;
   const v=id==='scale'?Number(value):Math.max(0,Math.min(127,Math.round(Number(value))));
-  midiOutput.send([0xB0|MIDI_CHANNEL,CC[id],v]);
+  sendMidiMessage([0xB0|MIDI_CHANNEL,CC[id],v]);
 }
 function syncWorkletParams(){
   if(!workletNode)return;
@@ -399,11 +402,16 @@ function setBypass(on,transmit=true){
   $('bypass-button').textContent=on?'BYPASS ON':'BYPASS';if(transmit)sendCc('bypass',on?1:0);syncWorkletParams();drawTft();
 }
 async function connectMidi(){
-  if(!navigator.requestMIDIAccess){$('midi-status').textContent='WEB MIDI UNAVAILABLE';return;}
   try{
-    midiAccess=await navigator.requestMIDIAccess({sysex:false});refreshMidi();
+    midiBridge ||= createMidiAccess({navigatorRef:navigator,windowRef:window});
+    midiAccess=await midiBridge.requestAccess();
+    refreshMidi();
     midiAccess.onstatechange=refreshMidi;
-  }catch(e){$('midi-status').textContent=e.name==='NotAllowedError'?'MIDI PERMISSION DENIED':'MIDI ERROR';}
+    $('midi-status').textContent=(midiBridge.mode==='ios-coremidi-bridge'?'IOS CORE MIDI BRIDGE · ':'WEB MIDI · ')+midiInputs.length+' IN / '+[...midiAccess.outputs.values()].length+' OUT';
+  }catch(e){
+    const reason=e?.name==='NotAllowedError'?'MIDI PERMISSION DENIED':e?.name==='NotSupportedError'?'NO MIDI API · IOS NATIVE BRIDGE REQUIRED':e?.name==='TimeoutError'?'IOS MIDI BRIDGE TIMEOUT':'MIDI ERROR';
+    $('midi-status').textContent=reason;
+  }
 }
 function loadMidiLearnProfiles(){
   try{const parsed=JSON.parse(localStorage.getItem('fm1une-midi-learn-v1')||'{}');return parsed&&typeof parsed==='object'?parsed:{};}catch{return {};}
@@ -411,7 +419,7 @@ function loadMidiLearnProfiles(){
 function saveMidiLearnProfiles(){
   try{localStorage.setItem('fm1une-midi-learn-v1',JSON.stringify(midiLearnProfiles));return true;}catch{return false;}
 }
-function midiInputKey(input){return input?.name?'name:'+input.name:input?.id||'unknown-midi-input';}
+function midiInputKey(input){return input?.id?'id:'+input.id:input?.name?'name:'+input.name:'unknown-midi-input';}
 function preferredMidiInput(){return midiInputs.find(x=>/FM.?1|M.?VAVE/i.test(x.name||''))||midiInputs[0];}
 function startMidiLearn(){
   if(!midiInputs.length){$('midi-status').textContent='NO MIDI INPUT · CONNECT DEVICE';return;}
@@ -438,7 +446,7 @@ function captureMidiLearn(event,channel,cc,value){
   return true;
 }
 function applyLearnedMidiControl(event,channel,cc,value){
-  const profile=midiLearnProfiles[midiInputKey(event.currentTarget)];
+  const profile=midiLearnProfiles[midiInputKey(event.target||event.currentTarget)];
   const index=profile?.controls?.findIndex(x=>x.channel===channel&&x.cc===cc)??-1;
   if(index<0)return false;
   const id=(PAGE_KNOBS[state.page]||PAGE_KNOBS.HOME)[index];if(!id)return false;
@@ -450,31 +458,51 @@ function applyLearnedMidiControl(event,channel,cc,value){
 }
 function refreshMidi(){
   if(!midiAccess)return;
-  midiInputs.forEach(i=>{i.onmidimessage=null;});midiInputs=[...midiAccess.inputs.values()];
-  midiInputs.forEach(i=>i.onmidimessage=onMidiMessage);
+  midiInputs=[...midiAccess.inputs.values()].filter(i=>i.state!=='disconnected');
+  midiRouter?.syncInputs(midiInputs);
   const inputLost=Boolean(midiLearnState&&!midiInputs.some(i=>midiInputKey(i)===midiLearnState.inputKey));
   if(inputLost)midiLearnState=null;
-  const outputs=[...midiAccess.outputs.values()];midiOutput=outputs[0]||null;
+  const outputs=[...midiAccess.outputs.values()].filter(i=>i.state!=='disconnected');
+  midiRouter?.syncOutputs(outputs);midiOutput=outputs[0]||null;
   $('midi-led').classList.toggle('on',midiInputs.length+outputs.length>0);
   $('midi-status').textContent=inputLost?'MIDI INPUT CHANGED · RESTART LEARN':midiInputs.length+' IN / '+outputs.length+' OUT · NOTE INPUT READY';
   $('midi-connect').textContent=midiInputs.length?(midiLearnProfiles[midiInputKey(preferredMidiInput())]?'RELEARN KNOBS':'AUTO LEARN'):'NO MIDI INPUT';
 }
 function onMidiMessage(event){
-  const [status,data1,data2]=event.data,kind=status&0xF0,channel=status&0x0F;
+  let message=event;
+  if(!event?.type){
+    const bytes=Array.from(event?.data||[]);
+    if(bytes.length<2)return;
+    const status=bytes[0],kind=status&0xF0,channel=status&0x0F;
+    message={...event,kind,channel,data1:bytes[1],data2:bytes[2]??0,
+      type:kind===0x90&&bytes[2]>0?'noteon':kind===0x80||(kind===0x90&&bytes[2]===0)?'noteoff':kind===0xB0?'cc':'other',
+      sourcePortId:event?.target?.id||event?.target?.name||'unknown-midi-input'};
+  }
+  const {kind,channel,data1,data2}=message;
   if(channel!==MIDI_CHANNEL)return;
-  if(kind===0x90&&data2>0){holdNote('midi:'+channel+':'+data1,data1,'midi');return;}
-  if(kind===0x80||(kind===0x90&&data2===0)){releaseNote('midi:'+channel+':'+data1);return;}
-  if(kind===0xB0){
-    // Channel-mode messages are never continuous controls, including stale saved profiles.
+  if(message.type==='noteon'){
+    const port=message.sourcePortId||'unknown-midi-input';
+    holdNote('midi:'+port+':'+channel+':'+data1,data1,'midi',port);return;
+  }
+  if(message.type==='noteoff'){
+    const port=message.sourcePortId||'unknown-midi-input';
+    releaseNote('midi:'+port+':'+channel+':'+data1);return;
+  }
+  if(message.type==='cc'){
     if(data1>=120)return;
-    if(captureMidiLearn(event,channel,data1,data2))return;
-    if(applyLearnedMidiControl(event,channel,data1,data2))return;
+    if(captureMidiLearn(message,channel,data1,data2))return;
+    if(applyLearnedMidiControl(message,channel,data1,data2))return;
     const pair=Object.entries(CC).find(([,cc])=>cc===data1);if(!pair)return;
     const [id]=pair;if(id==='bypass'){setBypass(data2>0,false);return;}
     const el=$(id);if(!el)return;
     const value=id==='root'?data2%12:id==='scale'?Math.min(2,data2):data2;
     el.value=String(value);syncControls();
   }
+}
+function sendMidiMessage(data){
+  if(!midiOutput)return false;
+  try{return midiRouter?midiRouter.send(midiOutput,data):(midiOutput.send(data),true);}
+  catch(error){$('midi-status').textContent='MIDI SEND ERROR · '+(error?.name||'UNKNOWN');return false;}
 }
 function bindKnobs(){
   document.querySelectorAll('[data-knob]').forEach(knob=>{
@@ -513,6 +541,8 @@ function bindUi(){
   document.addEventListener('visibilitychange',()=>{if(document.hidden){releaseAllNotes();stopAudio();}});
   window.addEventListener('pagehide',()=>{releaseAllNotes();stopAudio();});
 }
+midiBridge=createMidiAccess({navigatorRef:navigator,windowRef:window});
+midiRouter=createMidiRouter({onEvent:onMidiMessage,onPortLost:sourcePortId=>{if(midiLearnState&&midiLearnState.inputKey==='id:'+sourcePortId)midiLearnState=null;},now:()=>performance.now()});
 buildKeybed();bindKnobs();bindUtilityKnobs();bindUi();syncControls();setPage('HOME');loadPreset(0);fit();drawTft();
 addEventListener('resize',fit);addEventListener('orientationchange',fit);
 
