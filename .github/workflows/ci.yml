@@ -15,6 +15,8 @@ on:
       - feat/shared-dsp-web-firmware
       - fix/browser-c-yin-parity-2026-12-21
       - feat/yin-lag-bounded-third-path-2026-12-24
+      - test/yin-lag-bounded-js-parity-2026-12-24
+      - integration/pr51-pr53-2026-12-25
   workflow_dispatch:
 
 permissions:
@@ -55,6 +57,8 @@ jobs:
         run: node --test web-player/tests/wasm-parity.test.mjs
       - name: Test F0 detector, monitor safety and independent record bus
         run: node --test web-player/tests/f0-detector.test.mjs
+      - name: Test native C versus JavaScript lag-bounded YIN parity
+        run: node --test web-player/tests/yin-lag-bounded-parity.test.mjs
       - name: Test diagnostic console validators
         run: node --test web-player/tests/diag-console.test.mjs
       - name: Syntax-check diagnostic console
