@@ -9,6 +9,106 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     return Math.fround(rms) < Math.fround(PITCH_RMS_FLOOR);
   }
 
+  // Standalone JS mirror of fm1_pitch_detect_yin_lag_bounded().
+  // Kept out of estimatePitch(): this is a parity/reference path, not the
+  // active AudioWorklet detector. Float32 writes mirror C float assignments.
+  static detectYinLagBounded(samples, sampleRate) {
+    const invalid = { voiced: false, frequencyHz: 0, confidence: 0, rms: 0, minLag: 0, maxLag: 0, bestLag: 0, candidateLag: 0, correction: 0, difference: [], cmnd: [] };
+    const typedArrayTagGetter = Object.getOwnPropertyDescriptor(
+      Object.getPrototypeOf(Float32Array.prototype), Symbol.toStringTag
+    )?.get;
+    if (!ArrayBuffer.isView(samples) || !typedArrayTagGetter ||
+        typedArrayTagGetter.call(samples) !== 'Float32Array' ||
+        !Number.isInteger(sampleRate) || sampleRate < 8000 || sampleRate > 0xFFFFFFFF ||
+        samples.length < 256 || samples.length > 8192) return invalid;
+    const count = samples.length;
+    let energy = 0;
+    for (let i = 0; i < count; i++) {
+      const value = samples[i];
+      if (!Number.isFinite(value)) return invalid;
+      energy += value * value;
+      if (!Number.isFinite(energy)) return invalid;
+    }
+    const rms = Math.fround(Math.sqrt(energy / count));
+    if (!Number.isFinite(rms)) return invalid;
+    if (rms < Math.fround(PITCH_RMS_FLOOR)) return { ...invalid, rms };
+
+    const minLag = Math.max(2, Math.floor(sampleRate / 1000));
+    const maxLag = Math.min(Math.floor(sampleRate / 65), Math.floor(count / 2) - 1);
+    const result = { ...invalid, rms, minLag, maxLag };
+    if (maxLag <= minLag + 1) return result;
+    const difference = new Float32Array(Math.floor(count / 2));
+    const cmnd = new Float32Array(Math.floor(count / 2));
+    difference[0] = 0;
+    cmnd[0] = 1;
+    for (let lag = 1; lag <= maxLag; lag++) {
+      let sum = 0;
+      const overlap = count - lag;
+      for (let i = 0; i < overlap; i++) {
+        const delta = samples[i] - samples[i + lag];
+        sum += delta * delta;
+      }
+      if (!Number.isFinite(sum)) return result;
+      difference[lag] = Math.fround(sum);
+      if (!Number.isFinite(difference[lag])) return result;
+    }
+    let cumulative = 0;
+    for (let lag = 1; lag <= maxLag; lag++) {
+      cumulative += difference[lag];
+      if (!Number.isFinite(cumulative)) return result;
+      cmnd[lag] = Math.fround(cumulative > 0
+        ? difference[lag] * lag / cumulative : 1);
+    }
+    // C populates caller-owned diagnostic scratch arrays before its later
+    // unvoiced / minimum-cycle rejection branches. Preserve those values in
+    // the reference result even when no voiced estimate is returned.
+    result.difference = Array.from(difference.slice(0, maxLag + 1));
+    result.cmnd = Array.from(cmnd.slice(0, maxLag + 1));
+    let bestLag = minLag;
+    let best = cmnd[minLag];
+    for (let lag = minLag + 1; lag <= maxLag; lag++) {
+      if (cmnd[lag] < best) { best = cmnd[lag]; bestLag = lag; }
+    }
+    result.bestLag = bestLag;
+    if (best > Math.fround(0.35)) return result;
+    let candidate = bestLag;
+    const tolerance = Math.fround(0.02);
+    for (let lag = minLag; lag < maxLag; lag++) {
+      const leftValue = lag > minLag ? cmnd[lag - 1] : cmnd[lag];
+      if (cmnd[lag] <= leftValue && cmnd[lag] <= cmnd[lag + 1] &&
+          cmnd[lag] <= Math.fround(best + tolerance)) {
+        candidate = lag;
+        break;
+      }
+    }
+    result.candidateLag = candidate;
+    if (count / candidate < 3.5) return result;
+    const left = cmnd[candidate > minLag ? candidate - 1 : minLag];
+    const center = cmnd[candidate];
+    const right = cmnd[candidate < maxLag ? candidate + 1 : maxLag];
+    const denominator = Math.fround(Math.fround(left - Math.fround(2 * center)) + right);
+    let correction = 0;
+    if (Math.abs(denominator) > 1e-12) {
+      correction = Math.fround(Math.fround(
+        Math.fround(0.5) * Math.fround(left - right)) / denominator);
+    }
+    correction = Math.max(-1, Math.min(1, correction));
+    result.correction = correction;
+    let period = Math.fround(candidate + correction);
+    if (!Number.isFinite(period)) return result;
+    period = Math.max(minLag, Math.min(maxLag, period));
+    const frequencyHz = Math.fround(sampleRate / period);
+    if (!Number.isFinite(frequencyHz) || !(frequencyHz > 0)) return result;
+    return {
+      ...result,
+      voiced: true,
+      frequencyHz,
+      confidence: Math.max(0, Math.min(1, Math.fround(1 - center))),
+      difference: Array.from(difference.slice(0, maxLag + 1)),
+      cmnd: Array.from(cmnd.slice(0, maxLag + 1))
+    };
+  }
+
   constructor(options = {}) {
     super();
     const wasmModule = options.processorOptions?.dspModule;

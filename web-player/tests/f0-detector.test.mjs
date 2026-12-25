@@ -466,3 +466,70 @@ test('sequencer preserves tie notes and treats rests as uncorrected steps', () =
     steps: [{ note: 60, tie: false, retune_ms: 10, fx_punch: 'none' }]
   }), false);
 });
+
+
+test('standalone lag-bounded YIN JS reference tracks 65 Hz at both supported rates', () => {
+  for (const rate of [44100, 48000]) {
+    const frame = new Float32Array(4096);
+    for (let i = 0; i < frame.length; i++) {
+      frame[i] = Math.fround(0.35 * Math.sin(2 * Math.PI * 65 * i / rate));
+    }
+    const result = loadProcessorConstructor(rate).detectYinLagBounded(frame, rate);
+    assert.equal(result.voiced, true);
+    assert.ok(Math.abs(result.frequencyHz - 65) < 2.5,
+      'expected 65 Hz at ' + rate + ', received ' + result.frequencyHz);
+    assert.ok(result.confidence > 0.8);
+  }
+});
+
+test('standalone lag-bounded YIN JS reference preserves a weak fundamental under dominant harmonics', () => {
+  const rate = 48000;
+  const frame = new Float32Array(4096);
+  for (let i = 0; i < frame.length; i++) {
+    const phase = 2 * Math.PI * 110 * i / rate;
+    frame[i] = Math.fround(0.10 * Math.sin(phase) +
+      0.50 * Math.sin(2 * phase) + 0.08 * Math.sin(3 * phase));
+  }
+  const result = loadProcessorConstructor(rate).detectYinLagBounded(frame, rate);
+  assert.equal(result.voiced, true);
+  assert.ok(Math.abs(result.frequencyHz - 110) < 5,
+    'expected 110 Hz fundamental, received ' + result.frequencyHz);
+});
+
+test('standalone lag-bounded YIN JS reference matches input validation and RMS gate contract', () => {
+  const Processor = loadProcessorConstructor(48000);
+  const silence = new Float32Array(4096);
+  const quiet = new Float32Array(4096);
+  const invalid = new Float32Array(4096);
+  for (let i = 0; i < quiet.length; i++) {
+    quiet[i] = Math.fround(0.002 * Math.sin(2 * Math.PI * 220 * i / 48000));
+  }
+  invalid[17] = Number.NaN;
+  assert.equal(Processor.detectYinLagBounded(silence, 48000).voiced, false);
+  assert.equal(Processor.detectYinLagBounded(quiet, 48000).voiced, false);
+  assert.equal(Processor.detectYinLagBounded(invalid, 48000).voiced, false);
+  assert.equal(Processor.detectYinLagBounded(new Float32Array(128), 48000).voiced, false);
+  assert.equal(Processor.detectYinLagBounded(silence, 7000).voiced, false);
+  assert.equal(Processor.detectYinLagBounded(new Int32Array(4096), 48000).voiced, false,
+    'integer typed arrays must not be accepted as Float32 PCM');
+  const spoofedInt32 = new Int32Array(4096);
+  for (let i = 0; i < spoofedInt32.length; i++) {
+    spoofedInt32[i] = Math.round(1000 * Math.sin(2 * Math.PI * 220 * i / 48000));
+  }
+  Object.defineProperty(spoofedInt32, Symbol.toStringTag, { value: 'Float32Array' });
+  const spoofedResult = Processor.detectYinLagBounded(spoofedInt32, 48000);
+  assert.equal(spoofedResult.voiced, false,
+    'Symbol.toStringTag spoofing must not bypass the Float32 PCM contract');
+  assert.equal(spoofedResult.rms, 0,
+    'spoofed integer arrays must be rejected before sample analysis');
+  assert.equal(Processor.detectYinLagBounded(silence, 0x100000000).voiced, false,
+    'sample rate must fit the C uint32_t contract');
+
+  const foreignFloat32 = vm.runInNewContext('new Float32Array(4096)');
+  assert.equal(Processor.detectYinLagBounded(foreignFloat32, 48000).voiced, false);
+  for (let i = 0; i < foreignFloat32.length; i++) {
+    foreignFloat32[i] = Math.fround(0.35 * Math.sin(2 * Math.PI * 220 * i / 48000));
+  }
+  assert.equal(Processor.detectYinLagBounded(foreignFloat32, 48000).voiced, true,
+    'cross-realm Float32Array must remain supported');
+});
