@@ -250,3 +250,38 @@ test('active AudioWorklet sequential frame recovery and stale-state reset at 480
   assert.ok(Math.abs(recovered.f0Hz - 440) <= 12, 'recovered frequency must match 440 Hz, not stale 220 Hz');
   assert.equal(processor.unvoicedFrames, 0, 'voiced frame clears unvoiced-frame counter');
 });
+
+
+test('real WASM pitch guard enforces entry/exit hysteresis and non-octave jump confirmation', () => {
+  const processor = loadProcessorWithRealWasm(48000);
+  const guard = processor.sharedDsp;
+  assert.ok(guard?.pitchGuardReset && guard?.pitchGuardUpdate,
+    'real WASM pitch guard exports must be available through active AudioWorklet');
+
+  guard.pitchGuardReset();
+  assert.equal(guard.pitchGuardUpdate(220, 0.719), 0,
+    'confidence below 0.72 must not enter voiced state');
+  assert.ok(Math.abs(guard.pitchGuardUpdate(220, 0.72) - 220) < 0.01,
+    'confidence exactly at 0.72 must enter voiced state');
+
+  assert.ok(Math.abs(guard.pitchGuardUpdate(220, 0.55) - 220) < 0.01,
+    'confidence exactly at 0.55 must retain voiced state');
+  assert.equal(guard.pitchGuardUpdate(220, 0.549), 0,
+    'confidence below 0.55 must exit voiced state');
+
+  guard.pitchGuardReset();
+  assert.ok(Math.abs(guard.pitchGuardUpdate(220, 0.90) - 220) < 0.01,
+    'guard must establish initial 220 Hz pitch');
+  assert.ok(Math.abs(guard.pitchGuardUpdate(400, 0.90) - 400) < 0.01,
+    'a stable jump within the 1.85 ratio bound must pass immediately');
+
+  guard.pitchGuardReset();
+  assert.ok(Math.abs(guard.pitchGuardUpdate(220, 0.90) - 220) < 0.01,
+    'guard must re-establish baseline before non-octave jump');
+  assert.ok(Math.abs(guard.pitchGuardUpdate(500, 0.90) - 220) < 0.01,
+    'first non-octave jump confirmation must retain prior pitch');
+  assert.ok(Math.abs(guard.pitchGuardUpdate(501, 0.90) - 220) < 0.01,
+    'second non-octave jump confirmation must retain prior pitch');
+  assert.ok(Math.abs(guard.pitchGuardUpdate(499, 0.90) - 499) < 0.01,
+    'third consistent non-octave jump confirmation must be admitted');
+});
