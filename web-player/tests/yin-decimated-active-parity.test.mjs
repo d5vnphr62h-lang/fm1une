@@ -128,3 +128,37 @@ for (const rate of [44100, 48000]) {
     });
   }
 }
+
+test('active AudioWorklet sequential frame recovery and stale-state reset at 48000', () => {
+  const rate = 48000;
+  const processor = loadProcessor(rate);
+  const capture = (frame) => {
+    processor.analysisBuffer.set(frame, 0);
+    processor.writeIndex = 4096;
+    processor.analysisSamples = 4096;
+    let message = null;
+    processor.port.postMessage = (value) => {
+      if (value?.type === 'pitch') message = value;
+    };
+    processor.estimatePitch();
+    assert.ok(message, 'active estimatePitch() did not emit a frame result');
+    return message;
+  };
+
+  const voiced = makeFrame(rate, { f0: 220, amplitude: 0.35 });
+  const silence = new Float32Array(4096);
+  const first = capture(voiced);
+  assert.ok(first.f0Hz > 0, 'initial voiced frame must be detected');
+  assert.equal(processor.unvoicedFrames, 0);
+
+  for (let i = 0; i < 4; i++) {
+    const rejected = capture(silence);
+    assert.equal(rejected.f0Hz, 0, 'silence must not retain a pitch estimate');
+  }
+  assert.equal(processor.unvoicedFrames, 4, 'four consecutive unvoiced frames tracked');
+  assert.equal(processor.pitchRatioTarget, 1, 'pitch ratio target reset after four unvoiced frames');
+
+  const recovered = capture(voiced);
+  assert.ok(recovered.f0Hz > 0, 'detector must recover on a new voiced frame');
+  assert.equal(processor.unvoicedFrames, 0, 'voiced frame clears unvoiced-frame counter');
+});
