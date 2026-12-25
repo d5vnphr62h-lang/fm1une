@@ -6,6 +6,7 @@ on:
       - bench/measure-decimated-yin-o2-2026-12-24
       - feat/yin-lag-bounded-third-path-2026-12-24
       - integration/pr51-pr53-2026-12-25
+      - test/shared-f32-sweep-pr54-2026-12-25
   workflow_dispatch:
     inputs:
       git_sha:
@@ -48,6 +49,10 @@ jobs:
         run: python -m pip install jsonschema
       - name: Test fixture guard-label semantics
         run: python3 -m unittest discover -s bench -p 'test_*.py'
+      - name: Generate shared Float32 sweep fixtures
+        run: python3 bench/f32-sweep/generate_shared_f32_sweep.py --git-sha "$(git rev-parse HEAD)"
+      - name: Validate shared Float32 fixture manifest and native detector coverage
+        run: python3 -m unittest discover -s bench/f32-sweep -p 'test_*.py'
       - name: Generate deterministic fixtures for exact commit
         run: |
           SHA="$(git rev-parse HEAD)"
