@@ -16,7 +16,7 @@ int main(int argc, char **argv) {
     const unsigned long rate_value = strtoul(argv[1], &end, 10);
     if (!end || *end || rate_value < 8000u || rate_value > 384000u) return 2;
     const uint32_t rate = (uint32_t)rate_value;
-    float input[4096], decimated[2048], difference[1024] = {0}, cmnd[1024] = {0};
+    float input[4096], decimated[2048] = {0}, difference[1024] = {0}, cmnd[1024] = {0};
     if (fread(input, sizeof(float), 4096u, stdin) != 4096u) return 3;
     Fm1PitchEstimate estimate;
     const int voiced = fm1_pitch_detect_yin_decimated(input, 4096u, rate,
