@@ -128,7 +128,7 @@ test('MIDI note-on and note-off remain musical events and do not enter CC learni
   ctx.onMidiMessage({ target: input, currentTarget: input, data: [0x90, 60, 100] });
   ctx.onMidiMessage({ target: input, currentTarget: input, data: [0x80, 60, 0] });
   assert.equal(calls.held.length, 1);
-  assert.deepEqual(Array.from(calls.held[0]), ['midi:FM-1:0:60', 60, 'midi']);
+  assert.deepEqual(Array.from(calls.held[0]), ['midi:FM-1:0:60', 60, 'midi', 'FM-1']);
   assert.equal(calls.released.length, 1);
   assert.deepEqual(Array.from(calls.released[0]), ['midi:FM-1:0:60']);
   assert.equal(ctx.midiLearnState.controls.length, 0);
