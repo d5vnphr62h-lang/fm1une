@@ -40,6 +40,19 @@ function loadProcessor(rate) {
   return new Processor({ processorOptions: { dspModule: new FakeModule() } });
 }
 
+function loadProcessorWithRealWasm(rate) {
+  let Processor;
+  const wasmBytes = readFileSync(new URL('../fm1-dsp.wasm', import.meta.url));
+  const wasmModule = new WebAssembly.Module(wasmBytes);
+  vm.runInNewContext(source, {
+    AudioWorkletProcessor: TestAudioWorkletProcessor,
+    sampleRate: rate,
+    WebAssembly,
+    registerProcessor: (_name, constructor) => { Processor = constructor; }
+  });
+  return new Processor({ processorOptions: { dspModule: wasmModule } });
+}
+
 function makeFrame(rate, fixture) {
   const frame = new Float32Array(4096);
   let state = 0x6d2b79f5;
@@ -138,6 +151,44 @@ for (const rate of [44100, 48000]) {
     });
   }
 }
+
+test('active AudioWorklet uses real WASM pitch guard for octave-jump confirmation and reset', () => {
+  const rate = 48000;
+  const processor = loadProcessorWithRealWasm(rate);
+  const capture = (frame) => {
+    processor.analysisBuffer.set(frame, 0);
+    processor.writeIndex = 4096;
+    processor.analysisSamples = 4096;
+    let message = null;
+    processor.port.postMessage = (value) => {
+      if (value?.type === 'pitch') message = value;
+    };
+    processor.estimatePitch();
+    assert.ok(message, 'real-WASM active estimatePitch() must emit a result');
+    return message;
+  };
+
+  const tone220 = makeFrame(rate, { f0: 220, amplitude: 0.35 });
+  const tone440 = makeFrame(rate, { f0: 440, amplitude: 0.30 });
+  const silence = new Float32Array(4096);
+
+  const initial = capture(tone220);
+  assert.ok(initial.confidence >= 0.72, '220 Hz fixture must cross WASM guard entry confidence');
+  assert.ok(Math.abs(initial.f0Hz - 220) <= 8, 'WASM guard must admit initial 220 Hz tone');
+
+  const jump1 = capture(tone440);
+  const jump2 = capture(tone440);
+  const jump3 = capture(tone440);
+  assert.ok(Math.abs(jump1.f0Hz - 220) <= 8, 'first octave jump must retain prior pitch');
+  assert.ok(Math.abs(jump2.f0Hz - 220) <= 8, 'second octave jump must retain prior pitch');
+  assert.ok(Math.abs(jump3.f0Hz - 440) <= 12, 'third consistent octave jump must be admitted');
+
+  const silent = capture(silence);
+  assert.equal(silent.f0Hz, 0, 'silence must immediately clear WASM guard voicing');
+  const reentered = capture(tone440);
+  assert.ok(Math.abs(reentered.f0Hz - 440) <= 12,
+    'new voiced signal must re-enter after silence without stale 220 Hz state');
+});
 
 test('active AudioWorklet sequential frame recovery and stale-state reset at 48000', () => {
   const rate = 48000;
