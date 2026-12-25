@@ -17,6 +17,7 @@ on:
       - feat/yin-lag-bounded-third-path-2026-12-24
       - test/yin-lag-bounded-js-parity-2026-12-24
       - integration/pr51-pr53-2026-12-25
+      - test/shared-f32-sweep-pr54-2026-12-25
   workflow_dispatch:
 
 permissions:
@@ -61,6 +62,10 @@ jobs:
         run: node --test web-player/tests/yin-lag-bounded-parity.test.mjs
       - name: Test active AudioWorklet versus C decimated YIN arrays
         run: node --test web-player/tests/yin-decimated-active-parity.test.mjs
+      - name: Generate shared Float32 sweep fixtures
+        run: python3 bench/f32-sweep/generate_shared_f32_sweep.py --git-sha "$(git rev-parse HEAD)"
+      - name: Verify shared Float32 fixtures against active JS and C
+        run: node --test web-player/tests/yin-decimated-shared-f32-sweep.test.mjs
       - name: Test diagnostic console validators
         run: node --test web-player/tests/diag-console.test.mjs
       - name: Syntax-check diagnostic console
