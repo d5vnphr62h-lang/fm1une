@@ -93,3 +93,9 @@ test('native port changes emit statechange for disconnect and reconnect', async 
   });
   assert.deepEqual(states, [['in', 'disconnected'], ['in', 'connected']]);
 });
+
+test('native access request times out when the host never responds', async () => {
+  const { ref } = nativeWindow();
+  const midi = createMidiAccess({ navigatorRef: {}, windowRef: ref, timeoutMs: 1 });
+  await assert.rejects(midi.requestAccess(), { name: 'TimeoutError' });
+});
