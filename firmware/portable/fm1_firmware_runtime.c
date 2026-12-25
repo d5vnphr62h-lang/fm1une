@@ -285,17 +285,25 @@ int fm1_fw_runtime_quantize_midi(const Fm1FirmwareRuntime *runtime,
     return fm1_quantize_midi_note(midi_note, &runtime->scale_context);
 }
 
-float fm1_fw_runtime_pitch_shift_sample(Fm1FirmwareRuntime *runtime,
-                                           float input,
-                                           float ratio,
+int fm1_fw_runtime_pitch_shifter_configure(Fm1FirmwareRuntime *runtime,
                                            uint32_t sample_rate)
 {
-    if (runtime == NULL) return input;
+    if (runtime == NULL) return 0;
+    /* Call only during setup/control reconfiguration, never in the audio callback. */
+    return fm1_pitch_shifter_init(&runtime->pitch_shifter, sample_rate);
+}
+
+float fm1_fw_runtime_pitch_shift_sample(Fm1FirmwareRuntime *runtime,
+                                        float input,
+                                        float ratio,
+                                        uint32_t sample_rate)
+{
+    if (runtime == NULL) return isfinite(input) ? input : 0.0f;
+    /* Processing is deliberately side-effect-free with respect to setup:
+       no lazy init, memset, or sample-rate reconfiguration is allowed here. */
     if (runtime->pitch_shifter.initialized == 0u ||
         runtime->pitch_shifter.sample_rate != sample_rate) {
-        if (!fm1_pitch_shifter_init(&runtime->pitch_shifter, sample_rate)) {
-            return input;
-        }
+        return isfinite(input) ? input : 0.0f;
     }
     return fm1_pitch_shifter_process(&runtime->pitch_shifter, input, ratio);
 }
@@ -312,4 +320,83 @@ float fm1_fw_runtime_pitch_ratio(Fm1FirmwareRuntime *runtime,
                                      (uint8_t)source_midi_note,
                                      target_midi_note, retune,
                                      modulation_cents);
+}
+
+int fm1_fw_runtime_process_block(Fm1FirmwareRuntime *runtime,
+                                 const float *input,
+                                 float *output,
+                                 uint32_t frames,
+                                 const Fm1FirmwareBlockConfig *config,
+                                 int16_t *note_out,
+                                 uint8_t *fx_out,
+                                 uint16_t *retune_ms_out)
+{
+    if (runtime == NULL || config == NULL ||
+        config->sample_rate < 8000u || config->sample_rate > 192000u ||
+        frames > FM1_FW_RUNTIME_MAX_BLOCK_FRAMES ||
+        (frames > 0u && (input == NULL || output == NULL)) ||
+        !isfinite(config->pitch_ratio)) {
+        return 0;
+    }
+
+    const uint32_t flags = config->flags;
+    const uint32_t known_flags =
+        FM1_FW_BLOCK_DYNAMICS | FM1_FW_BLOCK_EQ | FM1_FW_BLOCK_DEESSER |
+        FM1_FW_BLOCK_CHARACTER | FM1_FW_BLOCK_PITCH_SHIFT |
+        FM1_FW_BLOCK_FEED_PITCH_DETECTOR;
+    if ((flags & ~known_flags) != 0u ||
+        ((flags & FM1_FW_BLOCK_DYNAMICS) != 0u &&
+         (runtime->dynamics.initialized == 0u ||
+          runtime->dynamics.sample_rate != config->sample_rate)) ||
+        ((flags & FM1_FW_BLOCK_EQ) != 0u &&
+         (runtime->eq.initialized == 0u ||
+          runtime->eq.sample_rate != config->sample_rate)) ||
+        ((flags & FM1_FW_BLOCK_DEESSER) != 0u &&
+         (runtime->deesser.initialized == 0u ||
+          runtime->deesser.sample_rate != config->sample_rate)) ||
+        ((flags & FM1_FW_BLOCK_CHARACTER) != 0u &&
+         (runtime->character.initialized == 0u ||
+          runtime->character.sample_rate != config->sample_rate)) ||
+        ((flags & FM1_FW_BLOCK_PITCH_SHIFT) != 0u &&
+         (runtime->pitch_shifter.initialized == 0u ||
+          runtime->pitch_shifter.sample_rate != config->sample_rate)) ||
+        ((flags & FM1_FW_BLOCK_FEED_PITCH_DETECTOR) != 0u &&
+         (runtime->pitch_detector.initialized == 0u ||
+          runtime->pitch_detector.sample_rate != config->sample_rate))) {
+        return 0;
+    }
+
+    for (uint32_t i = 0u; i < frames; ++i) {
+        const float dry = isfinite(input[i]) ? input[i] : 0.0f;
+        if ((flags & FM1_FW_BLOCK_FEED_PITCH_DETECTOR) != 0u) {
+            fm1_pitch_detector_push(&runtime->pitch_detector, dry);
+        }
+
+        float sample = dry;
+        if ((flags & FM1_FW_BLOCK_DYNAMICS) != 0u) {
+            sample = fm1_dynamics_process(&runtime->dynamics, sample);
+        }
+        if ((flags & FM1_FW_BLOCK_EQ) != 0u) {
+            sample = fm1_eq_process(&runtime->eq, sample);
+        }
+        if ((flags & FM1_FW_BLOCK_DEESSER) != 0u) {
+            sample = fm1_deesser_process(&runtime->deesser, sample);
+        }
+        if ((flags & FM1_FW_BLOCK_CHARACTER) != 0u) {
+            sample = fm1_character_process(&runtime->character, sample);
+        }
+        if ((flags & FM1_FW_BLOCK_PITCH_SHIFT) != 0u) {
+            sample = fm1_pitch_shifter_process(&runtime->pitch_shifter,
+                                               sample, config->pitch_ratio);
+        }
+        output[i] = isfinite(sample) ? sample : 0.0f;
+    }
+
+    if (frames > 0u) {
+        (void)fm1_fw_runtime_tick(runtime, frames, config->sample_rate,
+                                  note_out, fx_out, retune_ms_out);
+    } else {
+        write_step_outputs(runtime, note_out, fx_out, retune_ms_out);
+    }
+    return 1;
 }
