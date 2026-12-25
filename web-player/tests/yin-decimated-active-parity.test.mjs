@@ -335,7 +335,7 @@ test('real WASM pitch guard remains stable across repeated valid/invalid recover
     { valid: 247, invalid: 20, recovered: 262 },
     { valid: 262, invalid: 4000, recovered: 294 },
     { valid: 294, invalid: 0, recovered: 330 },
-    { valid: 330, invalid: 440, recovered: 349.23 }
+    { valid: 330, invalid: -1, recovered: 349.23 }
   ];
 
   for (let index = 0; index < cycles.length; index++) {
