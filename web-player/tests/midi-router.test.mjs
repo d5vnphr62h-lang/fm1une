@@ -33,12 +33,12 @@ test('note ownership is isolated by source port and channel', () => {
   ]);
 });
 
-test('duplicate Note On from one source does not double-acquire a note', () => {
+test('repeated Note On retriggers while retaining one ownership key', () => {
   const { router, events, a } = setup();
   send(a, [0x90, 64, 80]);
   send(a, [0x90, 64, 100]);
   assert.equal(router.heldNoteCount, 1);
-  assert.equal(events.filter(event => event.type === 'noteon').length, 1);
+  assert.equal(events.filter(event => event.type === 'noteon').length, 2);
   send(a, [0x90, 64, 0]);
   assert.equal(router.heldNoteCount, 0);
 });
