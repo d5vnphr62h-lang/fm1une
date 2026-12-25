@@ -164,3 +164,34 @@ test('C/JS lag-bounded YIN parity — RMS-passing frame with unsupported lag int
   assert.equal(js.difference.length, 0);
   assert.equal(js.cmnd.length, 0);
 });
+
+
+for (const rate of [44100, 48000]) {
+  test('C/JS lag-bounded YIN parity — 1000 Hz upper endpoint at ' + rate, () => {
+    const frame = makeFrame(rate, 4096, { f0: 1000, amplitude: 0.30 });
+    const js = loadProcessor(rate).detectYinLagBounded(frame, rate);
+    const c = runNative(frame, rate);
+    assertEstimateParity(js, c, '1000 Hz endpoint at ' + rate);
+    assert.equal(js.voiced, true);
+    assert.ok(Math.abs(js.frequencyHz - 1000) < 12,
+      'upper endpoint estimate was ' + js.frequencyHz);
+  });
+
+  for (const targetRms of [0.0020, 0.0025, 0.0030]) {
+    test('C/JS lag-bounded YIN parity — RMS boundary ' + targetRms + ' at ' + rate, () => {
+      const amplitude = targetRms * Math.sqrt(2);
+      const frame = makeFrame(rate, 4096, { f0: 220, amplitude });
+      const js = loadProcessor(rate).detectYinLagBounded(frame, rate);
+      const c = runNative(frame, rate);
+      assertEstimateParity(js, c, 'RMS boundary ' + targetRms + ' at ' + rate);
+      if (js.rms < Math.fround(0.0025)) {
+        assert.equal(js.voiced, false, 'below-threshold fixture must be rejected');
+        assert.equal(js.difference.length, 0);
+        assert.equal(js.cmnd.length, 0);
+      } else {
+        assert.equal(js.voiced, true, 'at/above-threshold sine must be accepted');
+        assert.ok(Math.abs(js.frequencyHz - 220) < 5);
+      }
+    });
+  }
+}
