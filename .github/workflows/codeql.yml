@@ -2,7 +2,7 @@ name: CodeQL security and static analysis
 
 on:
   push:
-    branches: [main, feat/portable-sequencer-core, feat/shared-dsp-web-firmware]
+    branches: [main, feat/portable-sequencer-core, feat/shared-dsp-web-firmware, fix/f0-range-boundaries-2026-12-19]
   pull_request:
     branches: [main, feat/live-input-gate-compressor, feat/portable-sequencer-core]
   schedule:
