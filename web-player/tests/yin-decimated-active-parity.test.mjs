@@ -314,3 +314,39 @@ test('real WASM pitch guard rejects non-finite and out-of-range inputs without s
   assert.ok(Math.abs(guard.pitchGuardUpdate(330, 0.80) - 330) < 0.01,
     'valid pitch must re-enter after invalid input without stale state');
 });
+
+
+test('real WASM pitch guard remains stable across repeated valid/invalid recovery cycles', () => {
+  const processor = loadProcessorWithRealWasm(48000);
+  const guard = processor.sharedDsp;
+  assert.ok(guard?.pitchGuardReset && guard?.pitchGuardUpdate,
+    'real WASM pitch guard exports must be available');
+
+  const expectPitch = (hz, confidence, expected, label) => {
+    const actual = guard.pitchGuardUpdate(hz, confidence);
+    assert.ok(Math.abs(actual - expected) < 0.01,
+      label + ': expected ' + expected + ' Hz, received ' + actual + ' Hz');
+  };
+
+  guard.pitchGuardReset();
+  const cycles = [
+    { valid: 196, invalid: Number.NaN, recovered: 220 },
+    { valid: 220, invalid: Number.POSITIVE_INFINITY, recovered: 247 },
+    { valid: 247, invalid: 20, recovered: 262 },
+    { valid: 262, invalid: 4000, recovered: 294 },
+    { valid: 294, invalid: 0, recovered: 330 },
+    { valid: 330, invalid: 440, recovered: 349.23 }
+  ];
+
+  for (let index = 0; index < cycles.length; index++) {
+    const cycle = cycles[index];
+    expectPitch(cycle.valid, 0.90, cycle.valid, 'cycle ' + (index + 1) + ' initial entry');
+    expectPitch(cycle.invalid, 0.95, 0, 'cycle ' + (index + 1) + ' invalid frequency clears state');
+    expectPitch(cycle.recovered, 0.90, cycle.recovered,
+      'cycle ' + (index + 1) + ' fresh entry after invalid frequency');
+    expectPitch(cycle.recovered, 0.549, 0,
+      'cycle ' + (index + 1) + ' low confidence exits state');
+    expectPitch(cycle.valid, 0.90, cycle.valid,
+      'cycle ' + (index + 1) + ' re-entry after confidence exit');
+  }
+});
