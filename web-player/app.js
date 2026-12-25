@@ -465,6 +465,8 @@ function onMidiMessage(event){
   if(kind===0x90&&data2>0){holdNote('midi:'+channel+':'+data1,data1,'midi');return;}
   if(kind===0x80||(kind===0x90&&data2===0)){releaseNote('midi:'+channel+':'+data1);return;}
   if(kind===0xB0){
+    // Channel-mode messages are never continuous controls, including stale saved profiles.
+    if(data1>=120)return;
     if(captureMidiLearn(event,channel,data1,data2))return;
     if(applyLearnedMidiControl(event,channel,data1,data2))return;
     const pair=Object.entries(CC).find(([,cc])=>cc===data1);if(!pair)return;
