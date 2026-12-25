@@ -103,7 +103,11 @@ const fixtures = [
   { name: '110 Hz with dominant harmonics', f0: 110, amplitude: 0.10,
     harmonics: [[2, 0.50], [3, 0.08]] },
   { name: '220 Hz with deterministic broadband noise', f0: 220, amplitude: 0.35, noise: 0.025 },
-  { name: '1000 Hz upper band', f0: 1000, amplitude: 0.30 }
+  { name: '1000 Hz upper band', f0: 1000, amplitude: 0.30 },
+  { name: 'below input RMS gate', f0: 220, amplitude: 0.0020 * Math.SQRT2, expectVoiced: false },
+  { name: 'at input RMS gate', f0: 220, amplitude: 0.0025 * Math.SQRT2 },
+  { name: 'above input RMS gate', f0: 220, amplitude: 0.0030 * Math.SQRT2 },
+  { name: 'high-frequency stop-band rejection', f0: 15000, amplitude: 0.30, expectVoiced: false }
 ];
 
 for (const rate of [44100, 48000]) {
