@@ -203,6 +203,7 @@ function releaseNote(id){
 }
 function releaseAllNotes(){
   for(const id of [...heldNotes.keys()])releaseNote(id);
+  midiRouter?.releaseAll();
 }
 function buildKeybed(){
   const white=$('white-keys'),black=$('black-keys');
