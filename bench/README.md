@@ -38,7 +38,7 @@ Raw frame counts accompany the rates.
 
 ## Detector paths
 
-The current O2 benchmark measures two implemented paths:
+The current O2 benchmark measures three implemented paths:
 
 1. `yin_stride1`: the existing YIN detector. Windows up to 2048 samples use
    the portable firmware runtime; 4096-sample windows use the lower-level
@@ -49,14 +49,17 @@ The current O2 benchmark measures two implemented paths:
    Its caller-owned workspace is 16 KiB: 2048 decimated floats and two
    1024-float YIN arrays.
 
+3. `yin_lag_bounded`: an independent canonical YIN implementation that
+   computes each lag using its full `N-lag` overlap, rather than the fixed
+   overlap used by `yin_stride1`. It uses the same explicit 65..1000 Hz lag
+   search band and the same RMS, CMND threshold, local-minimum selection,
+   interpolation and 3.5-cycle guard. It is called directly with caller-owned
+   scratch arrays and is marked `direct_lag_bounded_workspace`.
+
 The decimated path is measured only for 4096-sample windows at 44.1 and
 48 kHz. Shorter windows are not silently adapted to another algorithm.
-
-`yin_lag_bounded` is listed in the report contract and algorithm matrix but
-is not implemented or measured yet. The runner must report it as missing;
-`comparison_ready` must remain false until all three independent paths have
-measured results. Do not substitute or relabel an existing detector to fill
-that slot.
+The lag-bounded path is measured across all matrix windows. It is an
+independent implementation, not a relabelled call to either other path.
 
 ## Latency and interpretation
 
@@ -102,15 +105,16 @@ flags, fixture identity, algorithm, matrix tuple, and timing data.
 
 ## Current benchmark branch evidence
 
-The dedicated workflow passed on PR #49 head
+The earlier dedicated workflow passed on PR #49 head
 `6d085c2e7ef2f079b0d125469c67fe0a6b94c073` (run #3):
 https://github.com/d5vnphr62h-lang/fm1une/actions/runs/51599132093
 
-That run validates the implemented stride-1 and decimated paths. It does not
-make the three-way comparison ready because `yin_lag_bounded` remains absent.
-The reported 3.4x reduction in average host-side call time for the decimated
-path is preliminary synthetic-fixture evidence only; it is not target-MCU
-timing or real-vocal accuracy evidence.
+The three-way benchmark branch adds `yin_lag_bounded` and expands the
+workflow coverage assertions to require all three independently measured
+paths. New results must be tied to the exact three-way branch head after CI
+completes. Earlier 3.4x decimated-versus-stride-1 measurements remain
+preliminary synthetic-fixture evidence only and must not be presented as a
+three-way comparison.
 
 No workflow in this benchmark workstream merges a PR, publishes a release,
 changes licensing, or flashes firmware.
