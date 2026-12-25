@@ -23,11 +23,13 @@ function setup(inputs = [], storage = new Map()) {
     midiLearnState: null,
     midiLearnProfiles: {},
     midiInputs: inputs,
+    midiAccess: null,
+    midiOutput: null,
     localStorage: {
       getItem: key => storage.has(key) ? storage.get(key) : null,
       setItem: (key, value) => { calls.saved++; storage.set(key, value); }
     },
-    $: id => (elements[id] ??= { textContent: '', value: '0' }),
+    $: id => (elements[id] ??= { textContent: '', value: '0', classList: { toggle() {} } }),
     syncControls: () => { calls.synced++; },
     holdNote: (...args) => calls.held.push(args),
     releaseNote: (...args) => calls.released.push(args),
@@ -38,6 +40,7 @@ function setup(inputs = [], storage = new Map()) {
   ctx.midiLearnProfiles = ctx.loadMidiLearnProfiles();
   vm.runInContext(slice('function midiInputKey', 'function applyLearnedMidiControl'), ctx);
   vm.runInContext(slice('function applyLearnedMidiControl', 'function refreshMidi'), ctx);
+  vm.runInContext(slice('function refreshMidi', 'function onMidiMessage'), ctx);
   vm.runInContext(slice('function onMidiMessage', 'function bindKnobs'), ctx);
   return { ctx, elements, calls };
 }
@@ -144,4 +147,32 @@ test('channel-mode CCs in an older saved profile are ignored rather than applied
   ctx.onMidiMessage({ target: input, currentTarget: input, data: [0xB0, 123, 127] });
   assert.equal(ctx.state.inputGain, 10);
   assert.equal(calls.synced, 0);
+});
+
+
+test('MIDI hot-unplug cancels an active learn session and reconnect rebinds the new input', () => {
+  const first = { id: 'fm1-port-a', name: 'FM-1' };
+  const { ctx, elements } = setup([first]);
+  ctx.midiAccess = {
+    inputs: new Map([[first.id, first]]),
+    outputs: new Map()
+  };
+
+  ctx.refreshMidi();
+  assert.equal(typeof first.onmidimessage, 'function');
+  ctx.startMidiLearn();
+  assert.notEqual(ctx.midiLearnState, null);
+
+  ctx.midiAccess.inputs.clear();
+  ctx.refreshMidi();
+  assert.equal(ctx.midiLearnState, null, 'disconnect must cancel the partial learn session');
+  assert.equal(elements['midi-connect'].textContent, 'NO MIDI INPUT');
+  assert.equal(elements['midi-status'].textContent, 'MIDI INPUT CHANGED · RESTART LEARN');
+
+  const reconnected = { id: 'fm1-port-b', name: 'FM-1' };
+  ctx.midiAccess.inputs.set(reconnected.id, reconnected);
+  ctx.refreshMidi();
+  assert.equal(typeof reconnected.onmidimessage, 'function', 'reconnected input must receive the MIDI handler');
+  assert.equal(elements['midi-connect'].textContent, 'AUTO LEARN');
+  assert.match(elements['midi-status'].textContent, /1 IN \/ 0 OUT/);
 });
