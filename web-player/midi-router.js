@@ -127,10 +127,12 @@ export function createMidiRouter({ onEvent = () => {}, onPortLost = () => {},
     const bytes = bytesOf(data);
     if (!output || !bytes || output.state === 'disconnected') return false;
     const groupId = String(output.groupId || '');
+    const sendTime = now();
+    pruneEchoes(sendTime);
     if (groupId) {
       const key = groupId + '|' + fingerprint(bytes);
       const entries = echoLedger.get(key) || [];
-      entries.push({ time: now() });
+      entries.push({ time: sendTime });
       echoLedger.set(key, entries);
     }
     try {
