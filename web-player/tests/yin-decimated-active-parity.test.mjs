@@ -145,20 +145,33 @@ test('active AudioWorklet sequential frame recovery and stale-state reset at 480
     return message;
   };
 
-  const voiced = makeFrame(rate, { f0: 220, amplitude: 0.35 });
+  const voiced220 = makeFrame(rate, { f0: 220, amplitude: 0.35 });
+  const voiced440 = makeFrame(rate, { f0: 440, amplitude: 0.30 });
   const silence = new Float32Array(4096);
-  const first = capture(voiced);
-  assert.ok(first.f0Hz > 0, 'initial voiced frame must be detected');
+  const noise = new Float32Array(4096);
+  let noiseState = 0x13579bdf;
+  for (let i = 0; i < noise.length; i++) {
+    noiseState ^= noiseState << 13; noiseState ^= noiseState >>> 17; noiseState ^= noiseState << 5;
+    noise[i] = Math.fround(0.20 * (((noiseState >>> 8) / 8388607.5) - 1));
+  }
+
+  const first = capture(voiced220);
+  assert.ok(first.f0Hz > 0, 'initial 220 Hz frame must be detected');
+  assert.ok(Math.abs(first.f0Hz - 220) <= 8, 'initial frequency must match 220 Hz fixture');
   assert.equal(processor.unvoicedFrames, 0);
 
-  for (let i = 0; i < 4; i++) {
-    const rejected = capture(silence);
-    assert.equal(rejected.f0Hz, 0, 'silence must not retain a pitch estimate');
+  for (const [label, frame] of [
+    ['silence 1', silence], ['silence 2', silence],
+    ['broadband noise 1', noise], ['broadband noise 2', noise]
+  ]) {
+    const rejected = capture(frame);
+    assert.equal(rejected.f0Hz, 0, label + ' must not retain a pitch estimate');
   }
   assert.equal(processor.unvoicedFrames, 4, 'four consecutive unvoiced frames tracked');
   assert.equal(processor.pitchRatioTarget, 1, 'pitch ratio target reset after four unvoiced frames');
 
-  const recovered = capture(voiced);
-  assert.ok(recovered.f0Hz > 0, 'detector must recover on a new voiced frame');
+  const recovered = capture(voiced440);
+  assert.ok(recovered.f0Hz > 0, 'detector must recover on a different voiced frame');
+  assert.ok(Math.abs(recovered.f0Hz - 440) <= 12, 'recovered frequency must match 440 Hz, not stale 220 Hz');
   assert.equal(processor.unvoicedFrames, 0, 'voiced frame clears unvoiced-frame counter');
 });
