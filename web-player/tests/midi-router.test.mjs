@@ -113,3 +113,13 @@ test('All Notes Off is scoped to the originating MIDI channel', () => {
   assert.equal(router.heldNoteCount, 1);
   assert.deepEqual(events.filter(event => event.type === 'noteoff').map(event => event.channel), [0]);
 });
+
+test('releaseAll clears every source-owned note without reporting a disconnect', () => {
+  const { router, events, lost, a, b } = setup();
+  send(a, [0x90, 60, 100]);
+  send(b, [0x90, 61, 100]);
+  router.releaseAll();
+  assert.equal(router.heldNoteCount, 0);
+  assert.deepEqual(events.filter(event => event.type === 'noteoff').map(event => event.sourcePortId), ['input-a', 'input-b']);
+  assert.deepEqual(lost, []);
+});
