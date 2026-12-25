@@ -14,7 +14,11 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
   // active AudioWorklet detector. Float32 writes mirror C float assignments.
   static detectYinLagBounded(samples, sampleRate) {
     const invalid = { voiced: false, frequencyHz: 0, confidence: 0, rms: 0, minLag: 0, maxLag: 0, bestLag: 0, candidateLag: 0, correction: 0, difference: [], cmnd: [] };
-    if (!ArrayBuffer.isView(samples) || Object.prototype.toString.call(samples) !== '[object Float32Array]' ||
+    const typedArrayTagGetter = Object.getOwnPropertyDescriptor(
+      Object.getPrototypeOf(Float32Array.prototype), Symbol.toStringTag
+    )?.get;
+    if (!ArrayBuffer.isView(samples) || !typedArrayTagGetter ||
+        typedArrayTagGetter.call(samples) !== 'Float32Array' ||
         !Number.isInteger(sampleRate) || sampleRate < 8000 || sampleRate > 0xFFFFFFFF ||
         samples.length < 256 || samples.length > 8192) return invalid;
     const count = samples.length;
