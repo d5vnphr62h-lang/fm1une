@@ -56,7 +56,7 @@ export function createMidiRouter({ onEvent = () => {}, onPortLost = () => {},
     const port = event.target || event.currentTarget;
     const sourcePortId = portId(port);
     const sourceGroupId = String(port?.groupId || '');
-    const time = Number.isFinite(event.timeStamp) ? event.timeStamp : now();
+    const time = now();
     if (consumeEcho(sourceGroupId, bytes, time)) return;
 
     const normalized = { status, kind, channel, data1, data2, bytes,
@@ -79,14 +79,14 @@ export function createMidiRouter({ onEvent = () => {}, onPortLost = () => {},
     }
     if (kind === 0xB0) {
       if (data1 >= 120) {
-        if (data1 === 123 || data1 === 120) releaseSource(sourcePortId);
+        if (data1 === 123 || data1 === 120) releaseSource(sourcePortId, false);
         return;
       }
       onEvent({ ...normalized, type: 'cc', cc: data1, value: data2 });
     }
   }
 
-  function releaseSource(sourcePortId) {
+  function releaseSource(sourcePortId, notify = true) {
     for (const [key, entry] of held) {
       if (entry.sourcePortId !== sourcePortId) continue;
       held.delete(key);
@@ -95,7 +95,7 @@ export function createMidiRouter({ onEvent = () => {}, onPortLost = () => {},
         note: entry.note, velocity: 0, sourcePortId, sourceGroupId: '',
         bytes: [0x80 | entry.channel, entry.note, 0], timeStamp: now(), synthetic: true });
     }
-    onPortLost(sourcePortId);
+    if (notify) onPortLost(sourcePortId);
   }
 
   function syncInputs(nextInputs = []) {
@@ -106,7 +106,7 @@ export function createMidiRouter({ onEvent = () => {}, onPortLost = () => {},
       if (!replacement || replacement.state === 'disconnected') {
         old.onmidimessage = null;
         inputs.delete(id);
-        releaseSource(id);
+        releaseSource(id, true);
       }
     }
     for (const [id, port] of next) {
@@ -133,8 +133,18 @@ export function createMidiRouter({ onEvent = () => {}, onPortLost = () => {},
       entries.push({ time: now() });
       echoLedger.set(key, entries);
     }
-    output.send(bytes);
-    return true;
+    try {
+      output.send(bytes);
+      return true;
+    } catch (error) {
+      if (groupId) {
+        const key = groupId + '|' + fingerprint(bytes);
+        const entries = echoLedger.get(key) || [];
+        entries.pop();
+        if (entries.length) echoLedger.set(key, entries); else echoLedger.delete(key);
+      }
+      throw error;
+    }
   }
 
   function dispose() {
