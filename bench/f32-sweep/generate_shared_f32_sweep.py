@@ -38,7 +38,7 @@ def main():
         for rms in RMS_LEVELS:
             specs.append((f"rms_{int(rms*10000):02d}", rate, 220.0, rms, (), "rms_gate_boundary"))
         specs.append(("harmonic_110hz", rate, 110.0, 0.20, ((2, 1.8), (3, .25)), "harmonic_discrimination"))
-        specs.append(("noise_220hz", rate, 220.0, 0.20, (), "deterministic_clean_tone_baseline"))
+        specs.append(("tone_220hz", rate, 220.0, 0.20, (), "clean_tone_baseline"))
         specs.append(("upper_1000hz", rate, 1000.0, 0.20, (), "upper_band_coverage"))
     records = []
     for fixture_id, rate, f0, rms, harmonics, category in specs:
