@@ -104,3 +104,12 @@ test('dispose detaches inputs and releases all owned notes', () => {
   assert.equal(a.onmidimessage, null);
   assert.equal(events.at(-1).type, 'noteoff');
 });
+
+test('All Notes Off is scoped to the originating MIDI channel', () => {
+  const { router, events, a } = setup();
+  send(a, [0x90, 60, 100]);
+  send(a, [0x91, 62, 100]);
+  send(a, [0xB0, 123, 0]);
+  assert.equal(router.heldNoteCount, 1);
+  assert.deepEqual(events.filter(event => event.type === 'noteoff').map(event => event.channel), [0]);
+});
