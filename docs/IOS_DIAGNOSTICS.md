@@ -12,11 +12,11 @@ Use **Run All** from a direct tap. The diagnostic AudioContext is created/resume
 
 1. **ENV / LIVE_APP** — secure context, audio-session type where exposed, latency, selected app route, live app AudioContext/worklet state, source, monitor, bypass and current RMS.
 2. **Live Audio Buses** — post-dynamics input RMS, processed output/capture RMS, speaker-monitor RMS, output-level setting, pitch/confidence/correction ratio, meter freshness and privacy-safe microphone track settings.
-2. **MIME / ADD_MODULE** — fetches the actual `fm1-media-processor.js`, rejects HTML fallback responses and checks JavaScript MIME plus `registerProcessor`; then calls `audioWorklet.addModule()` in an isolated diagnostic context.
-3. **PRESET** — fetches X01–X08 and H01–H06 JSON banks and checks HTTP status, contract/bank ID, exact slot coverage, read-only flags, profile scope and parameter shape.
-4. **TONE** — emits a 440 Hz tone directly from a regular AudioContext oscillator, outside the AudioWorklet.
-5. **FILE** — choose a local audio file in the console to test `decodeAudioData()` and a short direct playback.
-6. **MIC** — requests microphone access, captures a short analyser window and reports RMS/peak. Tracks are stopped after the measurement.
+3. **MIME / ADD_MODULE** — fetches the actual `fm1-media-processor.js`, rejects HTML fallback responses and checks JavaScript MIME plus `registerProcessor`; then calls `audioWorklet.addModule()` in an isolated diagnostic context.
+4. **PRESET** — fetches X01–X08 and H01–H06 JSON banks and checks HTTP status, contract/bank ID, exact slot coverage, read-only flags, profile scope and parameter shape.
+5. **TONE** — emits a 440 Hz tone directly from a regular AudioContext oscillator, outside the AudioWorklet.
+6. **FILE** — choose a local audio file in the console to test `decodeAudioData()` and a short direct playback.
+7. **MIC** — requests microphone access, captures a short analyser window and reports RMS/peak. Tracks are stopped after the measurement.
 
 Each test is isolated: a failed worklet or missing preset file does not prevent later checks from running.
 
