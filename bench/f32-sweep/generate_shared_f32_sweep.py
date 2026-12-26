@@ -52,7 +52,7 @@ def main():
             "window_samples": WINDOW, "format": "float32-le", "channels": 1,
             "file": filename, "payload_bytes": len(payload),
             "payload_sha256": hashlib.sha256(payload).hexdigest(),
-            "reference_f0_hz": f0, "expected_voiced": True,
+            "reference_f0_hz": f0, "expected_voiced": measured >= 0.0025,
             "category": category,
             "dynamics": {
                 "stage": "post-dynamics detector input",
