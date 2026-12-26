@@ -49,3 +49,16 @@ Phase A software tests and a Pages deployment describe tooling readiness only. A
 ## Adoption gate
 
 No FM Tune implementation, protocol mapping, firmware, deployment, license, or dependency is changed by this note. Any future adoption must identify the exact spec commit/version, state whether it reuses framing only or message semantics too, add FM Tune-specific tests, and pass the existing owner/review/hardware gates. No merge or hardware validation is implied.
+
+## Combined Android peer integration validation — 26 Dec 2026
+
+A separate, non-destructive integration branch was created in `fm1-interop-specs` to validate the Android peer files on top of the exact PR #13 sender head without rewriting either PR branch:
+
+- Branch: [`integration/pr13-plus-android-peer-2026-12-26`](https://github.com/d5vnphr62h-lang/fm1-interop-specs/tree/integration/pr13-plus-android-peer-2026-12-26)
+- Base: PR #13 exact HEAD `1b9caac8e11e0ae92bcc13aae79ee121ac358b63`.
+- Integration commit: `3c527acef74e69492fa8a67c430d674fb02a568b` (one commit ahead, zero behind the PR #13 base).
+- Change set: 28 Android peer files added; existing PR #13 files were preserved.
+- Exact-commit Android workflow [51875668229](https://github.com/d5vnphr62h-lang/fm1-interop-specs/actions/runs/51875668229): **SUCCESS**. The workflow completed Android SDK setup, Gradle setup, the combined `:app:testDebugUnitTest :app:assembleDebug` step, and APK upload.
+- Artifact `fm1-ble-midi-peer-debug-apk`, ID `17883042640`, 846,094 bytes; SHA-256 `a05db0056cee5da895c95a858b0840c1d3991d64757d8e003440a036ca35f94c`; expires 2027-01-09.
+
+This is combined software/JVM and APK-build evidence for the integration commit only. It does not establish physical BLE interoperability, negotiated MTU/connection behavior, FM-1 hardware behavior or FM Tune product acceptance. PR #13 and PR #14 remain open/Draft/unmerged; neither source branch was rewritten or merged. The integration branch is a separate validation branch, not an adoption or dependency decision for FM Tune.
