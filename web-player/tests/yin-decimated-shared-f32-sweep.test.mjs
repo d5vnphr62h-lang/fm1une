@@ -87,7 +87,8 @@ for (const row of manifest.fixtures) {
     assert.equal(js.decimatedRms, Math.fround(c.decimatedRms), 'decimated RMS');
     assert.equal(js.pitch.f0Hz, Math.fround(c.frequencyHz), 'frequency');
     assert.equal(Math.fround(js.pitch.confidence), Math.fround(c.confidence), 'confidence');
-    assert.equal(js.pitch.f0Hz > 0, Boolean(c.voiced), 'voicing');
+    assert.equal(js.pitch.f0Hz > 0, Boolean(c.voiced), 'C/JS voicing parity');
+    assert.equal(js.pitch.f0Hz > 0, Boolean(row.expected_voiced), 'manifest expected voicing');
     assert.equal(Math.fround(c.inputRms), Math.fround(row.dynamics.post_dynamics_input_rms),
       'post-dynamics RMS metadata');
   });
