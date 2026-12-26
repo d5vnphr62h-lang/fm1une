@@ -5,6 +5,13 @@
 #include <stdint.h>
 #include <string.h>
 
+_Static_assert(sizeof(Fm1PitchDetectWorkspace) == 16u * 1024u,
+               "pitch detector workspace must remain exactly 16 KiB");
+_Static_assert(offsetof(Fm1PitchDetectWorkspace, difference) == 8u * 1024u,
+               "difference scratch must follow the decimated frame");
+_Static_assert(offsetof(Fm1PitchDetectWorkspace, cmnd) == 12u * 1024u,
+               "CMND scratch must follow the difference scratch");
+
 int main(void)
 {
     const Fm1ScaleContext c_major = {
@@ -91,6 +98,14 @@ int main(void)
                                         220.0f * (float)i / 48000.0f);
     }
     Fm1PitchEstimate estimate;
+    /* Workspace is supplied by the caller; NULL must fail closed. */
+    assert(fm1_fw_runtime_detect_pitch(&runtime, NULL, detector_frame,
+                                       2048u, 48000u, &estimate) == 0);
+    assert(estimate.frequency_hz == 0.0f && estimate.voiced == 0u);
+    assert(fm1_fw_runtime_detect_pitch_decimated(&runtime, NULL, NULL,
+                                                  4096u, 48000u,
+                                                  &estimate) == 0);
+    assert(estimate.frequency_hz == 0.0f && estimate.voiced == 0u);
     assert(fm1_fw_runtime_detect_pitch(&runtime, &pitch_workspace, detector_frame, 2048u,
                                        48000u, &estimate) == 1);
     assert(estimate.voiced == 1u);
@@ -108,7 +123,7 @@ int main(void)
 
     {
         /* Firmware runtime exposes the same decimated 65 Hz path as the
-         * portable detector and owns its 16 KiB workspace explicitly. */
+         * portable detector using the caller-owned 16 KiB workspace. */
         float bass_frame[4096];
         const uint32_t rates[2] = {44100u, 48000u};
         for (size_t r = 0; r < 2u; ++r) {
