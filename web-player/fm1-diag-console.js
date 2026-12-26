@@ -54,6 +54,24 @@ export function inspectWorkletResponse({ ok, contentType = '', body = '' }) {
   };
 }
 
+export function formatAudioBusSnapshot(snapshot = {}) {
+  const rms = (value) => Number.isFinite(value) ? value.toFixed(5) : 'n/a';
+  const pitch = snapshot.pitch && typeof snapshot.pitch === 'object' ? snapshot.pitch : {};
+  const level = Number.isInteger(snapshot.outputLevel) ? `${snapshot.outputLevel}/127` : 'n/a';
+  const meterAge = Number.isFinite(snapshot.lastMeterAgeMs) ? `${snapshot.lastMeterAgeMs}ms` : 'n/a';
+  const track = snapshot.inputTrackSettings && typeof snapshot.inputTrackSettings === 'object'
+    ? snapshot.inputTrackSettings : {};
+  return [
+    `running=${Boolean(snapshot.running)} ctx=${snapshot.audioContextState || 'none'} sr=${snapshot.sampleRate || 'n/a'}`,
+    `monitor=${snapshot.monitorEnabled ? 'on' : 'off'} outputLevel=${level}`,
+    `postDynamicsInputRms=${rms(snapshot.rms)} processedOutputRms=${rms(snapshot.recordRms)} speakerMonitorRms=${rms(snapshot.monitorRms)} peak=${rms(snapshot.peak)}`,
+    `pitchHz=${rms(pitch.f0Hz)} confidence=${rms(pitch.confidence)} correctionRatio=${rms(pitch.correctionRatio)}`,
+    `meterEvents=${Number.isInteger(snapshot.meterEventCount) ? snapshot.meterEventCount : 0} lastMeterAge=${meterAge}`,
+    `micTrack sr=${track.sampleRate ?? 'n/a'} channels=${track.channelCount ?? 'n/a'} echoCancel=${track.echoCancellation ?? 'n/a'} noiseSuppress=${track.noiseSuppression ?? 'n/a'} autoGain=${track.autoGainControl ?? 'n/a'}`,
+    `destinationMaxChannels=${snapshot.destinationMaxChannels ?? 'n/a'} route=${snapshot.outputRoute || 'browser/system'}`
+  ].join(' | ');
+}
+
 export class Fm1DiagnosticConsole {
   constructor({
     controller = null,
@@ -105,6 +123,7 @@ export class Fm1DiagnosticConsole {
 
     addBtn('Run All', () => this.runAll());
     addBtn('Context / Route', () => this.checkEnv());
+    addBtn('Live Audio Buses', () => this.checkAudioBuses());
     addBtn('Worklet / MIME', () => this.checkWorklet());
     addBtn('Presets', () => this.checkPresets());
     addBtn('440 Hz Tone', () => this.testTone());
@@ -182,6 +201,27 @@ export class Fm1DiagnosticConsole {
       this.log('MEDIA_DEVICES', false, 'getUserMedia niet beschikbaar');
     } else {
       this.log('MEDIA_DEVICES', true, 'getUserMedia beschikbaar; toestemming wordt pas bij Mic RMS gevraagd');
+    }
+  }
+
+  checkAudioBuses() {
+    const snapshot = this.controller?.getSnapshot?.() ?? null;
+    if (!snapshot) {
+      this.log('AUDIO_BUSES', false, 'Geen live-app snapshot gekoppeld');
+      return;
+    }
+    this.log('AUDIO_BUSES', Boolean(snapshot.running), formatAudioBusSnapshot(snapshot));
+    if (snapshot.running && snapshot.monitorEnabled &&
+        Number.isFinite(snapshot.recordRms) && snapshot.recordRms > 0.0001 &&
+        Number.isFinite(snapshot.monitorRms) && snapshot.monitorRms <= 0.000001) {
+      this.log('MONITOR_PATH', false,
+        'Processed output is present but speaker monitor RMS is zero; inspect monitor gate/output routing.');
+    } else if (snapshot.running && !snapshot.monitorEnabled) {
+      this.log('MONITOR_PATH', true,
+        'Monitor is disabled; speaker output is intentionally muted while pitch analysis and processed capture can continue.');
+    } else if (snapshot.running) {
+      this.log('MONITOR_PATH', true,
+        'Monitor bus state reported; compare processedOutputRms and speakerMonitorRms while speaking.');
     }
   }
 
