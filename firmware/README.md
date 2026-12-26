@@ -5,6 +5,7 @@
 ## Shared implementation already present
 
 - `firmware/portable/fm1_firmware_runtime.c` is a hardware-independent native adapter.
+- `Fm1PitchDetectWorkspace` is explicitly caller-owned (16 KiB for the decimated path). The host test allocates one static instance; the repository does not yet contain a production FM-1 target entry point or target-side allocation. Therefore the API ownership contract and host-side size are testable, but actual MCU RAM placement, budget fit and lifetime are **not yet validated**.
 - It uses the same `dsp-core/` pitch quantization, absolute-note pitch slew, voiced-confidence hysteresis/octave-jump guard, dual-head pitch shifter, input gain/high-pass/gate/compressor dynamics, four-band EQ, sequence sanitization, step timing, loop advancement and tie/rest resolution as the WebPlayer's WebAssembly build.
 - `make test` compiles and tests the adapter with strict C11 warnings.
 - The WebPlayer uses the shared WASM core for scale quantization, pitch-ratio retune, voiced-confidence hysteresis/octave-jump guarding, dual-head pitch shifting, input dynamics, four-band EQ and sequence timing/advance. The F0 estimator itself remains browser-only. Both targets implement sequence tie/rest behavior; FX punch markers remain metadata. The F0 estimator, output gain/peak ceiling and character effects remain web-only; see [feature parity matrix](../docs/FEATURE_PARITY.md).
