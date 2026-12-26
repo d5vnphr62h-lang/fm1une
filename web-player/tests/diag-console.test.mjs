@@ -93,6 +93,6 @@ test('formats separate post-dynamics, processed-output and speaker-monitor RMS b
 
 test('formats missing audio bus measurements without inventing values', () => {
   const line = formatAudioBusSnapshot({});
-  assert.match(line, /postDynamicsInputRms=n\/a processedOutputRms=n\/a speakerMonitorRms=n\/a/);
+  assert.match(line, /postDynamicsInputRms=n\/a processedOutputRms=n\/a audioWorkletOutputRms=n\/a/);
   assert.match(line, /monitor=off outputLevel=n\/a/);
 });
