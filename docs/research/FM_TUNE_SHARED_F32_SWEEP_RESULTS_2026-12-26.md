@@ -1,0 +1,63 @@
+# FM Tune shared Float32 sweep — host validation results
+
+Date: 2026-12-26 UTC  
+Candidate branch: `test/shared-f32-sweep-pr54-2026-12-25`  
+Exact candidate SHA: `a4e93d2e551b6a5c5baa7151525853b71d88aa62`
+
+## Scope
+
+This record documents the corrected shared Float32 fixture contract and the CI evidence collected for the exact candidate SHA. It is a host-validation record only. It does not close the physical iPhone, FM-1 firmware, or hardware acceptance gates.
+
+## Fixture contract correction
+
+The fixture generator previously labelled every fixture `expected_voiced: true`, including RMS-boundary fixtures below the detector's 0.0025 RMS floor. The generator now derives `expected_voiced` from the measured Float32 payload RMS (`measured >= 0.0025`). Python validates that manifest label, and the Node test validates both C/AudioWorklet voicing parity and parity with the manifest expectation.
+
+The change does not alter the detector threshold or detector implementation.
+
+## CI evidence
+
+All three workflows completed successfully on the exact candidate SHA:
+
+| Workflow | Run | Result |
+|---|---:|---|
+| WebPlayer CI | [51868131045](https://github.com/d5vnphr62h-lang/fm1une/actions/runs/51868131045) | Success |
+| O2 benchmark + ASan + UBSan | [51868131048](https://github.com/d5vnphr62h-lang/fm1une/actions/runs/51868131048) | Success |
+| CodeQL | [51868131026](https://github.com/d5vnphr62h-lang/fm1une/actions/runs/51868131026) | Success |
+
+WebPlayer CI reports 23/23 shared Float32 Node tests passed (manifest integrity plus 22 fixture cases). The Python shared-sweep suite reports 2/2 tests passed. Native detector tests and ASan/UBSan fixture suites passed. CodeQL JavaScript/TypeScript and C/C++ jobs both succeeded. The C/C++ log reports 30 of 31 C files scanned; this is a coverage caveat, not a workflow failure.
+
+Artifacts (all unexpired at the time of this record):
+
+- WASM: [17880346925](https://github.com/d5vnphr62h-lang/fm1une/actions/runs/51868131045/artifacts/17880346925)
+- O2 report: [17880905520](https://github.com/d5vnphr62h-lang/fm1une/actions/runs/51868131048/artifacts/17880905520)
+- ASan report: [17880976056](https://github.com/d5vnphr62h-lang/fm1une/actions/runs/51868131048/artifacts/17880976056)
+- UBSan report: [17880441550](https://github.com/d5vnphr62h-lang/fm1une/actions/runs/51868131048/artifacts/17880441550)
+
+## O2 host benchmark
+
+The O2 report contains 60 measured records and all three paths: `yin_stride1`, `yin_decimated_antialias`, and `yin_lag_bounded`. Coverage has no missing algorithm and is marked comparison-ready.
+
+For the 4096-sample records, averaging the five fixture-level `cpu_avg_us` values at each sample rate:
+
+| Input rate | Stride-1 mean | Anti-aliased decimated mean | Decimated max p99 |
+|---|---:|---:|---:|
+| 44.1 kHz | 1573.7 µs | 451.3 µs | 559.3 µs |
+| 48 kHz | 1667.5 µs | 478.0 µs | 604.8 µs |
+
+The decimated path is approximately 3.5x faster than stride-1 in these host measurements. For the same 4096-sample fixture set, the maximum reported cents error was approximately 9.87 cents for decimated YIN, with 0% dropout and zero octave-error frames. These are host benchmark results, not iPhone or FM-1 target timing.
+
+Important benchmark caveat: the O2 harness uses the portable firmware runtime for the decimated 4096-sample path; timing includes ctypes marshalling and call-boundary overhead. It is not a measurement of AudioWorklet scheduling, real-time underruns, or target-MCU execution. The shared Float32 parity test separately exercises the active AudioWorklet implementation against the C detector.
+
+## Remaining acceptance work
+
+1. Measure the physical iPhone Safari path at 48 kHz with 128-sample render quanta; record p50/p95/p99 and underruns under sustained operation.
+2. Validate firmware RAM ownership and workspace sizing on the actual FM-1 target.
+3. Keep the FM-1 Pre-Flash & Rollback Checklist and PR #16 hardware testrun separate; neither is closed by this CI.
+4. Investigate the one C file omitted from this CodeQL invocation and update the CodeQL workflow from action v3 before its announced December 2026 deprecation.
+5. Keep live dynamics and the separate post-dynamics, monitor, and output/record RMS semantics as distinct acceptance checks.
+
+## Disposition
+
+Host test status: PASS on the exact SHA above.  
+Hardware status: PENDING.  
+Merge status: no merge performed; this remains an isolated test branch and no PR is opened by this record.
