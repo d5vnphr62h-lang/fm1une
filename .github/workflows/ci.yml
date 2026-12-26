@@ -18,6 +18,7 @@ on:
       - test/yin-lag-bounded-js-parity-2026-12-24
       - integration/pr51-pr53-2026-12-25
       - test/shared-f32-sweep-pr54-2026-12-25
+      - test/firmware-workspace-contract-2026-12-26
   workflow_dispatch:
 
 permissions:
