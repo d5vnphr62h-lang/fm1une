@@ -1,7 +1,7 @@
 # FM-1 interop specification boundary — FM Tune / FM1UNE
 
 **Status: informational cross-reference only — no adoption or implementation.**  
-**Reviewed:** 2026-12-25
+**Reviewed:** 2026-12-26
 
 ## Canonical external proposal
 
@@ -36,7 +36,11 @@ The generic proposal defines three host/link profiles for future empirical measu
 | P2 | Android Chrome | BLE-MIDI |
 | P3 | iOS Bluefy | BLE-MIDI |
 
-The Phase A sender and Android BLE-MIDI peer are experimental tools in Draft PRs [#13](https://github.com/d5vnphr62h-lang/fm1-interop-specs/pull/13) and [#14](https://github.com/d5vnphr62h-lang/fm1-interop-specs/pull/14). The sender's Pages deployment is not yet verified. Stage A measurements describe only the tested host/link/peer path; they do not establish FM-1 firmware limits or FM Tune product acceptance.
+The Phase A sender and Android BLE-MIDI peer are in Draft PRs [#13](https://github.com/d5vnphr62h-lang/fm1-interop-specs/pull/13) and [#14](https://github.com/d5vnphr62h-lang/fm1-interop-specs/pull/14).
+
+**PR #13 software status (26 Dec 2026):** exact HEAD `1b9caac8e11e0ae92bcc13aae79ee121ac358b63`; measurement-tool tests run [51871861566](https://github.com/d5vnphr62h-lang/fm1-interop-specs/actions/runs/51871861566) and Pages deployment run [51871857012](https://github.com/d5vnphr62h-lang/fm1-interop-specs/actions/runs/51871857012) both succeeded. Published page: https://d5vnphr62h-lang.github.io/fm1-interop-specs/. PR #13 remains open/Draft and unmerged. No physical USB/BLE or FM-1 validation has been performed. PR #14 is a separate Android BLE-MIDI peer workstream; CI is not physical-device evidence.
+
+Phase A software tests and a Pages deployment describe tooling readiness only. Any actual measurements must retain the tested host/link/peer context; they do not establish FM-1 firmware limits or FM Tune product acceptance.
 
 ## Adoption gate
 
