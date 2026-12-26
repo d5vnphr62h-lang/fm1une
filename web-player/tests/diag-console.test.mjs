@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { inspectWorkletResponse, validatePresetBank } from '../fm1-diag-console.js';
+import { formatAudioBusSnapshot, inspectWorkletResponse, validatePresetBank } from '../fm1-diag-console.js';
 
 const makePreset = (slot_id) => ({
   slot_id,
@@ -58,4 +58,38 @@ test('validates the imported X01-X08 and H01-H06 JSON assets', () => {
   const hSlots = ['H01','H02','H03','H04','H05','H06'];
   assert.equal(validatePresetBank(x, xSlots, 'X01-X08').valid, true);
   assert.equal(validatePresetBank(h, hSlots, 'H01-H06').valid, true);
+});
+
+
+test('formats separate post-dynamics, processed-output and speaker-monitor RMS buses', () => {
+  const line = formatAudioBusSnapshot({
+    running: true,
+    audioContextState: 'running',
+    sampleRate: 48000,
+    monitorEnabled: true,
+    outputLevel: 96,
+    rms: 0.12,
+    recordRms: 0.08,
+    monitorRms: 0.08,
+    peak: 0.7,
+    pitch: { f0Hz: 220, confidence: 0.91, correctionRatio: 0.9439 },
+    meterEventCount: 14,
+    lastMeterAgeMs: 8,
+    inputTrackSettings: { sampleRate: 48000, channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+    destinationMaxChannels: 2,
+    outputRoute: 'ios-system-managed'
+  });
+  assert.match(line, /postDynamicsInputRms=0\.12000/);
+  assert.match(line, /processedOutputRms=0\.08000/);
+  assert.match(line, /speakerMonitorRms=0\.08000/);
+  assert.match(line, /monitor=on outputLevel=96\/127/);
+  assert.match(line, /pitchHz=220\.00000 confidence=0\.91000 correctionRatio=0\.94390/);
+  assert.match(line, /meterEvents=14 lastMeterAge=8ms/);
+  assert.match(line, /echoCancel=false noiseSuppress=false autoGain=false/);
+});
+
+test('formats missing audio bus measurements without inventing values', () => {
+  const line = formatAudioBusSnapshot({});
+  assert.match(line, /postDynamicsInputRms=n\/a processedOutputRms=n\/a speakerMonitorRms=n\/a/);
+  assert.match(line, /monitor=off outputLevel=n\/a/);
 });
