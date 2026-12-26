@@ -98,3 +98,25 @@ The earlier WebPlayer run [51868382182](https://github.com/d5vnphr62h-lang/fm1un
 - Live dynamics and separate post-dynamics / monitor / output-record RMS semantics: **PENDING**.
 - FM-1 hardware validation and rollback checklist: **PENDING**.
 - No PR opened, no merge performed, and no firmware flashed.
+
+
+## Follow-up — explicit reference-F0 assertions on shared fixtures
+
+Follow-up test commit: `29b442bfc3da0f46a3be2973b68d41544b571742`.
+
+The shared Float32 AudioWorklet/C test now validates not only byte-for-byte Float32 parity and manifest voicing, but also the estimated F0 against the fixture's known reference frequency. Category tolerances are explicit:
+- low-frequency coverage: ±3 Hz;
+- harmonic discrimination: ±5 Hz;
+- clean-tone baseline: ±8 Hz;
+- upper-band coverage: ±15 Hz;
+- RMS-gate voiced fixtures: ±10 Hz;
+- unvoiced RMS fixtures must emit exactly 0 Hz.
+
+This closes a test-oracle gap: C and JavaScript agreeing with each other is no longer sufficient if both return the same incorrect frequency.
+
+All workflows passed on the exact test commit `29b442bfc3da0f46a3be2973b68d41544b571742`:
+- WebPlayer CI [51881086054](https://github.com/d5vnphr62h-lang/fm1une/actions/runs/51881086054): success; shared Float32 suite 23/23, all other WebPlayer checks passed, native/WASM build and sanitizer tests passed.
+- O2 benchmark [51881086071](https://github.com/d5vnphr62h-lang/fm1une/actions/runs/51881086071): success; 60 measurement records across all three YIN paths; ASan and UBSan jobs passed.
+- CodeQL [51881086083](https://github.com/d5vnphr62h-lang/fm1une/actions/runs/51881086083): success; JavaScript/TypeScript and C/C++ jobs passed; C extraction scanned 31/31 files.
+
+These are host-side results only. Physical iPhone Safari realtime timing, live dynamics/meter semantics, firmware RAM ownership, and FM-1 hardware validation remain open. No PR was opened and no merge or firmware flash was performed.
