@@ -8,6 +8,7 @@ EQ_TEST := $(BUILD_DIR)/test_fm1_eq
 SEQUENCE_TEST := $(BUILD_DIR)/test_fm1_sequence
 WASM_ABI_TEST := $(BUILD_DIR)/test_fm1_wasm
 FIRMWARE_TEST := $(BUILD_DIR)/test_fm1_firmware_runtime
+SANITIZER_RUNNER := $(BUILD_DIR)/sanitizer_fixture_runner
 AUDIO_INPUT_TEST := $(BUILD_DIR)/test_fm1_audio_input
 PITCH_DETECT_TEST := $(BUILD_DIR)/test_fm1_pitch_detect
 YIN_PARITY_TOOL := $(BUILD_DIR)/print_fm1_yin_lag_bounded_vectors
@@ -52,6 +53,11 @@ $(PITCH_DETECT_TEST): dsp-core/src/fm1_pitch_detect.c dsp-core/tests/test_fm1_pi
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -Idsp-core/include dsp-core/src/fm1_pitch_detect.c dsp-core/tests/test_fm1_pitch_detect.c -lm -o $@
 
+
+$(SANITIZER_RUNNER): dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/src/fm1_pitch_shifter.c dsp-core/src/fm1_dynamics.c dsp-core/src/fm1_eq.c dsp-core/src/fm1_pitch_detect.c firmware/portable/fm1_firmware_runtime.c bench/sanitizer_fixture_runner.c dsp-core/include/fm1_pitch_detect.h firmware/portable/fm1_firmware_runtime.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -Idsp-core/include -Ifirmware/portable dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/src/fm1_pitch_shifter.c dsp-core/src/fm1_dynamics.c dsp-core/src/fm1_eq.c dsp-core/src/fm1_pitch_detect.c firmware/portable/fm1_firmware_runtime.c bench/sanitizer_fixture_runner.c -lm -o $@
+
 $(AUDIO_INPUT_TEST): firmware/portable/fm1_audio_input.c firmware/tests/test_fm1_audio_input.c firmware/portable/fm1_audio_input.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -Ifirmware/portable firmware/portable/fm1_audio_input.c firmware/tests/test_fm1_audio_input.c -o $@
@@ -69,7 +75,7 @@ $(YIN_DECIMATED_PARITY_TOOL): dsp-core/src/fm1_pitch_detect.c dsp-core/tests/pri
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -Idsp-core/include dsp-core/src/fm1_pitch_detect.c dsp-core/tests/print_fm1_yin_decimated_vectors.c -lm -o $@
 
-test: $(YIN_PARITY_TOOL) $(YIN_DECIMATED_PARITY_TOOL) $(PITCH_TEST) $(PITCH_SHIFTER_TEST) $(DYNAMICS_TEST) $(EQ_TEST) $(SEQUENCE_TEST) $(WASM_ABI_TEST) $(FIRMWARE_TEST) $(AUDIO_INPUT_TEST) $(PITCH_DETECT_TEST) $(NATIVE_VECTOR_TOOL)
+test: $(SANITIZER_RUNNER) $(YIN_PARITY_TOOL) $(YIN_DECIMATED_PARITY_TOOL) $(PITCH_TEST) $(PITCH_SHIFTER_TEST) $(DYNAMICS_TEST) $(EQ_TEST) $(SEQUENCE_TEST) $(WASM_ABI_TEST) $(FIRMWARE_TEST) $(AUDIO_INPUT_TEST) $(PITCH_DETECT_TEST) $(NATIVE_VECTOR_TOOL)
 	./$(PITCH_TEST)
 	./$(PITCH_SHIFTER_TEST)
 	./$(DYNAMICS_TEST)
