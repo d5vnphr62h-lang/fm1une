@@ -35,6 +35,8 @@ class SharedF32SweepTests(unittest.TestCase):
                 self.assertAlmostEqual(rms, row["dynamics"]["post_dynamics_input_rms"], places=10)
                 self.assertEqual(row["dynamics"]["stage"], "post-dynamics detector input")
                 self.assertEqual(row["dynamics"]["profile"], "identity-bypass")
+                self.assertEqual(row["expected_voiced"], rms >= 0.0025,
+                    f'{row["fixture_id"]} expected_voiced must match the detector RMS gate')
 
     def test_native_decimated_detector_covers_low_band_and_rms_gate(self):
         import sys
