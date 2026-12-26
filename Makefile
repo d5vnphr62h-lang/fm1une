@@ -8,6 +8,7 @@ EQ_TEST := $(BUILD_DIR)/test_fm1_eq
 SEQUENCE_TEST := $(BUILD_DIR)/test_fm1_sequence
 WASM_ABI_TEST := $(BUILD_DIR)/test_fm1_wasm
 FIRMWARE_TEST := $(BUILD_DIR)/test_fm1_firmware_runtime
+FIRMWARE_MEMORY_TEST := $(BUILD_DIR)/test_fm1_memory_budget
 SANITIZER_RUNNER := $(BUILD_DIR)/sanitizer_fixture_runner
 AUDIO_INPUT_TEST := $(BUILD_DIR)/test_fm1_audio_input
 PITCH_DETECT_TEST := $(BUILD_DIR)/test_fm1_pitch_detect
@@ -45,6 +46,10 @@ $(WASM_ABI_TEST): dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -Idsp-core/include dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/src/fm1_pitch_shifter.c dsp-core/src/fm1_dynamics.c dsp-core/src/fm1_eq.c dsp-core/src/fm1_wasm.c dsp-core/tests/test_fm1_wasm.c -lm -o $@
 
+$(FIRMWARE_MEMORY_TEST): firmware/tests/test_fm1_memory_budget.c firmware/portable/fm1_firmware_runtime.h dsp-core/include/fm1_pitch_shifter.h dsp-core/include/fm1_pitch_detect.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -Idsp-core/include -Ifirmware/portable firmware/tests/test_fm1_memory_budget.c -o $@
+
 $(FIRMWARE_TEST): dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/src/fm1_pitch_shifter.c dsp-core/src/fm1_dynamics.c dsp-core/src/fm1_eq.c dsp-core/src/fm1_pitch_detect.c firmware/portable/fm1_firmware_runtime.c firmware/tests/test_fm1_firmware_runtime.c dsp-core/include/fm1_pitch_detect.h dsp-core/include/fm1_pitch.h dsp-core/include/fm1_sequence.h dsp-core/include/fm1_eq.h firmware/portable/fm1_firmware_runtime.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -Idsp-core/include -Ifirmware/portable dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/src/fm1_pitch_shifter.c dsp-core/src/fm1_dynamics.c dsp-core/src/fm1_eq.c dsp-core/src/fm1_pitch_detect.c firmware/portable/fm1_firmware_runtime.c firmware/tests/test_fm1_firmware_runtime.c -lm -o $@
@@ -75,7 +80,7 @@ $(YIN_DECIMATED_PARITY_TOOL): dsp-core/src/fm1_pitch_detect.c dsp-core/tests/pri
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -Idsp-core/include dsp-core/src/fm1_pitch_detect.c dsp-core/tests/print_fm1_yin_decimated_vectors.c -lm -o $@
 
-test: $(SANITIZER_RUNNER) $(YIN_PARITY_TOOL) $(YIN_DECIMATED_PARITY_TOOL) $(PITCH_TEST) $(PITCH_SHIFTER_TEST) $(DYNAMICS_TEST) $(EQ_TEST) $(SEQUENCE_TEST) $(WASM_ABI_TEST) $(FIRMWARE_TEST) $(AUDIO_INPUT_TEST) $(PITCH_DETECT_TEST) $(NATIVE_VECTOR_TOOL)
+test: $(SANITIZER_RUNNER) $(YIN_PARITY_TOOL) $(YIN_DECIMATED_PARITY_TOOL) $(PITCH_TEST) $(PITCH_SHIFTER_TEST) $(DYNAMICS_TEST) $(EQ_TEST) $(SEQUENCE_TEST) $(WASM_ABI_TEST) $(FIRMWARE_TEST) $(FIRMWARE_MEMORY_TEST) $(AUDIO_INPUT_TEST) $(PITCH_DETECT_TEST) $(NATIVE_VECTOR_TOOL)
 	./$(PITCH_TEST)
 	./$(PITCH_SHIFTER_TEST)
 	./$(DYNAMICS_TEST)
@@ -83,6 +88,7 @@ test: $(SANITIZER_RUNNER) $(YIN_PARITY_TOOL) $(YIN_DECIMATED_PARITY_TOOL) $(PITC
 	./$(SEQUENCE_TEST)
 	./$(WASM_ABI_TEST)
 	./$(FIRMWARE_TEST)
+	./$(FIRMWARE_MEMORY_TEST)
 	./$(AUDIO_INPUT_TEST)
 	./$(PITCH_DETECT_TEST)
 
