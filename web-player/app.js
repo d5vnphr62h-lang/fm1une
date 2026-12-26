@@ -113,7 +113,7 @@ const state = {
   sourceMode:'mic',deviceId:'',running:false,octaveShift:0,targetNote:null,
   retune:24,flex:48,humanize:12,vibrato:0,inputGain:96,outputLevel:100,
   gateThreshold:24,compThreshold:76,compRatio:24,compMakeup:0,eqHighpass:24,eqLowMid:64,eqPresence:64,eqAir:0,
-  root:0,scale:0,bypass:false,monitorEnabled:false,feedbackEnabled:false,recording:false,rms:0,monitorRms:0,recordRms:0,peak:0,clipped:false,f0Hz:0,detectedMidi:null,pitchConfidence:0,pitchTargetMidi:null,pitchCents:0,correctionRatio:1,
+  root:0,scale:0,bypass:false,monitorEnabled:false,feedbackEnabled:false,recording:false,rms:0,monitorRms:0,recordRms:0,peak:0,clipped:false,meterEventCount:0,lastMeterAt:0,f0Hz:0,detectedMidi:null,pitchConfidence:0,pitchTargetMidi:null,pitchCents:0,correctionRatio:1,
   seqBpm:50,seqSwing:14,seqLength:127,seqLoop:127,sequencePlaying:false,
   status:'STOPPED',page:'HOME',master:100
 };
@@ -270,7 +270,7 @@ async function stopAudio(){
   if(fileAudio){fileAudio.pause();fileAudio.removeAttribute('src');fileAudio.load();fileAudio=null;}
   if(fileObjectUrl){URL.revokeObjectURL(fileObjectUrl);fileObjectUrl=null;}
   if(audioContext){const ctx=audioContext;audioContext=null;await ctx.close().catch(()=>{});}
-  state.rms=0;state.monitorRms=0;state.recordRms=0;state.peak=0;state.clipped=false;state.f0Hz=0;state.detectedMidi=null;state.pitchConfidence=0;state.pitchTargetMidi=null;state.pitchCents=0;state.monitorEnabled=false;state.feedbackEnabled=false;
+  state.rms=0;state.monitorRms=0;state.recordRms=0;state.peak=0;state.clipped=false;state.meterEventCount=0;state.lastMeterAt=0;state.f0Hz=0;state.detectedMidi=null;state.pitchConfidence=0;state.pitchTargetMidi=null;state.pitchCents=0;state.monitorEnabled=false;state.feedbackEnabled=false;
   $('feedback-button').setAttribute('aria-pressed','false');$('feedback-button').textContent='DELAY OFF';
   $('monitor-button').setAttribute('aria-pressed','false');$('monitor-button').textContent='MONITOR OFF';
   $('audio-led').classList.remove('on');$('audio-status').textContent='INPUT OFF';
@@ -298,7 +298,7 @@ async function startAudio(){
     if(generation!==startGeneration)throw new DOMException('Start cancelled','AbortError');
     workletNode=new AudioWorkletNode(audioContext,'fm1-media-processor',{numberOfInputs:1,numberOfOutputs:2,outputChannelCount:[1,1],processorOptions:{dspModule:sharedDspModule}});
     workletNode.port.onmessage=e=>{
-      if(e.data?.type==='meter'){state.rms=e.data.rms;state.monitorRms=Number.isFinite(e.data.monitorRms)?e.data.monitorRms:0;state.recordRms=Number.isFinite(e.data.recordRms)?e.data.recordRms:0;state.peak=e.data.peak;state.clipped=e.data.clipped;drawTft();}
+      if(e.data?.type==='meter'){state.rms=e.data.rms;state.monitorRms=Number.isFinite(e.data.monitorRms)?e.data.monitorRms:0;state.recordRms=Number.isFinite(e.data.recordRms)?e.data.recordRms:0;state.peak=e.data.peak;state.clipped=e.data.clipped;state.meterEventCount++;state.lastMeterAt=performance.now();drawTft();}
       if(e.data?.type==='pitch'){
         state.f0Hz=Number.isFinite(e.data.f0Hz)?e.data.f0Hz:0;
         state.detectedMidi=Number.isFinite(e.data.midi)?e.data.midi:null;
@@ -465,6 +465,12 @@ if(new URLSearchParams(window.location.search).has('diag')){
           rms:state.rms,
           monitorRms:state.monitorRms,
           recordRms:state.recordRms,
+          outputLevel:state.outputLevel,
+          meterEventCount:state.meterEventCount,
+          lastMeterAgeMs:state.lastMeterAt?Math.round(performance.now()-state.lastMeterAt):null,
+          pitch:{f0Hz:state.f0Hz,confidence:state.pitchConfidence,correctionRatio:state.correctionRatio},
+          inputTrackSettings:(()=>{const s=mediaStream?.getAudioTracks?.()[0]?.getSettings?.()||{};return {sampleRate:Number.isFinite(s.sampleRate)?s.sampleRate:null,channelCount:Number.isFinite(s.channelCount)?s.channelCount:null,echoCancellation:typeof s.echoCancellation==='boolean'?s.echoCancellation:null,noiseSuppression:typeof s.noiseSuppression==='boolean'?s.noiseSuppression:null,autoGainControl:typeof s.autoGainControl==='boolean'?s.autoGainControl:null};})(),
+          destinationMaxChannels:audioContext?.destination?.maxChannelCount??null,
           outputRoute:'ios-system-managed'
         })
       },
