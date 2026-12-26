@@ -7,6 +7,8 @@
 
 _Static_assert(sizeof(Fm1PitchDetectWorkspace) == 16u * 1024u,
                "pitch detector workspace must remain exactly 16 KiB");
+_Static_assert(sizeof(((Fm1PitchShifter *)0)->buffer) == 16u * 1024u,
+               "pitch shifter delay buffer must remain exactly 16 KiB");
 _Static_assert(offsetof(Fm1PitchDetectWorkspace, difference) == 8u * 1024u,
                "difference scratch must follow the decimated frame");
 _Static_assert(offsetof(Fm1PitchDetectWorkspace, cmnd) == 12u * 1024u,
