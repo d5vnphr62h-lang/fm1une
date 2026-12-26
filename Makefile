@@ -46,7 +46,7 @@ $(WASM_ABI_TEST): dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -Idsp-core/include dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/src/fm1_pitch_shifter.c dsp-core/src/fm1_dynamics.c dsp-core/src/fm1_eq.c dsp-core/src/fm1_wasm.c dsp-core/tests/test_fm1_wasm.c -lm -o $@
 
-$(FIRMWARE_MEMORY_TEST): firmware/tests/test_fm1_memory_budget.c firmware/portable/fm1_firmware_runtime.h dsp-core/include/fm1_pitch_shifter.h dsp-core/include/fm1_pitch_detect.h
+$(FIRMWARE_MEMORY_TEST): firmware/tests/test_fm1_memory_budget.c firmware/portable/fm1_firmware_runtime.h firmware/portable/fm1_audio_input.h dsp-core/include/fm1_pitch_shifter.h dsp-core/include/fm1_pitch_detect.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -Idsp-core/include -Ifirmware/portable firmware/tests/test_fm1_memory_budget.c -o $@
 
