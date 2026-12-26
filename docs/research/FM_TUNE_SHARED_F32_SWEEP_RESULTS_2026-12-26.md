@@ -61,3 +61,40 @@ Important benchmark caveat: the O2 harness uses the portable firmware runtime fo
 Host test status: PASS on the exact SHA above.  
 Hardware status: PENDING.  
 Merge status: no merge performed; this remains an isolated test branch and no PR is opened by this record.
+
+
+## Follow-up validation — current branch HEAD
+
+Follow-up date: 2026-12-26 UTC  
+Exact tested HEAD: `d2681478345ec1ae76859c6b102e69714495400f`
+
+The CodeQL workflow was upgraded to `github/codeql-action/*@v4` on this branch. All three workflows completed successfully on the exact HEAD above:
+
+| Workflow | Run | Result |
+|---|---:|---|
+| WebPlayer CI | [51868405670](https://github.com/d5vnphr62h-lang/fm1une/actions/runs/51868405670) | Success |
+| O2 benchmark + ASan + UBSan | [51868405653](https://github.com/d5vnphr62h-lang/fm1une/actions/runs/51868405653) | Success |
+| CodeQL v4 | [51868405654](https://github.com/d5vnphr62h-lang/fm1une/actions/runs/51868405654) | Success |
+
+The WebPlayer CI run reports:
+- Shared Float32 C/AudioWorklet parity: 23/23 passed.
+- Diagnostic console tests: 4/4 passed.
+- Feature parity tests: 3/3 passed.
+- WebAssembly build, sanitizer checks, detector and monitor/record-bus checks all completed successfully.
+- Verified WASM artifact: [17880878353](https://github.com/d5vnphr62h-lang/fm1une/actions/runs/51868405670/artifacts/17880878353).
+
+The O2 + ASan + UBSan workflow completed successfully. Its log confirms 22 generated fixtures, 2 Python shared-sweep tests, and 60 benchmark records across the three YIN paths.
+
+CodeQL v4 JavaScript/TypeScript and C/C++ jobs both completed successfully. The C/C++ log still reports **30 of 31 C files scanned**. This remains a coverage caveat; the workflow's green conclusion does not establish full C-file coverage. The visible log does not identify the omitted file or provide a sufficient reason to classify the omission as harmless. Do not mark this item closed until the missing file is identified and its build/extraction status is understood.
+
+The earlier WebPlayer run [51868382182](https://github.com/d5vnphr62h-lang/fm1une/actions/runs/51868382182), on the preceding documentation commit, was cancelled after the newer run superseded it. It is not a test failure.
+
+## Updated disposition
+
+- Host CI on `d2681478345ec1ae76859c6b102e69714495400f`: **PASS**.
+- CodeQL C-file coverage: **OPEN — 30/31 scanned**.
+- Physical iPhone Safari 48 kHz / 128-sample realtime test: **PENDING**.
+- Firmware RAM ownership and target workspace sizing: **PENDING**.
+- Live dynamics and separate post-dynamics / monitor / output-record RMS semantics: **PENDING**.
+- FM-1 hardware validation and rollback checklist: **PENDING**.
+- No PR opened, no merge performed, and no firmware flashed.
