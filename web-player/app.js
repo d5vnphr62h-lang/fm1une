@@ -471,7 +471,7 @@ if(new URLSearchParams(window.location.search).has('diag')){
           pitch:{f0Hz:state.f0Hz,confidence:state.pitchConfidence,correctionRatio:state.correctionRatio},
           inputTrackSettings:(()=>{const s=mediaStream?.getAudioTracks?.()[0]?.getSettings?.()||{};return {sampleRate:Number.isFinite(s.sampleRate)?s.sampleRate:null,channelCount:Number.isFinite(s.channelCount)?s.channelCount:null,echoCancellation:typeof s.echoCancellation==='boolean'?s.echoCancellation:null,noiseSuppression:typeof s.noiseSuppression==='boolean'?s.noiseSuppression:null,autoGainControl:typeof s.autoGainControl==='boolean'?s.autoGainControl:null};})(),
           destinationMaxChannels:audioContext?.destination?.maxChannelCount??null,
-          outputRoute:'ios-system-managed'
+          outputRoute:'browser/system-managed'
         })
       },
       workletUrl:new URL('./worklet/fm1-media-processor.js',import.meta.url),
