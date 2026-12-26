@@ -65,6 +65,7 @@ test('formats separate post-dynamics, processed-output and speaker-monitor RMS b
   const line = formatAudioBusSnapshot({
     running: true,
     audioContextState: 'running',
+    workletConnected: true,
     sampleRate: 48000,
     monitorEnabled: true,
     outputLevel: 96,
@@ -79,9 +80,11 @@ test('formats separate post-dynamics, processed-output and speaker-monitor RMS b
     destinationMaxChannels: 2,
     outputRoute: 'ios-system-managed'
   });
+  assert.match(line, /running=true ctx=running sr=48000 worklet=true/);
   assert.match(line, /postDynamicsInputRms=0\.12000/);
   assert.match(line, /processedOutputRms=0\.08000/);
-  assert.match(line, /speakerMonitorRms=0\.08000/);
+  assert.match(line, /audioWorkletOutputRms=0\.08000/);
+  assert.doesNotMatch(line, /speakerMonitorRms/);
   assert.match(line, /monitor=on outputLevel=96\/127/);
   assert.match(line, /pitchHz=220\.00000 confidence=0\.91000 correctionRatio=0\.94390/);
   assert.match(line, /meterEvents=14 lastMeterAge=8ms/);
