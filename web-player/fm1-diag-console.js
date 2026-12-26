@@ -62,9 +62,9 @@ export function formatAudioBusSnapshot(snapshot = {}) {
   const track = snapshot.inputTrackSettings && typeof snapshot.inputTrackSettings === 'object'
     ? snapshot.inputTrackSettings : {};
   return [
-    `running=${Boolean(snapshot.running)} ctx=${snapshot.audioContextState || 'none'} sr=${snapshot.sampleRate || 'n/a'}`,
+    `running=${Boolean(snapshot.running)} ctx=${snapshot.audioContextState || 'none'} sr=${snapshot.sampleRate || 'n/a'} worklet=${Boolean(snapshot.workletConnected)}`,
     `monitor=${snapshot.monitorEnabled ? 'on' : 'off'} outputLevel=${level}`,
-    `postDynamicsInputRms=${rms(snapshot.rms)} processedOutputRms=${rms(snapshot.recordRms)} speakerMonitorRms=${rms(snapshot.monitorRms)} peak=${rms(snapshot.peak)}`,
+    `postDynamicsInputRms=${rms(snapshot.rms)} processedOutputRms=${rms(snapshot.recordRms)} audioWorkletOutputRms=${rms(snapshot.monitorRms)} peak=${rms(snapshot.peak)}`,
     `pitchHz=${rms(pitch.f0Hz)} confidence=${rms(pitch.confidence)} correctionRatio=${rms(pitch.correctionRatio)}`,
     `meterEvents=${Number.isInteger(snapshot.meterEventCount) ? snapshot.meterEventCount : 0} lastMeterAge=${meterAge}`,
     `micTrack sr=${track.sampleRate ?? 'n/a'} channels=${track.channelCount ?? 'n/a'} echoCancel=${track.echoCancellation ?? 'n/a'} noiseSuppress=${track.noiseSuppression ?? 'n/a'} autoGain=${track.autoGainControl ?? 'n/a'}`,
@@ -214,14 +214,14 @@ export class Fm1DiagnosticConsole {
     if (snapshot.running && snapshot.monitorEnabled &&
         Number.isFinite(snapshot.recordRms) && snapshot.recordRms > 0.0001 &&
         Number.isFinite(snapshot.monitorRms) && snapshot.monitorRms <= 0.000001) {
-      this.log('MONITOR_PATH', false,
-        'Processed output is present but speaker monitor RMS is zero; inspect monitor gate/output routing.');
+      this.log('MONITOR_BUS', false,
+        'Processed output is present but the AudioWorklet output bus is zero; inspect the monitor gate or worklet output channel. Physical device output is not measured here.');
     } else if (snapshot.running && !snapshot.monitorEnabled) {
-      this.log('MONITOR_PATH', true,
-        'Monitor is disabled; speaker output is intentionally muted while pitch analysis and processed capture can continue.');
+      this.log('MONITOR_BUS', true,
+        'Monitor is disabled; the AudioWorklet output bus is intentionally muted while pitch analysis and processed capture can continue.');
     } else if (snapshot.running) {
-      this.log('MONITOR_PATH', true,
-        'Monitor bus state reported; compare processedOutputRms and speakerMonitorRms while speaking.');
+      this.log('MONITOR_BUS', true,
+        'AudioWorklet output bus state reported; compare processedOutputRms and audioWorkletOutputRms while speaking. The physical speaker route remains unverified.');
     }
   }
 
