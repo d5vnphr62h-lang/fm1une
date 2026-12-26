@@ -195,6 +195,45 @@ test('worklet meter reports monitor and record buses independently', () => {
   assert.equal(meter.monitorEnabled, true);
 });
 
+test('meter semantics separate post-dynamics input, muted monitor, and processed record RMS', () => {
+  const processor = createProcessor();
+  processor.port.onmessage({ data: {
+    type: 'params', version: 1, mode: 'bypass', activeTargetMidi: null,
+    rootPc: 0, scaleMask: 0x0FFF,
+    inputGain: 127, outputLevel: 127,
+    gateThreshold: 0, compThreshold: 0, compRatio: 127, compMakeup: 0,
+    eqHighpass: 0, eqLowMid: 64, eqPresence: 64, eqAir: 0,
+    monitorEnabled: false, feedbackEnabled: false, bypass: false
+  }});
+
+  let cursor = 0;
+  let rawEnergy = 0;
+  for (let block = 0; block < 8; block++) {
+    const input = new Float32Array(128);
+    const monitor = new Float32Array(128);
+    const record = new Float32Array(128);
+    for (let i = 0; i < input.length; i++, cursor++) {
+      input[i] = 0.9 * Math.sin(2 * Math.PI * 440 * cursor / 48000);
+      rawEnergy += input[i] * input[i];
+    }
+    processor.process([[input]], [[monitor], [record]]);
+    assert.ok(monitor.every(sample => sample === 0),
+      'speaker monitor must remain muted while REC is active');
+  }
+
+  const meter = processor.messages.filter(message => message.type === 'meter').at(-1);
+  assert.ok(meter, 'meter event must be emitted after 1024 samples');
+  const rawRms = Math.sqrt(rawEnergy / 1024);
+  assert.ok(meter.rms < rawRms * 0.9,
+    'rms must represent the post-dynamics detector input, after strong compression');
+  assert.equal(meter.monitorRms, 0,
+    'monitorRms must measure the muted monitor bus, not the input or REC bus');
+  assert.ok(meter.recordRms > 0,
+    'recordRms must remain active while the speaker monitor is muted');
+  assert.ok(meter.recordRms < meter.rms,
+    'recordRms must include downstream output shaping after the detector-input meter point');
+});
+
 test('record bus carries input while speaker monitor is disabled', () => {
   const processor = createProcessor();
   processor.port.onmessage({ data: {
