@@ -120,3 +120,21 @@ All workflows passed on the exact test commit `29b442bfc3da0f46a3be2973b68d41544
 - CodeQL [51881086083](https://github.com/d5vnphr62h-lang/fm1une/actions/runs/51881086083): success; JavaScript/TypeScript and C/C++ jobs passed; C extraction scanned 31/31 files.
 
 These are host-side results only. Physical iPhone Safari realtime timing, live dynamics/meter semantics, firmware RAM ownership, and FM-1 hardware validation remain open. No PR was opened and no merge or firmware flash was performed.
+
+
+## Follow-up — explicit live meter-stage semantics test
+
+Test commit: `2a38ad1e2c8e3b88a4795a937b9d54a4faa5ed49`.
+
+Added a WebPlayer test that enables strong compression while muting the speaker monitor, then verifies:
+- `rms` is measured after dynamics processing (lower than the uncompressed input RMS);
+- `monitorRms` is exactly zero while the monitor bus is muted;
+- `recordRms` remains non-zero while recording output is active;
+- `recordRms` reflects downstream output shaping and is distinct from the post-dynamics detector-input meter.
+
+The new test passed as part of the 32/32 `f0-detector.test.mjs` suite. All three CI workflows passed on the exact test commit:
+- WebPlayer CI [51881423228](https://github.com/d5vnphr62h-lang/fm1une/actions/runs/51881423228): success.
+- O2 benchmark + ASan + UBSan [51881423217](https://github.com/d5vnphr62h-lang/fm1une/actions/runs/51881423217): success.
+- CodeQL [51881423266](https://github.com/d5vnphr62h-lang/fm1une/actions/runs/51881423266): success; C/C++ extraction scanned 31/31 files.
+
+This closes a host-side meter-stage contract test gap only. It does not replace sustained live iPhone Safari measurements or physical recording/monitor acceptance.
