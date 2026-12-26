@@ -89,6 +89,21 @@ for (const row of manifest.fixtures) {
     assert.equal(Math.fround(js.pitch.confidence), Math.fround(c.confidence), 'confidence');
     assert.equal(js.pitch.f0Hz > 0, Boolean(c.voiced), 'C/JS voicing parity');
     assert.equal(js.pitch.f0Hz > 0, Boolean(row.expected_voiced), 'manifest expected voicing');
+    if (row.expected_voiced) {
+      const toleranceHz = ({
+        low_frequency_coverage: 3,
+        harmonic_discrimination: 5,
+        clean_tone_baseline: 8,
+        upper_band_coverage: 15,
+        rms_gate_boundary: 10
+      })[row.category];
+      assert.ok(Number.isFinite(toleranceHz), 'fixture category must define an F0 tolerance');
+      assert.ok(Math.abs(js.pitch.f0Hz - row.reference_f0_hz) <= toleranceHz,
+        row.fixture_id + ' at ' + row.sample_rate_hz + ' Hz: expected ' +
+        row.reference_f0_hz + ' Hz ± ' + toleranceHz + ', received ' + js.pitch.f0Hz + ' Hz');
+    } else {
+      assert.equal(js.pitch.f0Hz, 0, row.fixture_id + ' must not emit an F0 below the RMS gate');
+    }
     assert.equal(Math.fround(c.inputRms), Math.fround(row.dynamics.post_dynamics_input_rms),
       'post-dynamics RMS metadata');
   });
