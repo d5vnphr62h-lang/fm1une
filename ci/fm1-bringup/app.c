@@ -81,6 +81,10 @@ void app_frame(void)
 
 void app_say(const char *a, const char *b)
 {
-    (void)a;
-    (void)b;
+    if (!ann_on())
+        return;
+    if (a && a[0])
+        ann_say(a, 0, ANN_NOW);
+    if (b && b[0])
+        ann_say(b, 0, ANN_NOW);
 }
