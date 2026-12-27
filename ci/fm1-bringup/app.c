@@ -1,12 +1,15 @@
 /* Isolated FM-1 target build probe.
- * This app deliberately renders silence: it validates the target build and panel/input
- * integration surface without importing or executing FM Tune DSP code.
+ * The default profile renders silence. The separate APP_PROBE_TONE CI profile emits a
+ * deterministic low-level triangle tone. Neither profile imports or executes FM Tune DSP.
  */
 #include <stdint.h>
 
 static uint32_t key_state;
 static uint32_t button_state;
 static uint8_t redraw;
+#ifdef APP_PROBE_TONE
+static uint32_t tone_phase;
+#endif
 
 static void draw_cpu_clock(void)
 {
@@ -47,7 +50,11 @@ static void draw_probe(void)
         cv_rect(x, y, 21, 15, fill);
     }
     draw_cpu_clock();
+#ifdef APP_PROBE_TONE
+    cv_text(8, 132, &FONT_XS, "TONE TEST: 440 HZ NOMINAL", C_GRAY);
+#else
     cv_text(8, 132, &FONT_XS, "SILENT AUDIO / INPUT PROBE", C_GRAY);
+#endif
     cv_blit(0, 32);
 }
 
@@ -56,14 +63,30 @@ void app_init(void)
     key_state = 0;
     button_state = 0;
     redraw = 1;
+#ifdef APP_PROBE_TONE
+    tone_phase = 0;
+#endif
 }
 
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
     uint32_t i;
     (void)master_q12;
+#ifdef APP_PROBE_TONE
+    for (i = 0; i < n; i++) {
+        uint32_t ramp;
+        int32_t triangle, sample;
+        tone_phase += 42852281u; /* 440 Hz at the nominal 44,100 Hz render rate */
+        ramp = tone_phase >> 16;
+        triangle = ramp < 32768u ? (int32_t)ramp : (int32_t)(65535u - ramp);
+        sample = (triangle - 16384) * 50; /* approximately 9.8% of signed 24-bit full scale */
+        lr[2u * i] = sample;
+        lr[2u * i + 1u] = sample;
+    }
+#else
     for (i = 0; i < n * 2u; i++)
         lr[i] = 0;
+#endif
 }
 
 void app_panic(void)
