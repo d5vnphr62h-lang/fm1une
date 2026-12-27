@@ -91,6 +91,23 @@ test('MIDIAccess input lifecycle binds events to ports and releases only disconn
   const noteOff = { data: [0x80, 60, 0] };
   keyboardB.onmidimessage(noteOff);
   assert.equal(received.at(-1).portId, 'keyboard-b');
+
+  // Reconnect the same physical input identity and verify its handler is restored.
+  keyboardA.state = 'connected';
+  result = refreshMidiInputs({
+    access: fakeAccess(keyboardA, keyboardB),
+    previousIds: result.inputIds,
+    previousInputs: result.inputs,
+    onMessage: (event, portId) => received.push({ event, portId }),
+    onDisconnect: portId => disconnected.push(portId)
+  });
+
+  assert.deepEqual([...result.inputIds].sort(), ['keyboard-a', 'keyboard-b']);
+  assert.equal(typeof keyboardA.onmidimessage, 'function');
+  const reconnectedNoteOn = { data: [0x90, 62, 100] };
+  keyboardA.onmidimessage(reconnectedNoteOn);
+  assert.deepEqual(received.at(-1), { event: reconnectedNoteOn, portId: 'keyboard-a' });
+  assert.deepEqual(disconnected, ['keyboard-a']);
 });
 
 test('production MIDI router isolates Note On, Note Off and channel-mode CC by input port', () => {
