@@ -1,0 +1,12 @@
+# CI-only T0 runtime compile/link candidate. Not a release configuration.
+name = "FM1UNE-T0"
+id_prefix = "FM-1_19"
+usb_manufacturer = "FM1UNE"
+usb_product = "FM1UNE T0 Runtime Link Probe"
+usb_serial = true
+ble = false
+stack_check = true
+include = ["dsp", "firmware"]
+o2 = ["dsp/*.c", "firmware/*.c"]
+words = "words.tsv"
+credits = "CI-only portable runtime compile/link probe; no product audio path."
