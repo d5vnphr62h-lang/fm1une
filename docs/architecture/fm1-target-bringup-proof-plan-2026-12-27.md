@@ -466,3 +466,81 @@ This is a source-derived inventory of named arrays for the pinned default config
 - **NOT RUN:** isolated FM Tune target build or physical audio test.
 
 This section supersedes any reading of §14 that might add the optional aside buffer to the default template. The default-template named-buffer subtotal is 14,336 B, not 12,288 B or 16,384 B.
+
+
+## 17. Display pool and remaining default USB/MIDI static arrays (27 December 2026)
+
+The pinned fm1-base template and BSP sources were inspected further: device/gfx.c, device/lcd.c, device/main_fm1.c, device/plat_fm1.c, device/unity.c, and felucca-bsp/chip/usb.c. The figures below are source-derived array capacities for the exact default template configuration, not final linker section sizes.
+
+### 17.1 Display canvas is a pool allocation, not a full framebuffer
+
+The template does not define APP_CANVAS_PX, so device/gfx.c uses its default:
+
+- APP_CANVAS_PX = 240 × 144 = 34,560 pixels.
+- cv_px is a static uint16_t[CV_MAX] placed explicitly in section .pool.
+- Canvas storage is therefore **69,120 B (67.5 KiB)** in the pool.
+- The renderer comment confirms this is an off-screen strip/canvas, not a 240 × 240 framebuffer. It blits the rendered region to the panel using DMA.
+- APP_FONT_CACHE is not defined by the template's app.h; the optional decoded-glyph cache arrays are therefore not compiled for this configuration.
+
+This 69,120 B must be accounted for against the 336 KiB fixed-layout pool window and the build's required pool headroom. It must not be added to the 96 KiB ordinary RAM region. The canvas is a significant fixed pool consumer before any application-specific pool allocations.
+
+### 17.2 LCD transfer scratch
+
+The pinned device/lcd.c has:
+- lcd_small[64]: 64 B command/parameter scratch;
+- lcd_fillbuf[240]: 480 B RGB565 row-fill buffer;
+- small scalar state such as the active baud and DMA-busy flag.
+
+The blit path sends the caller's canvas directly and waits for DMA completion before the source buffer is reused. The fill buffer is reused for row-bounded fill transfers. These arrays are separate from the 69,120 B canvas. The LCD source does not allocate a full-screen pixel buffer.
+
+### 17.3 USB endpoint and descriptor scratch arrays
+
+For the pinned default stereo 16-bit USB Audio configuration, the BSP declares these endpoint packet buffers:
+- EP0 control: 68 B;
+- EP1 MIDI TX: 64 B;
+- EP1 MIDI RX: 68 B;
+- EP4 audio capture/input packet: 46 × 4 = 184 B;
+- EP4 audio playback/output packet: (49 + 1) × 4 = 200 B;
+- runtime USB string descriptor buffer: 2 + 2 × 31 = 64 B.
+
+Named packet/string buffer subtotal: **648 B**. The descriptor tables themselves are static const data and are not included in this writable-array subtotal; their final placement must be confirmed from the ELF/section report. EP2/EP3 CDC/NCM/MSC buffers are conditional and are not included in this default configuration. USB controller registers/FIFO state and BSP internal state are also not represented by these array sizes.
+
+### 17.4 MIDI and update SysEx rings
+
+The default BSP MIDI queues use MQ = 64 four-byte USB-MIDI packets:
+- MIDI input packet ring: 256 B;
+- MIDI output packet ring: 256 B;
+- input millisecond timestamps: 256 B;
+- input source tags: 64 B.
+
+Subtotal: **832 B**. The optional high-resolution timestamp ring is not included because FELUCCA_MIDI_STAMP defaults to zero in this configuration.
+
+The platform sets FELUCCA_OTA = 1 for the M-UPGRADE update path. Its default normal-firmware SysEx receive buffer is FELUCCA_SX_IN = 648 B, and the outbound SysEx event ring is SXQ = 64 four-byte entries = 256 B. Subtotal: **904 B**, excluding small indices, counters and state fields. This is a platform/update facility, not an FM Tune DSP buffer.
+
+### 17.5 Revised named-array inventory
+
+The following combines the previously established 14,336 B audio subtotal with the additional arrays above. It is an inventory of selected named arrays only.
+
+| Category | Bytes | Placement / note |
+|---|---:|---|
+| USB Audio input ring | 2,048 | Static BSP ring |
+| USB Audio output ring | 8,192 | Static BSP ring |
+| ALNK0 double buffer | 4,096 | Static platform audio buffer |
+| USB endpoint and runtime string buffers | 648 | Static BSP arrays |
+| USB-MIDI packet/timestamp/source rings | 832 | Static BSP arrays |
+| OTA SysEx receive and transmit rings | 904 | Static BSP arrays |
+| **Named audio/USB/MIDI/update arrays** | **16,720** | Excludes scalar state and alignment |
+| Display canvas | 69,120 | Explicit .pool allocation |
+| LCD scratch/fill arrays | 544 | Static LCD arrays |
+| **Combined named-array inventory** | **86,384** | Cross-section total; not a free-RAM figure |
+
+The 86,384 B combined figure is not a single linker-region subtotal: it includes the 69,120 B canvas in .pool and arrays expected in ordinary static RAM. It excludes all other .data, .bss, .noinit, .ramtext, stack, boot scratch, application state, USB/audio peripheral state, compiler alignment and any optional feature arrays. It is not a full firmware footprint or free-memory measurement.
+
+### 17.6 Evidence status and next accounting step
+
+- **SOURCE-INSPECTED:** default canvas size and .pool placement; absence of template font-cache override; LCD scratch arrays; default endpoint arrays; MIDI rings; OTA SysEx buffers and feature gates.
+- **SOURCE-DERIVED:** 69,120 B canvas; 544 B LCD arrays; 648 B USB endpoint/string arrays; 832 B MIDI arrays; 904 B OTA SysEx arrays; 16,720 B named audio/USB/MIDI/update arrays.
+- **NOT ESTABLISHED:** exact final linker section totals, actual template .pool consumption including all linked objects, complete .bss/.data/.noinit/.ramtext use, stack-depth result, and runtime free SRAM.
+- **NOT RUN:** isolated FM Tune bring-up build and all hardware stages.
+
+The next meaningful step is no longer to estimate individual arrays indefinitely. It is to obtain a retained target build for the isolated bring-up application and reconcile its sizes.json, ELF symbols/sections and stack report against this source inventory. Until those artifacts exist, no claim of target RAM fit or available headroom is justified.
