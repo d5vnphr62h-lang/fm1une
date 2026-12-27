@@ -1,0 +1,92 @@
+/* Isolated FM-1 target build probe.
+ * This app deliberately renders silence: it validates the target build and panel/input
+ * integration surface without importing or executing FM Tune DSP code.
+ */
+#include <stdint.h>
+#include "fastmath.h"
+
+static uint32_t key_state;
+static uint32_t button_state;
+static int32_t encoder_total[NE];
+static uint8_t redraw;
+
+static void draw_probe(void)
+{
+    uint32_t k;
+    cv_begin(240, 144, C_BLACK);
+    cv_text(8, 6, &FONT_B, APP_NAME, C_WHITE);
+    cv_text(8, 30, &FONT_XS, "ISOLATED TARGET BUILD", C_HI);
+    cv_text(8, 48, &FONT_XS, "27-KEY INPUT MONITOR", C_GRAY);
+    for (k = 0; k < NKEYS; k++) {
+        int32_t x = 5 + (int32_t)(k % 9u) * 26;
+        int32_t y = 68 + (int32_t)(k / 9u) * 22;
+        uint16_t fill = (key_state & (1u << k)) ? C_HI : C_LINE;
+        cv_rect(x, y, 21, 15, fill);
+    }
+    cv_text(8, 132, &FONT_XS, "SILENT AUDIO / INPUT PROBE", C_GRAY);
+    cv_blit(0, 32);
+}
+
+void app_init(void)
+{
+    key_state = 0;
+    button_state = 0;
+    redraw = 1;
+}
+
+void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
+{
+    uint32_t i;
+    (void)master_q12;
+    for (i = 0; i < n * 2u; i++)
+        lr[i] = 0;
+}
+
+void app_panic(void)
+{
+    key_state = 0;
+}
+
+void app_ui_init(void)
+{
+    touch_on(1);
+    lcd_fill(0, 0, 240, 240, C_BLACK);
+    redraw = 1;
+    draw_probe();
+    redraw = 0;
+}
+
+void app_input_only(void)
+{
+    uint32_t next_keys, next_buttons, i;
+    touch_poll();
+    next_keys = touch_keys();
+    next_buttons = plat_buttons();
+    if (next_keys != key_state || next_buttons != button_state)
+        redraw = 1;
+    key_state = next_keys;
+    button_state = next_buttons;
+    for (i = 0; i < NE; i++) {
+        int32_t delta = plat_enc((int)i);
+        if (delta) {
+            encoder_total[i] += delta;
+            redraw = 1;
+        }
+    }
+    plat_leds(button_state, key_state);
+}
+
+void app_frame(void)
+{
+    app_input_only();
+    if (redraw) {
+        draw_probe();
+        redraw = 0;
+    }
+}
+
+void app_say(const char *a, const char *b)
+{
+    (void)a;
+    (void)b;
+}
