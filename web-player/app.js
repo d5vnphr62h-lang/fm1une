@@ -1,4 +1,4 @@
-import { midiNoteId, releaseMidiNotes as releaseMidiNoteEntries, refreshMidiInputs } from './midi-note-ownership.js';
+import { routeMidiMessage, releaseMidiNotes as releaseMidiNoteEntries, refreshMidiInputs } from './midi-note-ownership.js';
 
 const WHITE = [48,50,52,53,55,57,59,60,62,64,65,67,69,71,72,74];
 const BLACK = [[49,6.25,'OP1'],[51,12.5,'OP2'],[54,18.75,'OP3'],[56,31.25,'OP4'],[58,37.5,'OP5'],[61,50,'OP6'],[63,56.25,'PIT'],[66,62.5,'GLD'],[68,75,'MONO'],[70,81.25,'POLY'],[73,93.75,'']];
@@ -409,19 +409,21 @@ function refreshMidi(){
   $('midi-connect').textContent=outputs.length?'MIDI CONNECTED':'NO MIDI OUTPUT';
 }
 function onMidiMessage(event,portId){
-  const [status,data1,data2]=event.data,kind=status&0xF0,channel=status&0x0F;
-  if(channel!==MIDI_CHANNEL)return;
-  const noteId=midiNoteId(portId,channel,data1);
-  if(kind===0x90&&data2>0){holdNote(noteId,data1,'midi',{portId,channel});return;}
-  if(kind===0x80||(kind===0x90&&data2===0)){releaseNote(noteId);return;}
-  if(kind===0xB0){
-    if(data1===120||data1===123){releaseMidiNotes(portId,channel);return;}
-    const pair=Object.entries(CC).find(([,cc])=>cc===data1);if(!pair)return;
-    const [id]=pair;if(id==='bypass'){setBypass(data2>0,false);return;}
-    const el=$(id);if(!el)return;
-    const value=id==='root'?data2%12:id==='scale'?Math.min(2,data2):data2;
-    el.value=String(value);syncControls();
-  }
+  routeMidiMessage({
+    event,
+    portId,
+    channel:MIDI_CHANNEL,
+    onNoteOn:(noteId,note,ownerPort,channel)=>holdNote(noteId,note,'midi',{portId:ownerPort,channel}),
+    onNoteOff:releaseNote,
+    onAllNotesOff:(ownerPort,channel)=>releaseMidiNotes(ownerPort,channel),
+    onControlChange:(data1,data2)=>{
+      const pair=Object.entries(CC).find(([,cc])=>cc===data1);if(!pair)return;
+      const [id]=pair;if(id==='bypass'){setBypass(data2>0,false);return;}
+      const el=$(id);if(!el)return;
+      const value=id==='root'?data2%12:id==='scale'?Math.min(2,data2):data2;
+      el.value=String(value);syncControls();
+    }
+  });
 }
 function bindKnobs(){
   document.querySelectorAll('[data-knob]').forEach(knob=>{
