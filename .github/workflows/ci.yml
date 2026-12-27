@@ -2,7 +2,7 @@ name: FM1U WebPlayer CI
 
 on:
   pull_request:
-    branches: [main, feat/live-input-gate-compressor, feat/portable-sequencer-core]
+    branches: [main, feat/live-input-gate-compressor, feat/portable-sequencer-core, fix/midi-port-note-ownership-cc120-123]
   push:
     branches: [main, feat/portable-sequencer-core, feat/shared-dsp-web-firmware]
 
@@ -46,6 +46,8 @@ jobs:
         run: node --test web-player/tests/f0-detector.test.mjs
       - name: Test MIDI note ownership and channel-mode CC handling
         run: node --test web-player/tests/midi-note-ownership.test.mjs
+      - name: Test capability-aware audio output routing
+        run: node --test web-player/tests/audio-output-routing.test.mjs
       - name: Test diagnostic console validators
         run: node --test web-player/tests/diag-console.test.mjs
       - name: Syntax-check diagnostic console
