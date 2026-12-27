@@ -723,8 +723,72 @@ The artifact deliberately excludes the generated `.fwsc` package, raw app binary
 - The target ELF and linker reports can establish exact linked sections/symbols for this probe, but not physical free SRAM or runtime high-water by themselves.
 - Physical boot, audio, USB, timing, controls and display behavior remain B2–B6 hardware gates.
 
-### 20.4 Current execution status
+### 20.4 Initial CI corrections
 
-The workflow and app files have been committed to the existing Draft PR #24 branch. The GitHub connection's file-contents commits did not produce an Actions run for the latest branch commit; the latest commit currently has no associated workflow run/status. Therefore the new probe is **NOT YET TARGET-BUILT**. The first successful execution must be inspected before B1 can advance. No build result is inferred from the presence of the workflow file.
+The first target workflow attempts exposed three probe-integration issues, all corrected within the isolated CI app/configuration:
+1. The upstream word generator requires a `words.tsv` file even for a minimal app; the probe now supplies its own small vocabulary under `ci/fm1-bringup/words/`.
+2. The upstream generator requires the vocabulary's publication URL to end in `/words/`; the probe now points to its repository directory and implements the platform's announcement hook.
+3. The upstream `stack_check = true` path requires `ir_pass` to be configured before it emits optimized IR. The probe now supplies a no-op identity IR pass so the upstream static stack analysis can run without changing the generated IR.
+
+These were configuration/scaffold corrections only; no upstream fm1-base/BSP source was changed.
 
 No product DSP source, firmware runtime, WebPlayer source, default-branch content, physical device or installed firmware was changed. No merge or flash was performed.
+
+
+## 21. Successful isolated PI32v2 target build and retained ELF evidence (27 December 2026)
+
+The corrected workflow completed successfully:
+- Workflow run: [52177192465](https://github.com/d5vnphr62h-lang/fm1une/actions/runs/52177192465)
+- Job: `PI32v2 probe build and retained evidence`, job ID `161345940605`
+- FM1UNE source commit: `263ef492f2280a329f3f6d16d8a46f361416e34a`
+- Pinned fm1-base: `ef33f45cd9ed0b999e897378cb549922cf6f0176`
+- Pinned felucca-bsp: `5e54988edf17cb2c189de1c1abbfcbbc92541824`
+- Toolchain lock SHA-256: `502d7874f34d076609d58db506d0153f39801f4faa931fd0a4763f464aea0215`
+- Command: `.venv/bin/python tools/build.py fm1une-bringup --no-ble`
+
+### 21.1 Actual linked output
+
+The workflow retained and uploaded the target ELF, section table, symbol table, full disassembly, upstream disassembly, build log, `sizes.json`, manifest and evidence hashes. The linked ELF identifies itself as `ELF32-pi32v2`.
+
+| Target measure | Actual result | Linker window / note |
+|---|---:|---|
+| App image (`flash`) | 82,312 B | App image, below the 581,564 B slot |
+| `.ram_text` | 3,716 B | 32,768 B window; 11.34% used |
+| `.data + .bss` (`ram`) | 27,716 B | 98,304 B window; 28.19% used |
+| `.pool` | 69,124 B | 344,064 B window; 20.09% used |
+| `.noinit` | 484 B | Separate NOINIT section |
+| `.data` alone | 120 B | ELF section table |
+| `.bss` alone | 27,588 B | ELF section table |
+
+The `.pool` section is 69,124 B; source inspection identifies the 69,120 B display canvas as its dominant allocation. The 4-byte difference is retained as linker/section evidence, not silently attributed to another source object.
+
+The remaining byte differences between the `sizes.json` RAM aggregate and the raw `.data + .bss` section sizes reflect linker symbol boundaries/alignment; use the build-generated budget field for the platform check and the ELF section table for the section inventory.
+
+### 21.2 Static stack and helper checks
+
+The upstream build's static stack analysis passed:
+- Main stack: **656 B maximum static path** against 24,320 B configured.
+- Interrupt stack: **1,136 B maximum static path** against 7,936 B configured.
+
+These are static call-path estimates for this probe, not runtime stack watermarks or measurements under physical device load.
+
+The linked symbol-table scan found neither `__divdi3` nor `__udivdi3`. The upstream checks also passed the RAM-code no-call check, no-64-bit-multiply check and no-soft-double-routine check. The build used `--no-ble`; the log lists USB Audio in/out, velocity, pressure and screen-reader support as built, with Bluetooth and optional feature families excluded.
+
+### 21.3 Artifact retention and safety
+
+- Artifact: `fm1-target-bringup-evidence-52177192465`
+- Artifact ID: `18002673314`
+- ZIP size: 416,804 B
+- SHA-256: `1786c16354dc0c9f98bcb61e1778afc6d6b7dc0f97470d6b236e171f651ee057`
+- Retention expiry: 26 January 2027
+- <Link url="https://github.com/d5vnphr62h-lang/fm1une/actions/runs/52177192465" title="Open successful target-build run"/>
+
+The artifact includes the ELF and diagnostic evidence only. The build system did generate its normal app binary, loader and `.fwsc` package in the ephemeral runner, but the workflow deliberately excluded those installable outputs from the uploaded artifact. No install or flash step ran.
+
+### 21.4 Gate decision
+
+**B1: PASS for the isolated probe's PI32v2 compile/link, section/symbol report, configured static stack analysis and division-helper scan.** This closes the missing target-build evidence for the minimal platform probe.
+
+It does **not** pass B1 for the FM Tune DSP runtime: that runtime is intentionally not linked. It does not establish a safe production RAM budget, runtime stack high-water, physical free SRAM, audio WCET, USB streaming behavior, boot stability or physical control/display operation. B2–B6 remain **NOT-RUN / HARDWARE-PENDING**.
+
+No product DSP source, firmware runtime, WebPlayer source, default branch, physical device or installed firmware was changed. No merge or flash was performed.
