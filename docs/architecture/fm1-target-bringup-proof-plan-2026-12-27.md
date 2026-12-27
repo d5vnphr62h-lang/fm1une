@@ -299,3 +299,20 @@ Therefore:
 - **TARGET-BUILT:** upstream template package only.
 - **NOT PROVEN:** that the upstream CI artifact matched every declared SDK hash at runtime, the exact static stack maxima, actual runtime stack watermark, full package SBOM, or available target SRAM.
 - **Next gate:** a separately approved isolated build must retain the build directory, `sizes.json`, ELF, section/symbol/disassembly outputs, stack report and complete build log. If the build does not preserve a conventional linker map, generate an equivalent map/report as a controlled build-output option and document that exact command. Do not infer a map file exists merely because the linker succeeded.
+
+
+## 13. Correction: actual default stack sizes and pool reserve (27 December 2026)
+
+A deeper read of the executable `stacks()` implementation resolves an ambiguity in the build-script configuration comments. The effective defaults are defined by `STACKS = (24320, 7936)`, and `stacks()` uses those values as the defaults for `main_stack` and `irq_stack`. The smaller values 9,216 and 6,400 bytes mentioned in the configuration documentation are examples/configuration guidance, not the effective defaults for this pinned source baseline.
+
+For the default fixed linker layout:
+- main stack: **24,320 B**;
+- interrupt stack: **7,936 B**;
+- guard bands: **2 × 256 B**;
+- total stack window: **32,768 B (32 KiB)**.
+
+The values exactly fill the linker script's 32 KiB stack window. Non-default stack sizes are accepted only with `ram_layout = "packed"` (and are not permitted with the JieLi Wi-Fi layout). The prior section's statement that 9,216 B and 6,400 B are defaults is superseded by this correction.
+
+The memory-check code also establishes an 8,192-byte default pool headroom requirement for non-Wi-Fi fixed/packed builds unless `pool_spare` or the explicit build environment override changes it. This is a minimum retained margin, not free RAM available to the application. The fixed layout's 96 KiB RAM region is separately checked for overflow; the default fixed-layout check does not convert unused bytes in that region into extra pool capacity.
+
+This correction is source-inspected from `tools/build.py` at the pinned commit. It does not provide an actual target stack-depth result or runtime watermark.
