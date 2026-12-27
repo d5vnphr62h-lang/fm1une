@@ -8,7 +8,6 @@ ble = false
 stack_check = true
 include = ["dsp", "firmware"]
 device_include = ["inc"]
-device_include = ["device_include"]
 o2 = ["dsp/*.c", "firmware/*.c"]
 words = "words.tsv"
 credits = "CI-only portable runtime compile/link probe; no product audio path."
