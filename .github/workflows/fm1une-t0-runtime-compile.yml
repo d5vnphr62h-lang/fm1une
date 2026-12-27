@@ -64,10 +64,9 @@ jobs:
         run: |
           set -euo pipefail
           app=fm1-base/fm1une-t0
-          mkdir -p "$app/dsp" "$app/firmware" "$app/inc" "$app/device_include"
+          mkdir -p "$app/dsp" "$app/firmware" "$app/inc"
           cp ci/fm1-runtime-compile-probe/app.c ci/fm1-runtime-compile-probe/app.h ci/fm1-runtime-compile-probe/fm1.toml "$app/"
           cp ci/fm1-runtime-compile-probe/inc/*.h "$app/inc/"
-          cp ci/fm1-runtime-compile-probe/device_include/*.h "$app/device_include/"
           for source in fm1_pitch.c fm1_sequence.c fm1_pitch_shifter.c fm1_dynamics.c fm1_eq.c fm1_pitch_detect.c; do
             cp "fm1une-source/dsp-core/src/$source" "$app/dsp/"
           done
