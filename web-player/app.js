@@ -90,6 +90,7 @@ function bindUtilityKnobs(){document.querySelectorAll('[data-knob]').forEach(kno
 
 const NOTE_NAMES = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
 const MIDI_CHANNEL = 0;
+const MIDI_INPUT_CHANNEL = null; // Accept input from all 16 MIDI channels.
 const DEFAULT_SEQUENCE_STEPS = [
   {note:60,tie:false,retune_ms:12,fx_punch:'none'},
   {note:60,tie:true,retune_ms:12,fx_punch:'none'},
@@ -412,7 +413,7 @@ function onMidiMessage(event,portId){
   routeMidiMessage({
     event,
     portId,
-    channel:MIDI_CHANNEL,
+    channel:MIDI_INPUT_CHANNEL,
     onNoteOn:(noteId,note,ownerPort,channel)=>holdNote(noteId,note,'midi',{portId:ownerPort,channel}),
     onNoteOff:releaseNote,
     onAllSoundOff:(ownerPort,channel)=>releaseMidiNotes(ownerPort,channel),
