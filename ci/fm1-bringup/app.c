@@ -91,7 +91,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 
 void app_panic(void)
 {
-    /* The audio callback is already silent; no shared UI state is touched here. */
+    /* No shared UI state is touched from the audio callback. */
 }
 
 void app_ui_init(void)
