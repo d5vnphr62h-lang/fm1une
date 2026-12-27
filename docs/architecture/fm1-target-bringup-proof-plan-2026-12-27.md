@@ -156,7 +156,44 @@ Only after this proof has a documented B0–B5 result should a separate integrat
 
 A successful bring-up proves the platform path, not the FM Tune DSP. No DSP integration or product-code modification is authorized by this document.
 
-## 8. Source baseline identified (B0 partial; not a build approval)
+## 8. B0/B1 source and upstream CI evidence (27 December 2026)
+
+### 8.1 Pinned dependency and toolchain review
+
+The candidate source baseline was inspected directly:
+
+- `tidelands/fm1-base`: `ef33f45cd9ed0b999e897378cb549922cf6f0176`, MPL-2.0.
+- `hugelton/felucca-bsp` submodule gitlink: `5e54988edf17cb2c189de1c1abbfcbbc92541824`, declared MPL-2.0 by fm1-base's licensing inventory.
+- JieLi toolchain lock entry: clang 4.0.1 for PI32v2, release `20260730.1`, SHA-256 `a1545cddbc451a06bac43eb5cd96d831470c42a97c5c0b1f98879a20fc7647bd`. The lock comments explicitly say the upstream archive is not signed; the hash is the maintainer's recorded fetched artifact.
+- AC79 SDK: tag `AC79NN_SDK_V1.2.1_2023-12-13`, commit `d179b4484759423312073f5fbb232501aa491047`. The setup script sparse-checks out only `uboot.boot`, `cfg_tool.bin` and `eq_cfg_hw.bin`; the build script verifies these against its own SDK hash declarations.
+- Python build tooling: Python `>=3.11`, Pillow `13.0.0`; `uv.lock` pins package artifacts by hashes. The lock also includes optional groups for device MIDI tools, extras and workflow audit; these are not all needed for the minimal target build.
+- The device build on Linux x86-64 uses the pinned JieLi toolchain directly. The pinned distroless container is for non-x86/macOS toolchain execution, not required by the Linux x86-64 CI runner.
+- Node, Zig and fm1-reader are required for browser/emulator and related tests, not for the minimal device package build. They remain part of the repository's wider pinned build/test supply chain.
+
+The repository's licensing inventory identifies the main platform and BSP as MPL-2.0, with selected third-party components retaining Apache-2.0, BSD-2-Clause, SIL OFL and other declared licences. Optional Ableton Link is GPL-3.0-only and is excluded unless explicitly enabled. JieLi Bluetooth/Wi-Fi binary libraries are only included by corresponding optional configurations; the upstream CI template build explicitly uses `--no-ble`. The default minimal bring-up must keep Link, Bluetooth, Wi-Fi, and all optional GPL/proprietary integrations disabled. Before adopting or redistributing any actual firmware package, re-audit the exact files selected by its configuration and generated package manifest; repository-level MPL-2.0 alone is not a complete firmware SBOM.
+
+### 8.2 Upstream target-build evidence
+
+The exact `fm1-base` baseline commit `ef33f45cd9ed0b999e897378cb549922cf6f0176` has a successful upstream GitHub Actions run:
+
+- Workflow: `host tests`
+- Run: `52141722105`
+- Job: `161232010749`
+- Commit: `ef33f45cd9ed0b999e897378cb549922cf6f0176`
+- Result: success, 27 December 2026.
+- Step 6: pinned JieLi toolchain and SDK setup completed successfully.
+- Step 7: `tools/build.py template --no-ble` completed successfully. This is the actual PI32v2 device package build step, not merely a native host compile.
+- Step 9: host tests completed successfully.
+
+This upgrades the platform baseline from “target build not demonstrated” to **TARGET-BUILT (upstream template only)**. It does not prove that FM Tune's application compiles, that a separate isolated bring-up application exists, that the target image boots, or that audio/USB/peripheral behaviour works on hardware. The CI job summary does not provide the detailed linker map, section report, disassembly or stack watermark as retained evidence in this audit. No claim is made about those metrics.
+
+### 8.3 B0/B1 status correction
+
+- B0: **PARTIAL / candidate baseline pinned**. Toolchain and SDK identities/hashes and major licence boundaries have been inspected. A complete generated firmware SBOM and package-specific licence report remain outstanding.
+- B1: **PARTIAL / upstream template target build proven**. The pinned upstream CI successfully builds a PI32v2 template package. The isolated bring-up app and its map/section/helper-call evidence have not been built or captured.
+- B2–B6: NOT RUN; no physical hardware test or firmware flash was performed.
+
+## 9. Source baseline identified (B0 partial; not a build approval)
 
 - Candidate repository: [tidelands/fm1-base](https://github.com/tidelands/fm1-base), commit [`ef33f45cd9ed0b999e897378cb549922cf6f0176`](https://github.com/tidelands/fm1-base/commit/ef33f45cd9ed0b999e897378cb549922cf6f0176), repository licence MPL-2.0.
 - BSP submodule: [hugelton/felucca-bsp](https://github.com/hugelton/felucca-bsp), pinned gitlink [`5e54988edf17cb2c189de1c1abbfcbbc92541824`](https://github.com/hugelton/felucca-bsp/commit/5e54988edf17cb2c189de1c1abbfcbbc92541824).
@@ -164,10 +201,10 @@ A successful bring-up proves the platform path, not the FM Tune DSP. No DSP inte
 - `fm1-base` README terminology: `usb_audio_out` is host-computer playback into FM-1; `usb_audio_in` is FM-1 audio recorded by the host. This distinction is explicitly recorded in B4 above.
 - Exact SDK payload files, toolchain lock contents, compiler versions and hashes, build config, RAM/section layout, and complete transitive licence inventory remain to be extracted from the pinned source checkout. B0 is therefore **PARTIAL**, not passed.
 
-## 9. Current status
+## 10. Current status
 
-- B0: PARTIAL — candidate commits identified; full dependency/toolchain/licence lock not yet completed.
-- B1: NOT RUN.
+- B0: PARTIAL — candidate commits and major toolchain/SDK/licence boundaries inspected; package-specific SBOM remains outstanding.
+- B1: PARTIAL — upstream template PI32v2 target package build passed; isolated bring-up application, map and section evidence NOT RUN.
 - B2–B6: NOT RUN.
 - Platform: `fm1-base` + `felucca-bsp` is the leading candidate only; not selected.
 - Target hardware validation: NOT RUN.
