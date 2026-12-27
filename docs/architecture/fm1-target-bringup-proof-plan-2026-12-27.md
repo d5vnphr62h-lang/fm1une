@@ -11,7 +11,7 @@ Prove that a minimal, independently buildable FM-1 application can initialize th
 
 This is a platform bring-up proof, not an FM Tune firmware candidate and not a DSP performance claim. It must remain isolated from the portable FM Tune runtime and WebPlayer. The bring-up application must not import or link `dsp-core/`, `Fm1FirmwareRuntime`, WebPlayer code, presets, or project-specific pitch logic.
 
-Leading platform candidate for evaluation: `fm1-base` + `felucca-bsp`. This is not a final platform selection. Before implementation, pin exact upstream commits, verify licence and toolchain provenance, and record the precise board/SoC and SDK assumptions. Do not copy code from GPL/proprietary projects into this proof.
+Leading platform candidate for evaluation: `tidelands/fm1-base` + its `hugelton/felucca-bsp` submodule. This is not a final platform selection. The source baseline inspected on 27 December 2026 is `fm1-base` commit `ef33f45cd9ed0b999e897378cb549922cf6f0176` (MPL-2.0) with BSP submodule commit `5e54988edf17cb2c189de1c1abbfcbbc92541824`. These are audit pins, not an instruction to build from a moving `main` branch; verify the checkout, submodule and all transitive dependencies before execution. The `fm1-base` README states that its platform API is beta and may change before 1.0. Do not copy code from GPL/proprietary projects into this proof.
 
 ## 2. Scope boundaries
 
@@ -22,7 +22,7 @@ Leading platform candidate for evaluation: `fm1-base` + `felucca-bsp`. This is n
 - Linker map, section sizes, stack watermark and free-RAM evidence where the platform exposes it.
 - Read-only SoC/clock identification and runtime clock report.
 - ALNK0/DMA silence test followed by a generated low-level test tone.
-- USB Audio host-to-device input and device-to-host output loopback, with bounded buffers and counters.
+- USB Audio host-playback-to-FM-1 and FM-1-recording-to-host loopback, with bounded buffers and counters. Note: `fm1-base` names these from the device interface perspective: `usb_audio_out` is the computer-playback stream received/mixed by the FM-1; `usb_audio_in` is the FM-1 capture stream recorded by the computer. Do not reverse these based on the words input/output alone.
 - TIMER4-based per-block timing, late/overrun counters and worst-case observations.
 - Physical key/encoder/display smoke test only after safe audio bring-up.
 
@@ -76,8 +76,9 @@ Pass only if callback cadence is stable, no late/overrun counter increments occu
 
 ### B4 — USB Audio ingress/egress
 - Verify descriptors and negotiated format/rate/channel configuration.
-- Prove host-to-device PCM playback reaches a bounded application-owned input buffer.
-- Prove device-to-host capture returns the generated tone or a digital loopback.
+- Prove the computer's playback stream reaches the FM-1 through the platform's USB audio output/playback path (`usb_audio_out` in `fm1-base` configuration terminology).
+- Prove the FM-1's capture stream is recorded by the computer through the platform's USB audio input/recording path (`usb_audio_in` in `fm1-base` configuration terminology).
+- Confirm the exact API callback/buffer ownership for both directions from the pinned source; the README's stream names are not substitutes for source inspection.
 - Record packet/block counters, sequence discontinuities, ring occupancy, minimum/maximum occupancy, drops, underruns and reconnect behaviour.
 - Use bounded preallocated buffers; no allocation or blocking inside the audio callback.
 - Test host disconnect/reconnect and host sleep/resume where supported.
@@ -155,9 +156,17 @@ Only after this proof has a documented B0–B5 result should a separate integrat
 
 A successful bring-up proves the platform path, not the FM Tune DSP. No DSP integration or product-code modification is authorized by this document.
 
-## 8. Current status
+## 8. Source baseline identified (B0 partial; not a build approval)
 
-- B0: NOT RUN.
+- Candidate repository: [tidelands/fm1-base](https://github.com/tidelands/fm1-base), commit [`ef33f45cd9ed0b999e897378cb549922cf6f0176`](https://github.com/tidelands/fm1-base/commit/ef33f45cd9ed0b999e897378cb549922cf6f0176), repository licence MPL-2.0.
+- BSP submodule: [hugelton/felucca-bsp](https://github.com/hugelton/felucca-bsp), pinned gitlink [`5e54988edf17cb2c189de1c1abbfcbbc92541824`](https://github.com/hugelton/felucca-bsp/commit/5e54988edf17cb2c189de1c1abbfcbbc92541824).
+- `fm1-base` README confirms the project is beta; it documents a pinned toolchain path through `tools/setup_toolchain.sh` and `tools/toolchain.lock`, as well as a faster unpinned fetch path. The proof must use the pinned path and inspect the lock file before any build.
+- `fm1-base` README terminology: `usb_audio_out` is host-computer playback into FM-1; `usb_audio_in` is FM-1 audio recorded by the host. This distinction is explicitly recorded in B4 above.
+- Exact SDK payload files, toolchain lock contents, compiler versions and hashes, build config, RAM/section layout, and complete transitive licence inventory remain to be extracted from the pinned source checkout. B0 is therefore **PARTIAL**, not passed.
+
+## 9. Current status
+
+- B0: PARTIAL — candidate commits identified; full dependency/toolchain/licence lock not yet completed.
 - B1: NOT RUN.
 - B2–B6: NOT RUN.
 - Platform: `fm1-base` + `felucca-bsp` is the leading candidate only; not selected.
