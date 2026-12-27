@@ -8,6 +8,31 @@ static uint32_t key_state;
 static uint32_t button_state;
 static uint8_t redraw;
 
+static void draw_cpu_clock(void)
+{
+    uint32_t value = plat_cpu_khz();
+    char text[20] = "CPU: ";
+    char digits[10];
+    uint32_t count = 0, i, pos = 5;
+
+    if (!value) {
+        cv_text(8, 112, &FONT_XS, "CPU: UNKNOWN", C_GRAY);
+        return;
+    }
+    do {
+        digits[count++] = (char)('0' + value % 10u);
+        value /= 10u;
+    } while (value && count < sizeof digits);
+    for (i = count; i > 0; i--)
+        text[pos++] = digits[i - 1u];
+    text[pos++] = ' ';
+    text[pos++] = 'k';
+    text[pos++] = 'H';
+    text[pos++] = 'z';
+    text[pos] = '\0';
+    cv_text(8, 112, &FONT_XS, text, C_GRAY);
+}
+
 static void draw_probe(void)
 {
     uint32_t k;
@@ -21,6 +46,7 @@ static void draw_probe(void)
         uint16_t fill = (key_state & (1u << k)) ? C_HI : C_LINE;
         cv_rect(x, y, 21, 15, fill);
     }
+    draw_cpu_clock();
     cv_text(8, 132, &FONT_XS, "SILENT AUDIO / INPUT PROBE", C_GRAY);
     cv_blit(0, 32);
 }
