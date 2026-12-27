@@ -316,3 +316,46 @@ The values exactly fill the linker script's 32 KiB stack window. Non-default sta
 The memory-check code also establishes an 8,192-byte default pool headroom requirement for non-Wi-Fi fixed/packed builds unless `pool_spare` or the explicit build environment override changes it. This is a minimum retained margin, not free RAM available to the application. The fixed layout's 96 KiB RAM region is separately checked for overflow; the default fixed-layout check does not convert unused bytes in that region into extra pool capacity.
 
 This correction is source-inspected from `tools/build.py` at the pinned commit. It does not provide an actual target stack-depth result or runtime watermark.
+
+
+## 14. USB Audio and DMA buffer source inventory (27 December 2026)
+
+The pinned BSP source `hugelton/felucca-bsp` commit `5e54988edf17cb2c189de1c1abbfcbbc92541824` was inspected at `chip/usb.c`, together with `fm1-base/include/plat.h` and `device/audio_commit.c`. This is a source-derived conditional buffer inventory, not a measured linked image.
+
+### 14.1 USB audio ring storage
+
+For the BSP's ordinary stereo configuration (not multichannel/capture variants):
+- USB audio recording/input ring: `UA_N = 512` frames by default, two 16-bit samples per frame = **2,048 B** static ring storage.
+- USB playback/output ring: `UO_N = 2048` frames, one packed 32-bit stereo frame = **8,192 B** static ring storage.
+- Therefore, when both USB Audio directions are compiled with the default static-ring mode, the two ring arrays account for **10,240 B** before endpoint packet buffers, counters, state and alignment.
+- The USB endpoint packet buffers are additional small static arrays; their exact sizes depend on selected endpoint formats/options.
+- If `FELUCCA_UAC_MEM` / `usb_audio_mem = "app"` is enabled, the same input/output ring storage is lent from an application-owned block while streaming rather than occupying those static ring arrays. This moves the RAM ownership/location; it does not remove the required 10,240 B of capacity for the stated stereo defaults.
+
+These values are conditional on the cited default macros and do not apply unchanged to 24-bit, multichannel, deep-ring, host-clock or other configurations. The actual bring-up configuration must record the preprocessor feature set and query/report `plat_usb_audio_mem_bytes()` if application-owned USB rings are selected.
+
+### 14.2 Audio DMA commit staging
+
+The pinned `fm1-base/device/audio_commit.c` declares an aligned static `int32_t aside[HALF_WORDS]` buffer for its aside-render/late-commit mode. With the template's `APP_BLOCK = 256` stereo frames, the corresponding half buffer is 512 32-bit words, or **2,048 B**, if that mode is enabled. The source comment explicitly describes this as an SRAM staging buffer separate from the DMA half being committed.
+
+Do not automatically add this buffer to the standard template total: its compilation is feature-dependent. The exact build must establish whether `FM1B_AUDIO_ASIDE` is enabled and whether this buffer is linked.
+
+### 14.3 Ownership and callback constraints
+
+The platform API states that USB audio rings can be lent/reclaimed from the main loop with interrupts disabled, and that reclaimed memory is not safe to free until two subsequent audio blocks have completed. This is an explicit lifetime rule and must be honoured by any future memory allocator or arena.
+
+The API also exposes counters for packet counts, underruns, overruns, missed packets and stalls in both directions. The bring-up proof should record these counters and ring ownership/availability, rather than infer health from USB enumeration or audible playback alone.
+
+### 14.4 Memory-budget consequence
+
+A first-order, conditional duplex-audio storage subtotal for the stated stereo defaults is:
+- USB input ring: 2,048 B;
+- USB output ring: 8,192 B;
+- optional aside audio staging: 2,048 B, only if compiled.
+
+That is **10,240 B** for the two USB rings, or **12,288 B** including the conditional aside staging buffer, before endpoint buffers, I2S/DMA buffers, platform state, FM Tune runtime, stack and alignment. This subtotal is not a full platform RAM footprint and must not be used as a final admission decision.
+
+### 14.5 Evidence status
+
+- **SOURCE-INSPECTED:** pinned BSP USB ring definitions and ownership comments; platform USB Audio API; fm1-base aside staging declaration.
+- **NOT ESTABLISHED:** exact feature flags in the retained upstream template package, final linked ring addresses/sizes, whether the aside buffer is linked, full I2S/DMA allocation and total runtime RAM.
+- **Next requirement:** build the isolated bring-up app with explicit duplex USB Audio settings, retain ELF/symbol/section outputs, and reconcile every linked audio/USB buffer against the linker regions and memory ownership rules.
