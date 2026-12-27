@@ -6,6 +6,7 @@ usb_product = "FM1UNE Target Probe"
 usb_serial = true
 ble = false
 companion = false
+ir_pass = "ir_identity.py"
 stack_check = true
 words = "words/words.tsv"
 credits = "Isolated CI-only bring-up probe; no FM Tune DSP runtime integration."
