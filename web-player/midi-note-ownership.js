@@ -4,7 +4,7 @@ export function midiNoteId(portId, channel, note) {
 }
 
 // Route one raw Web MIDI message through the production ownership callbacks.
-export function routeMidiMessage({ event, portId, channel: acceptedChannel = 0, onNoteOn, onNoteOff, onAllNotesOff, onControlChange }) {
+export function routeMidiMessage({ event, portId, channel: acceptedChannel = 0, onNoteOn, onNoteOff, onAllSoundOff, onAllNotesOff, onControlChange }) {
   const [status, data1, data2] = event.data;
   const kind = status & 0xF0;
   const channel = status & 0x0F;
