@@ -415,6 +415,7 @@ function onMidiMessage(event,portId){
     channel:MIDI_CHANNEL,
     onNoteOn:(noteId,note,ownerPort,channel)=>holdNote(noteId,note,'midi',{portId:ownerPort,channel}),
     onNoteOff:releaseNote,
+    onAllSoundOff:(ownerPort,channel)=>releaseMidiNotes(ownerPort,channel),
     onAllNotesOff:(ownerPort,channel)=>releaseMidiNotes(ownerPort,channel),
     onControlChange:(data1,data2)=>{
       const pair=Object.entries(CC).find(([,cc])=>cc===data1);if(!pair)return;
