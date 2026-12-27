@@ -41,3 +41,11 @@ Whether FM Tune currently exposes stereo paths, how its buffers are laid out, an
 6. Verify numerical parity and audio timing at the same candidate commit; target/hardware timing remains a separate gate.
 
 Do not adopt Plaits' 16 KiB constant. No FM Tune arena size or RAM saving is currently established. This note does not authorize implementation, merge or firmware flashing.
+## Cross-project audit applicability boundary
+
+Cross-project audit governance (2026-12-27):
+- Transferable principles to inspect: bounded receive/reassembly buffers, explicit memory and concurrency ownership, no unsafe heap use in ISR/audio callbacks, validation before processing/commit, ACK only after application commit, explicit error classes/counters, and canonical test-vector methods where a protocol has a stable contract.
+- These are audit prompts for the firmware-first FM Tune architecture, not proof of existing defects and not an instruction to adopt Interspecs framing.
+- Interspecs v0.3 constants and wire rules (manufacturer ID, frame format, message codes, cache/rejected-slot rules, payload limit and stop-and-wait) are conditional on explicit protocol adoption; FM Tune's own MIDI/transport contracts remain separate.
+- Every candidate finding must be checked against the exact FM Tune branch/HEAD and classified as applicable, already satisfied, not applicable, unresolved or hardware-pending.
+- No product implementation, merge, flash or licence change is authorized by this audit note.
