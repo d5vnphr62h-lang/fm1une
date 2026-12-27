@@ -74,7 +74,7 @@ jobs:
           cp fm1une-source/dsp-core/include/*.h "$app/dsp/"
           cp fm1une-source/firmware/portable/fm1_firmware_runtime.h "$app/firmware/"
           cp fm1une-source/firmware/portable/fm1_audio_input.h "$app/firmware/"
-          cp fm1-base/template/words/words.tsv "$app/words.tsv"
+          cp fm1une-source/ci/fm1-bringup/words/words.tsv "$app/words.tsv"
           {
             echo "FM1UNE candidate branch commit: ${{ github.sha }}"
             echo "FM1UNE portable source commit: ba87602de2fe06dc4ab9ff8ef6550ba18f294b54"
