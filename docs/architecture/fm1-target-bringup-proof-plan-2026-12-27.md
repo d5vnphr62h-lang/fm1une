@@ -985,3 +985,40 @@ Acceptance thresholds must be declared before the physical run and must include 
 - B3 overall: **PREPARATION COMPLETE / HARDWARE ACCEPTANCE NOT PASSED**.
 
 No physical device was connected or tested. No image was installed or flashed. No FM Tune DSP/runtime, WebPlayer, BSP, default branch, licence or product implementation was changed by this B3 evidence update.
+
+
+## 25. B3 timing and xrun observability: public platform API audit (27 December 2026)
+
+A follow-up read-only inspection of the pinned `fm1-base` public application header and implementation identified two supported APIs relevant to B3. This refines §24.4: B3 does have a public aggregate audio-xrun counter and a public free-running timer, although the current probe does not yet collect per-callback metrics.
+
+### 25.1 Public APIs
+
+- `plat_xruns()` is declared in `include/plat.h` and returns the platform's aggregate audio xrun counter. In the pinned `device/plat_fm1.c`, it returns `audio_xruns`. The ALNK0 interrupt path increments that counter when the render/commit path misses its DMA half deadline.
+- `plat_ticks24()` is declared in `include/plat.h`. The public contract identifies it as a free-running 24 MHz TIMER4 count on device, one register read, with no lock or mutable state. It is explicitly safe to call from the audio interrupt. Unsigned subtraction measures a short span; the counter wraps after approximately 179 seconds.
+- `plat_lock()` / `plat_unlock()` are documented as the supported interrupt-state-preserving critical section. They can be used in the main loop to take a consistent snapshot of counters updated by the audio interrupt.
+- `plat_cpu_pct()` is also public, but it is a platform CPU-use percentage, not a substitute for a per-render worst-case execution-time measurement.
+
+### 25.2 What these APIs do and do not establish
+
+`plat_xruns()` supplies an aggregate missed/late audio-block count. It does not expose a separate breakdown of render lateness, DMA-half transition, or individual callback causes. A zero value during a defined observation window is useful evidence, but only when the counter is sampled before and after the run and the duration, block count and test conditions are recorded.
+
+`plat_ticks24()` allows the probe to time the body of `app_render` by taking a start and end sample. That measures the application render callback body only. It does not measure the complete platform `render_block`, USB mixing, interrupt prologue/epilogue, DMA commit or total ALNK0 interrupt duration. Report this boundary explicitly; do not label app-render duration as whole-interrupt WCET.
+
+The probe currently does not maintain callback count, maximum callback duration or timestamped callback intervals. Those require a separately reviewed, bounded instrumentation change. Any such change must keep the callback allocation-free and logging-free, use only fixed-width counters, and snapshot shared ISR-updated values from the main loop using the documented interrupt lock. Instrumentation overhead must be reported and must not be mistaken for an uninstrumented baseline.
+
+### 25.3 USB and persistent diagnostic distinction
+
+- `plat_usb_audio_stats()` is a public API only when `APP_USB_STATS` is enabled. Its counters describe USB audio packet/ring behavior, not ALNK0 DMA callback timing. This is relevant to B4, not a replacement for B3.
+- The optional `debug_stats = true` platform feature records a broader 64-byte snapshot including audio halves, late blocks, longest render, timer gaps, longest interrupts-off interval and main-loop pass. The pinned API documentation says snapshots are persisted in flash every five minutes of uptime and on crashes. It is therefore not enabled as part of this read-only B3 probe: doing so would introduce a persistent flash-write side effect and a separate diagnostic policy decision.
+- No direct private BSP/MMIO counter access is needed for the public APIs above.
+
+### 25.4 Updated B3 preparation status
+
+- Public aggregate audio-xrun counter: **SOURCE-INSPECTED**; not yet displayed or captured by the probe.
+- Public 24 MHz timer: **SOURCE-INSPECTED**; suitable for bounded callback-body timing instrumentation.
+- Callback count, callback interval distribution and app-render maximum duration: **NOT-INSTRUMENTED**.
+- Whole ALNK0 interrupt duration and a separate late-refill cause breakdown: **NOT-EXPOSED through the inspected public app API**.
+- USB packet/ring counters: public when `APP_USB_STATS` is enabled; reserved for the B4 USB test.
+- Persistent debug-stats flash snapshots: available in the platform but deliberately not enabled.
+
+This is source inspection only. No app source or configuration was changed in this section, no CI run was triggered by it, and no hardware measurement or flash operation was performed.
