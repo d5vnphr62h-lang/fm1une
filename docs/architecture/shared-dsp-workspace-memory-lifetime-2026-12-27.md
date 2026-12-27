@@ -102,3 +102,8 @@ The worklet also constructs small EQ coefficient/state arrays and ordinary JavaS
 - Any proposed scratch sharing must name each buffer's owner, first write, last read, concurrency domain and peak-live interval, then be verified with capacity/overlap tests.
 
 No arena size, RAM saving, target fit or real-time performance claim is established by this source inspection. No product code, firmware, WebPlayer implementation or hardware state was changed.
+
+### Browser recording lifetime (outside the DSP core)
+
+- `web-player/app.js` retains each non-empty `MediaRecorder` `dataavailable` Blob in `recordChunks` until the recorder stops; it then copies the array with `slice()`, constructs a combined Blob and clears the retained chunks.
+- No maximum recording duration, byte budget or chunk-retention cap is enforced in this source. The browser recording path therefore has duration-dependent memory use and may temporarily retain both the chunk array and the combined Blob during finalization. This is a browser/WebPlayer lifecycle concern, not memory allocated in the FM-1 firmware DSP runtime.
