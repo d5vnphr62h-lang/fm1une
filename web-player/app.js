@@ -281,7 +281,8 @@ async function refreshOutputDevices(){
     $('engine-status').textContent='OUTPUT FOLLOWS PHONE / SYSTEM AUDIO ROUTE';
     return;
   }
-  const devices=await listAudioOutputDevices(navigator.mediaDevices);
+  let devices=[];
+  try{devices=await listAudioOutputDevices(navigator.mediaDevices);}catch{}
   devices.forEach((device,index)=>{
     select.add(new Option(device.label||'OUTPUT '+(index+1),device.deviceId));
   });
@@ -289,7 +290,8 @@ async function refreshOutputDevices(){
   selectedOutputDeviceId=stillAvailable?previous:'';
   select.value=selectedOutputDeviceId;
   if(selectedOutputDeviceId){
-    await selectAudioOutput(audioContext,selectedOutputDeviceId);
+    try{await selectAudioOutput(audioContext,selectedOutputDeviceId);}
+    catch{$('engine-status').textContent='OUTPUT DEVICE UNAVAILABLE · USING SYSTEM ROUTE';selectedOutputDeviceId='';select.value='';}
   }
 }
 async function handleOutputRouteChange(){
@@ -390,6 +392,7 @@ async function startAudio(){
     $('audio-status').textContent=state.sourceMode==='file'?'FILE INPUT ACTIVE':'MIC INPUT ACTIVE';
     setStatus(state.sourceMode==='file'?'FILE INPUT':'MIC INPUT');
     if(state.sourceMode==='mic')await refreshInputDevices();
+    await refreshOutputDevices();
   }catch(error){
     await stopAudio();
     setStatus(error.message?.includes('Shared DSP')?'SHARED DSP UNAVAILABLE':error.name==='NotAllowedError'?'MIC PERMISSION DENIED':error.name==='NotFoundError'?'NO INPUT DEVICE':error.name==='AbortError'?'START CANCELLED':'AUDIO ERROR');
