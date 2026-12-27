@@ -56,7 +56,7 @@ jobs:
         run: |
           cp -a ci/fm1-bringup fm1-base/fm1une-bringup
           cp -a ci/fm1-bringup fm1-base/fm1une-bringup-tone
-          printf '\\n#define APP_PROBE_TONE\\n' >> fm1-base/fm1une-bringup-tone/app.h
+          printf '\n#define APP_PROBE_TONE\n' >> fm1-base/fm1une-bringup-tone/app.h
 
       - name: Build PI32v2 silence and tone probes (no BLE, no release/signing)
         working-directory: fm1-base
