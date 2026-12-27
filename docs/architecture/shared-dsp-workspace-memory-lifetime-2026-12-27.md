@@ -107,3 +107,48 @@ No arena size, RAM saving, target fit or real-time performance claim is establis
 
 - `web-player/app.js` retains each non-empty `MediaRecorder` `dataavailable` Blob in `recordChunks` until the recorder stops; it then copies the array with `slice()`, constructs a combined Blob and clears the retained chunks.
 - No maximum recording duration, byte budget or chunk-retention cap is enforced in this source. The browser recording path therefore has duration-dependent memory use and may temporarily retain both the chunk array and the combined Blob during finalization. This is a browser/WebPlayer lifecycle concern, not memory allocated in the FM-1 firmware DSP runtime.
+
+## Runtime concurrency and ownership inventory — PR #24 source
+
+Reviewed against the portable runtime and AudioWorklet at PR #24 HEAD `9a8058269606d17f59fb195f2f1b2e8db066d250`. This section distinguishes the present host implementation from a future multi-task firmware integration.
+
+### C firmware adapter: one mutable aggregate
+
+`Fm1FirmwareRuntime` is one caller-allocated aggregate containing sequence state, scale context, pitch slew/guard, pitch-shifter delay line, dynamics state, EQ state and sequencer counters/current-note state.
+
+The following APIs mutate that aggregate:
+- sequence lifecycle: `fm1_fw_runtime_set_sequence`, `start`, `stop`, `tick`;
+- EQ: `fm1_fw_runtime_eq_configure` and `eq_process`;
+- dynamics: `fm1_fw_runtime_dynamics_configure` and `dynamics_process`;
+- pitch guard: `fm1_fw_runtime_filter_pitch`;
+- pitch shifter: `fm1_fw_runtime_pitch_shift_sample` (including lazy init/reset);
+- pitch slew: `fm1_fw_runtime_pitch_ratio`.
+
+The read-only quantizer accesses `scale_context`. There are no mutexes, atomics, critical sections, queues or snapshot-publication mechanisms in this portable adapter. The API therefore does not make concurrent calls safe. For example, a control task calling `set_sequence` while an audio task calls `tick` can race over the sequence and step fields; a control task configuring EQ/dynamics while audio processes samples can race over filter coefficients and state. Concurrent calls to pitch-shifter init/process can race over the delay line and indices.
+
+This is a concurrency constraint, not a confirmed current runtime bug: the repository has no verified FM-1 RTOS/HAL integration or actual task schedule yet.
+
+### AudioWorklet: single-agent ownership in current browser implementation
+
+The inspected worklet creates and owns its WASM instance, DSP state, typed arrays, sequence state and parameters inside one `AudioWorkletProcessor`. Its `port.onmessage` handler and `process()` method execute within the same AudioWorklet global execution context. The source does not expose the mutable DSP state to the page thread; page-to-worklet messages transfer parameter/sequence data, and the worklet updates its own state.
+
+This provides a materially different concurrency model from a future multi-task MCU firmware. Do not infer that the WebWorklet's message handling proves the C firmware adapter is safe for concurrent UI/MIDI/audio task access. Nor should a firmware queue be added to the browser solely for architectural symmetry.
+
+### Recommended firmware ownership contract — proposed, not implemented
+
+1. **Audio task owns all live DSP state exclusively.** Only the audio task calls state-mutating DSP/runtime functions after initialization.
+2. **Control/UI/MIDI tasks publish commands, not direct writes.** Use a bounded preallocated SPSC command queue if there is one producer, or one queue per producer / a proven multi-producer design if there are several. Do not assume SPSC if UI and MIDI can both publish concurrently.
+3. **Queue overflow is explicit.** Count and expose overflow; define coalescing for continuous parameters; preserve critical transitions such as Note Off, panic/bypass and stop through reserved capacity or a priority path. Define deterministic resynchronization.
+4. **Large sequence/preset payloads use ownership transfer.** Prefer fixed slots with explicit FREE → READY → AUDIO_OWNED → FREE lifecycle, or a validated double-buffer/snapshot scheme. Do not copy or mutate a multi-field sequence concurrently with audio reads.
+5. **DSP configuration is applied at block boundaries.** Validate and normalize a complete parameter snapshot before publication; audio task adopts it atomically at a defined boundary. Avoid partially updated EQ/dynamics coefficient sets.
+6. **Display/telemetry is read-only.** Publish a compact snapshot from audio to UI using a bounded single-writer/single-reader mechanism or a versioned snapshot with a verified consistency protocol. UI must not inspect mutable filter, voice or sequence internals directly.
+7. **Initialization and reset are lifecycle operations.** Initialize runtime and clear the 16 KiB pitch-shifter buffer before audio ownership begins, or perform a controlled audio-task reset at a known stopped/block boundary. Do not let a control task reinitialize live DSP state.
+8. **Document producer count, memory ownership and worst-case copy time.** Queue and snapshot capacities must be fixed from measured control rates and maximum payloads; no unbounded allocation or blocking wait in the audio callback.
+
+### Current evidence and limitations
+
+- **Source-inspected:** the C runtime has one aggregate mutable state and no synchronization.
+- **Source-inspected:** the current worklet encapsulates its WASM state and receives messages in its own AudioWorklet context.
+- **Proposed:** audio-task-exclusive DSP ownership and bounded command/snapshot handoff for future firmware.
+- **Not implemented / not proven:** FM-1 RTOS task topology, interrupt priorities, producer counts, queue sizes, atomic width/lock-free guarantees, DMA ownership, memory barriers, and target worst-case execution time.
+- The proposed ownership model must be adapted to the verified SDK and MCU; it is not permission to introduce an arbitrary queue implementation or to assume a specific RTOS.
