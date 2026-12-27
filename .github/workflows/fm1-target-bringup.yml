@@ -75,7 +75,7 @@ jobs:
           out="fm1une-bringup/build"
           elf="$(find "$out" -maxdepth 1 -type f -name '*.elf' -print -quit)"
           test -n "$elf"
-          objdump="$(find .toolchain -type f -path '*/common/bin/objdump' -print -quit)"
+          objdump="$(find .toolchain -path '*/common/bin/objdump' -print -quit)"
           test -n "$objdump"
           "$objdump" -h "$elf" > "$out/sections.txt"
           "$objdump" -t "$elf" > "$out/symbols.txt"
