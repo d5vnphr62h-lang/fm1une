@@ -123,7 +123,23 @@ jobs:
         with:
           name: fm1-target-bringup-evidence-${{ github.run_id }}
           path: |
-            fm1-base/fm1une-bringup/build/*
-            fm1-base/fm1une-bringup-tone/build/*
+            fm1-base/fm1une-bringup/build/*.elf
+            fm1-base/fm1une-bringup/build/*.dis
+            fm1-base/fm1une-bringup/build/sizes.json
+            fm1-base/fm1une-bringup/build/sections.txt
+            fm1-base/fm1une-bringup/build/symbols.txt
+            fm1-base/fm1une-bringup/build/full-disassembly.txt
+            fm1-base/fm1une-bringup/build/build.log
+            fm1-base/fm1une-bringup/build/build-manifest.txt
+            fm1-base/fm1une-bringup/build/evidence-sha256.txt
+            fm1-base/fm1une-bringup-tone/build/*.elf
+            fm1-base/fm1une-bringup-tone/build/*.dis
+            fm1-base/fm1une-bringup-tone/build/sizes.json
+            fm1-base/fm1une-bringup-tone/build/sections.txt
+            fm1-base/fm1une-bringup-tone/build/symbols.txt
+            fm1-base/fm1une-bringup-tone/build/full-disassembly.txt
+            fm1-base/fm1une-bringup-tone/build/build.log
+            fm1-base/fm1une-bringup-tone/build/build-manifest.txt
+            fm1-base/fm1une-bringup-tone/build/evidence-sha256.txt
           if-no-files-found: warn
           retention-days: 30
