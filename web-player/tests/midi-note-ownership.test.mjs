@@ -140,5 +140,6 @@ test('app delegates MIDI input reconciliation to the lifecycle helper', () => {
   assert.match(app, /onMessage:\(event,portId\)=>onMidiMessage\(event,portId\)/);
   assert.match(app, /onDisconnect:portId=>releaseMidiNotes\(portId\)/);
   assert.match(app, /routeMidiMessage\(\{/);
-  assert.match(app, /onAllSoundOff:\(ownerPort,channel\)=>releaseMidiNotes\(ownerPort,channel\)/);\n  assert.match(app, /onAllNotesOff:\(ownerPort,channel\)=>releaseMidiNotes\(ownerPort,channel\)/);
+  assert.match(app, /onAllSoundOff:\(ownerPort,channel\)=>releaseMidiNotes\(ownerPort,channel\)/);
+  assert.match(app, /onAllNotesOff:\(ownerPort,channel\)=>releaseMidiNotes\(ownerPort,channel\)/);
 });
