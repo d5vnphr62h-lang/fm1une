@@ -41,7 +41,7 @@ A is divided into three explicit preparation gates. This resolves the separate F
 
 1. **A0 — Repository and evidence baseline:** pin repository, branch, exact HEAD, relevant PR heads, CI run IDs, SDK/BSP/toolchain revisions and build flags. Record source, test and artifact identities.
 2. **A1 — WebPlayer and firmware feature inventory:** build a feature matrix covering implemented and verified; implemented but requiring re-verification; missing; platform-dependent; companion-only. Map each feature to source, portable C/service owner, firmware destination, UI/control access, persistence and tests.
-3. **A1 — Runtime ownership inventory:** record mutable runtime state, producer/consumer topology, buffer lifetimes, reset/configuration lifecycle, memory ownership and concurrency assumptions.
+3. **A1.1 — Runtime ownership inventory:** record mutable runtime state, producer/consumer topology, buffer lifetimes, reset/configuration lifecycle, memory ownership and concurrency assumptions.
 4. **A2 — Hardware and recovery baseline:** record FM-1 board/revision facts, stock firmware baseline, observable controls/peripherals and a credible non-writing recovery/rollback procedure. Separate source-documented facts from physical observations. No firmware write is part of A2.
 5. Link every claim to source revision, fixture, command, CI run or hardware record. Mark missing facts explicitly rather than inferring them.
 
@@ -135,7 +135,6 @@ Use these labels consistently and attach exact source identity:
 - SOURCE-READ — source inspected; no execution claim.
 - HOST-CI-PROVEN — host test passed on the recorded commit and CI run.
 - WASM-CI-PROVEN — WASM build/test passed on the recorded commit and CI run.
-- TARGET-BUILD-PROVEN — actual PI32v2 target build/package succeeded; not proof of hardware operation.
 - WASM-SIMULATED — identified app.wasm passed named simulated checks in the specified emulator; not native package execution or hardware proof.
 - TARGET-BUILD-PROVEN — actual PI32v2 target build/package succeeded; not proof of hardware operation.
 - PACKAGE-AUDITED — native package identity/contents were inspected; not execution proof.
