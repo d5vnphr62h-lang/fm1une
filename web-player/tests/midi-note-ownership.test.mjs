@@ -103,9 +103,13 @@ test('production MIDI router isolates Note On, Note Off and channel-mode CC by i
       source: 'midi', note, portId: ownerPort, channel
     }),
     onNoteOff: id => { if (held.delete(id)) released.push(id); },
-    onAllNotesOff: (ownerPort, channel, cc) => {
+    onAllSoundOff: (ownerPort, channel) => {
       released.push(...releaseMidiNotes(held, ownerPort, channel));
-      controls.push({ ownerPort, channel, cc });
+      controls.push({ ownerPort, channel, command: 'all-sound-off' });
+    },
+    onAllNotesOff: (ownerPort, channel) => {
+      released.push(...releaseMidiNotes(held, ownerPort, channel));
+      controls.push({ ownerPort, channel, command: 'all-notes-off' });
     },
     onControlChange: (cc, value, ownerPort, channel) => controls.push({ cc, value, ownerPort, channel })
   });
@@ -127,7 +131,7 @@ test('production MIDI router isolates Note On, Note Off and channel-mode CC by i
 
   dispatch('keyboard-b', [0xB0, 123, 0]);
   assert.equal(held.size, 0);
-  assert.deepEqual(controls.filter(x => x.cc === 120 || x.cc === 123).map(x => x.cc), [120, 123]);
+  assert.deepEqual(controls.map(x => x.command), ['all-sound-off', 'all-notes-off']);
   assert.equal(dispatch('keyboard-a', [0x91, 60, 100]), false);
 });
 
@@ -136,5 +140,5 @@ test('app delegates MIDI input reconciliation to the lifecycle helper', () => {
   assert.match(app, /onMessage:\(event,portId\)=>onMidiMessage\(event,portId\)/);
   assert.match(app, /onDisconnect:portId=>releaseMidiNotes\(portId\)/);
   assert.match(app, /routeMidiMessage\(\{/);
-  assert.match(app, /onAllNotesOff:\(ownerPort,channel\)=>releaseMidiNotes\(ownerPort,channel\)/);
+  assert.match(app, /onAllSoundOff:\(ownerPort,channel\)=>releaseMidiNotes\(ownerPort,channel\)/);\n  assert.match(app, /onAllNotesOff:\(ownerPort,channel\)=>releaseMidiNotes\(ownerPort,channel\)/);
 });
