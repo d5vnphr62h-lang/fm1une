@@ -680,3 +680,51 @@ Status update:
 - B2–B6 remain **NOT-RUN**; no physical boot, audio, USB, timing or panel test is implied.
 
 No repository source, application configuration, firmware or hardware was changed to obtain this evidence. The upstream CI run was inspected read-only.
+
+
+## 20. Isolated PI32v2 probe and CI evidence workflow (27 December 2026)
+
+An isolated CI-only application and target-build workflow have now been added to the existing FM Tune architecture branch. This is build infrastructure only; it does not integrate or modify the FM Tune DSP runtime.
+
+### 20.1 New isolated app
+
+Files:
+- `ci/fm1-bringup/app.h`
+- `ci/fm1-bringup/app.c`
+- `ci/fm1-bringup/fm1.toml`
+- `ci/fm1-bringup/README.md`
+
+The probe uses the pinned fm1-base application contract, a 256-frame block, the platform's 27-key touch interface, button/encoder polling, basic 240×240 display drawing, and a deliberately silent stereo render callback. It defines no Bluetooth feature, companion service, custom audio route or DSP integration. Static stack-depth analysis is enabled in its build configuration.
+
+The app is copied by CI into a temporary sibling directory inside the pinned fm1-base checkout. It is not a submodule and does not change the pinned upstream repository.
+
+### 20.2 Workflow
+
+New workflow: `.github/workflows/fm1-target-bringup.yml`.
+
+It:
+1. checks out the FM1UNE branch and exact fm1-base commit `ef33f45cd9ed0b999e897378cb549922cf6f0176`, including its pinned BSP submodule;
+2. installs the pinned Python dependencies, JieLi toolchain and AC79 SDK using the upstream setup script;
+3. stages the isolated probe app and runs `tools/build.py fm1une-bringup --no-ble` (development build only; no release/signing);
+4. rejects a reported mismatch against the pinned SDK payload hashes;
+5. retains the ELF, build-generated `sizes.json`, upstream disassembly, full disassembly, symbol table, section table, build log and SHA-256 evidence manifest;
+6. scans the linked symbol table for `__divdi3` and `__udivdi3` and fails if either helper is present;
+7. uploads diagnostic evidence for 30 days.
+
+The artifact deliberately excludes the generated `.fwsc` package, raw app binary and update loader. The workflow has no install, flash, release, signing or deployment step.
+
+### 20.3 Scope and limitations
+
+- The probe is not a firmware candidate and is not authorized for installation.
+- It does not link `dsp-core` or `Fm1FirmwareRuntime`; it cannot establish FM Tune DSP fit or WCET.
+- It does not enable the application USB-audio route; USB endpoint/platform compilation is not a live input/output test.
+- The silent render callback is only a build-time integration point, not an audio-tone or loopback test.
+- Static stack-depth analysis is not a runtime stack watermark.
+- The target ELF and linker reports can establish exact linked sections/symbols for this probe, but not physical free SRAM or runtime high-water by themselves.
+- Physical boot, audio, USB, timing, controls and display behavior remain B2–B6 hardware gates.
+
+### 20.4 Current execution status
+
+The workflow and app files have been committed to the existing Draft PR #24 branch. The GitHub connection's file-contents commits did not produce an Actions run for the latest branch commit; the latest commit currently has no associated workflow run/status. Therefore the new probe is **NOT YET TARGET-BUILT**. The first successful execution must be inspected before B1 can advance. No build result is inferred from the presence of the workflow file.
+
+No product DSP source, firmware runtime, WebPlayer source, default-branch content, physical device or installed firmware was changed. No merge or flash was performed.
