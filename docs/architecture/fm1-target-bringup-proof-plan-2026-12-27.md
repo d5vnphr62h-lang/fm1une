@@ -209,3 +209,54 @@ This upgrades the platform baseline from “target build not demonstrated” to 
 - Platform: `fm1-base` + `felucca-bsp` is the leading candidate only; not selected.
 - Target hardware validation: NOT RUN.
 - Flash authorization: NOT GRANTED.
+
+
+## 11. Upstream linker and memory-budget source inspection (27 December 2026)
+
+A further source-level inspection was completed against the pinned `fm1-base` commit `ef33f45cd9ed0b999e897378cb549922cf6f0176`. This is a review of the upstream template configuration and linker/build machinery; it is not a map report for an FM Tune image.
+
+### 11.1 Default template memory layout
+
+The pinned `template/fm1.toml` does not set `ram_layout`, so it uses the documented default `fixed` layout and `device/app.ld`. That linker script declares these regions:
+
+| Region | Address range | Declared size | Intended use |
+|---|---:|---:|---|
+| XIP | `0x02000120` onward | `0x9DFBC` linker window | Flash-resident code/constants and load images; app slot is separately bounded |
+| RAMTEXT | `0x01C00000–0x01C08000` | 32 KiB | Code copied to SRAM for flash-independent / latency-sensitive execution |
+| RAM | `0x01C08000–0x01C20000` | 96 KiB | `.data` and `.bss` |
+| POOL | `0x01C20000–0x01C74000` | 336 KiB | Large zero-initialized buffers in `.pool` |
+| Stack window | `0x01C74000–0x01C7C000` | 32 KiB | Main and interrupt stacks, separated by 256-byte guard bands |
+| NOINIT | `0x01C7C000–0x01C7FD50` | 15,696 B | Reset-persistent records and spare section |
+| CACHE | `0x01F28000–0x01F2F000` | 28 KiB | Data-cache ways repurposed as RAM only when configured and the runtime cache-RAM test succeeds |
+
+These are linker-defined address windows, not a measurement of free RAM. They must not be summed naively as independent physical SRAM: CACHE is a cache-way alias/use case, and the platform has reserved areas and stack/boot records. The 512 KiB physical-SRAM figure remains a platform-level reference; usable app RAM must be derived from the exact selected layout and target map.
+
+### 11.2 Stack and build accounting
+
+The build configuration documentation gives defaults of 9,216 bytes for the main stack and 6,400 bytes for the interrupt stack, with 256-byte guard bands. It also documents an optional static stack-depth check (`stack_check = true`): this analyses optimized IR and interrupt/fault nesting against configured bounds. This is stronger than merely reading stack sizes, but it is not a runtime stack watermark and does not prove actual target high-water under every interrupt path.
+
+The build script's `write_sizes()` emits `OUT/sizes.json` with:
+- `flash`: linked application image length;
+- `ram`: `_bss_end - _data_start` (combined `.data + .bss`);
+- `pool`: `_pool_end - _pool_start`;
+- `ramtext`: `_rt_end - _rt_start`;
+- `app_slot`: allowed application slot size.
+
+That summary does not by itself include all stack reservations, NOINIT, cache-RAM use, DMA ownership, platform/SDK reservations or runtime free-memory evidence. The upstream CI run inspected earlier did not retain `sizes.json`, ELF, map or disassembly as downloadable evidence in the audit. Consequently no actual template byte counts, FM Tune headroom or target free-RAM figure are claimed here.
+
+### 11.3 Architectural consequences for FM Tune
+
+1. The default 336 KiB `.pool` is a distinct linker region, not a generic proof that 336 KiB is free for FM Tune. Platform buffers and objects may already consume it.
+2. FM Tune's persistent 16 KiB pitch-shifter delay line cannot be treated as reusable scratch. It must remain live for the runtime lifetime.
+3. FM Tune's worklet-only arrays are browser allocations and must not be copied into a firmware RAM estimate. Firmware and WebPlayer require separate budgets.
+4. Any future arena must be explicitly placed and bounded within the selected target layout, after accounting for platform/DMA objects, voice/runtime state, stacks and safety margin. No arena is justified by this upstream template map alone.
+5. The `packed` layout is an alternative single-SRAM-budget linker arrangement, not a free-memory expansion. It has different constraints and is not selected for this proof.
+
+### 11.4 Evidence status update
+
+- **SOURCE-INSPECTED:** pinned `device/app.ld`, `template/fm1.toml`, `template/app.h`, `tools/build.py` memory-layout documentation and `write_sizes()`.
+- **TARGET-BUILT:** upstream template package only, from CI run `52141722105`.
+- **NOT AVAILABLE:** exact linked template `sizes.json`, ELF/map/disassembly artifacts, target runtime free-RAM and stack watermark.
+- **NOT RUN:** isolated FM Tune bring-up application build and all hardware stages B2–B6.
+
+This inspection narrows the next proof requirement: produce and retain the actual target build outputs for the isolated bring-up app, including `sizes.json`, ELF/map, section and symbol reports, stack-check output, and a documented accounting of DMA/platform reservations. It does not authorize an FM Tune firmware build or any hardware write.
