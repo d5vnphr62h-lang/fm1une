@@ -141,3 +141,19 @@ This must be reconciled independently from YIN. Any float32 or fixed-point repla
 ## 8. Change control
 
 This document records source and lineage findings only. No PR #24/#25/#51/#53/#54 source was changed. No rebase, merge, cherry-pick, PR update, release, install, firmware flash, stock firmware change or licence change was performed.
+
+
+## 9. PR #54 native fixture detail — clarification
+
+Inspected `dsp-core/tests/test_fm1_pitch_detect.c` at PR #54 head `314686c12b51a46fef72e20b38cf05e47268963f`, blob `75a8569924af2b723dbaeb7619ac1d78a23e9a97`.
+
+The fixture suite is materially broader than the PR #25 suite and includes harmonic dominance, vibrato, deterministic noise, transient rejection, DC, non-finite inputs, sample-rate changes, decimator behaviour and lag-bounded YIN. However, the low-frequency and RMS tests still do not close the retained owner acceptance contract:
+
+- The 65 Hz decimator fixture supplies **4096 input samples** at 44.1/48 kHz, filters and downsamples to **2048 samples**, then calls YIN at half the original sample rate (22.05/24 kHz). The 2048-sample YIN core therefore sees about 5.54 cycles at 65 Hz, not the approximately 2.77 cycles of a direct 2048-sample window at 48 kHz. This test proves the decimated path's tested 4096→2048 configuration, not direct N=2048 acceptance at 48 kHz.
+- The RMS fixtures use a 220 Hz tone with amplitudes chosen for approximately 0.0020 and 0.0030 RMS. The 0.0020 fixture is rejected; the 0.0030 fixture is accepted. There is **no exact 0.0025 RMS fixture** in this test block.
+- The source's strict comparison `rms < 0.0025f` implies an exact 0.0025 value is not rejected by the RMS gate, but that is not a test proving a voiced result at that level.
+- The same RMS threshold is applied before the decimated detector core; decimation does not resolve the missing owner-defined expected outcome for the 0.0025 fixture.
+
+PR #54 therefore tests two useful RMS endpoints, but its test outcomes must not be silently promoted to the authoritative acceptance contract. The exact 0.0025 boundary and direct 65 Hz / N=2048 / 48 kHz case still require explicit owner-approved expected results and fixtures.
+
+No product source or test was changed during this clarification.
