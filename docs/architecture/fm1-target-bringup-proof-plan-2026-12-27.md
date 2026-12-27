@@ -863,3 +863,49 @@ When a controlled test device and a separately approved reversible development p
 - Physical boot, clock, reset and recovery observations: **NOT-RUN / HARDWARE-PENDING**.
 
 No application source, BSP source, firmware runtime, WebPlayer, default branch or installed firmware was changed for this audit. No device was connected, reset, flashed or otherwise modified.
+
+
+## 23. B2 read-only CPU-clock diagnostic build evidence (27 December 2026)
+
+The isolated CI-only probe now enables the documented APP_CPU_KHZ feature and reads plat_cpu_khz() from the UI/main-loop drawing path. It displays the returned value in kHz, or CPU: UNKNOWN when the platform API returns zero. The audio render callback remains silent and does not read or format the clock. No private BSP/MMIO interface is used.
+
+### Exact source and build identity
+
+- FM1UNE branch: architecture/firmware-first-feature-parity-2026-12-20
+- Probe source commit: 6d7dd8ebaea8e8185aaed2bc24261966c440f6f2
+- Header feature-enable commit: a1d27ea9bfd8774cf9ac3bfaf321d4f2f50eeef3
+- Workflow run: [#52179112691](https://github.com/d5vnphr62h-lang/fm1une/actions/runs/52179112691), successful
+- A second duplicate run for the same head, [#52179110908](https://github.com/d5vnphr62h-lang/fm1une/actions/runs/52179110908), also completed successfully.
+- Artifact: [fm1-target-bringup-evidence-52179112691](https://github.com/d5vnphr62h-lang/fm1une/actions/runs/52179112691/artifacts/18004855413), 419,247 bytes, retained until 26 January 2027.
+- Pinned fm1-base: ef33f45cd9ed0b999e897378cb549922cf6f0176
+- Pinned felucca-bsp: 5e54988edf17cb2c189de1c1abbfcbbc92541824
+- Toolchain lock SHA-256: 502d7874f34d076609d58db506d0153f39801f4faa931fd0a4763f464aea0215
+
+For a pull_request event, GitHub's github.sha is the synthetic PR merge ref, not the source branch head. The evidence manifest therefore needs to retain both the workflow checkout/merge SHA and the PR head/base SHAs. The manifest-label correction is included in the subsequent workflow commit; earlier manifests that labelled github.sha simply as the source commit should be interpreted as recording the workflow checkout (merge) commit.
+
+### Target build evidence
+
+- PI32v2 compile/link and configured static stack analysis: PASS for this isolated probe.
+- The linked symbol table contains plat_cpu_khz; the public clock-readout path is included in the target image.
+- __divdi3 and __udivdi3 helper scan: PASS (neither symbol present).
+- Target image: 82,572 B.
+- RAM data+bss: 27,716 / 98,304 B.
+- POOL: 69,124 / 344,064 B.
+- RAM code: 3,716 / 32,768 B.
+- Static main-stack maximum: 656 / 24,320 B.
+- Static interrupt-stack maximum: 1,136 / 7,936 B.
+
+The target image increased by 260 B versus the previous isolated probe; reported RAM, pool and RAM-code totals are unchanged. Static stack estimates are not runtime high-water measurements.
+
+### Other checks at this exact candidate head
+
+- FM-1 isolated target bring-up: PASS.
+- FM1U WebPlayer checks: PASS.
+- FM1U WebPlayer CI (native/WASM DSP, sanitizer and parity suite): PASS.
+- CodeQL security/static analysis: PASS.
+
+### B2 interpretation
+
+This advances B2 preparation only: the supported read-only CPU clock accessor is now compiled into the isolated target diagnostic UI. It does not establish a physical clock reading, successful boot, board identity, reset reason, watchdog state, audio clock or recovery. Those remain NOT-RUN / HARDWARE-PENDING. No package was installed and no physical device was connected or flashed.
+
+The application changes are limited to ci/fm1-bringup/app.h and ci/fm1-bringup/app.c; they remain isolated CI-only probe files. No FM Tune DSP/runtime, WebPlayer, BSP, product firmware implementation, default branch or licence was changed.
