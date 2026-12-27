@@ -1022,3 +1022,77 @@ The probe currently does not maintain callback count, maximum callback duration 
 - Persistent debug-stats flash snapshots: available in the platform but deliberately not enabled.
 
 This is source inspection only. No app source or configuration was changed in this section, no CI run was triggered by it, and no hardware measurement or flash operation was performed.
+
+
+## 26. B3 callback instrumentation: successful PI32v2 build and retained ELF audit (27 December 2026)
+
+The isolated probe now includes bounded callback observability using the pinned platform's public timer and xrun APIs. The change is limited to `ci/fm1-bringup/app.c`; the silence/tone profiles remain separate CI staging builds.
+
+### 26.1 Exact candidate and CI
+
+- FM1UNE branch: `architecture/firmware-first-feature-parity-2026-12-20`
+- Source commit: `35481243a6916638cabcdca89cc79402d92fb695`
+- Target workflow push run: [#52180829697](https://github.com/d5vnphr62h-lang/fm1une/actions/runs/52180829697), **SUCCESS**.
+- Target workflow PR run: [#52180833556](https://github.com/d5vnphr62h-lang/fm1une/actions/runs/52180833556), **SUCCESS**.
+- WebPlayer checks: [#52180833532](https://github.com/d5vnphr62h-lang/fm1une/actions/runs/52180833532), **SUCCESS**.
+- WebPlayer CI: [#52180833588](https://github.com/d5vnphr62h-lang/fm1une/actions/runs/52180833588), **SUCCESS**.
+- CodeQL: [#52180833590](https://github.com/d5vnphr62h-lang/fm1une/actions/runs/52180833590), **SUCCESS**.
+- Pinned fm1-base: `ef33f45cd9ed0b999e897378cb549922cf6f0176`.
+- Pinned felucca-bsp: `5e54988edf17cb2c189de1c1abbfcbbc92541824`.
+- Toolchain lock SHA-256: `502d7874f34d076609d58db506d0153f39801f4faa931fd0a4763f464aea0215`.
+
+### 26.2 Instrumentation semantics
+
+The probe records four values:
+
+- **R** — number of `app_render` calls since app initialization.
+- **D** — maximum measured duration from the first `plat_ticks24()` read to the second `plat_ticks24()` read inside `app_render`, rounded to microseconds.
+- **G** — maximum difference between consecutive `app_render` start timestamps, rounded to microseconds.
+- **X** — cumulative platform `plat_xruns()` value.
+
+The pinned upstream `main_fm1.c` defines `REND_FRAMES = HALF_FRAMES`; its documented default is 256 frames per call, nominally 5.8 ms at 44.1 kHz. Thus G is the interval between 256-frame application render calls in this build, not a sub-block interval. Actual timing must be interpreted against the physical audio clock.
+
+The timer is the public free-running 24 MHz TIMER4 count. The measured D boundary includes the two timer reads and the application callback body, but excludes the surrounding platform render/mix path, interrupt prologue/epilogue and DMA commit. G is a maximum observed interval only; it is not a full distribution or a direct interrupt-cadence trace. X is the platform's aggregate audio xrun count, not a detailed cause breakdown.
+
+The UI snapshots ISR-updated callback counters under the documented `plat_lock()` / `plat_unlock()` API. It does not log or allocate in the audio callback. The xrun counter is displayed on the periodic diagnostic redraw. The persistent flash-backed `debug_stats` feature remains disabled.
+
+### 26.3 Target-build results
+
+| Measure | Silence | Tone |
+|---|---:|---:|
+| App image (`sizes.json flash`) | 83,076 B | 83,140 B |
+| RAM budget field | 27,748 B | 27,748 B |
+| Pool | 69,124 B | 69,124 B |
+| RAM code | 3,716 B | 3,716 B |
+| ELF `.text` | 0x13588 B | 0x135C8 B |
+| ELF `.data` | 120 B | 120 B |
+| ELF `.bss` | 27,620 B | 27,620 B |
+| ELF `.pool` | 69,124 B | 69,124 B |
+
+Both builds passed the upstream static stack analysis:
+- Main stack maximum: **656 / 24,320 B**.
+- Interrupt stack maximum: **1,136 / 7,936 B**.
+- Neither linked symbol table contains `__divdi3` or `__udivdi3`.
+- Both contain the expected callback instrumentation state. The tone ELF additionally contains `tone_phase`.
+
+Compared with the preceding uninstrumented probe, the silence image increased from 82,572 B to 83,076 B (+504 B), and the RAM budget field increased from 27,716 B to 27,748 B (+32 B). The tone image is 64 B larger than the instrumented silence image. These are build-budget changes, not physical free-memory measurements.
+
+### 26.4 Retained artifact integrity
+
+- Artifact: [fm1-target-bringup-evidence-52180829697](https://github.com/d5vnphr62h-lang/fm1une/actions/runs/52180829697/artifacts/18003976755)
+- Artifact ID: `18003976755`
+- ZIP size: 848,329 B
+- SHA-256: `ae937b5c04a128eb4133b149180b0d1545b7aa9e21b3c9e4106ffd826ed14780`
+- Retention expiry: 26 January 2027.
+
+The downloaded archive was independently inspected. It contains only the two profiles' ELF files, section/symbol reports, disassemblies, `sizes.json`, build logs, manifests and per-file SHA-256 lists. No `.fwsc`, raw `.bin` application image or update loader is present.
+
+### 26.5 Gate decision
+
+- B1 isolated probe compile/link, sections/symbols, static stack analysis and helper scan: **PASS**.
+- B3 silence and tone callback instrumentation compile/link: **PASS / TARGET-BUILT**.
+- Public xrun counter and callback timing values: **compiled and displayed by the probe**, not yet observed on physical hardware.
+- Physical output, actual sample clock, measured frequency/amplitude, runtime callback timing, DMA xrun behavior and sustained stability: **NOT-RUN / HARDWARE-PENDING**.
+- B3 overall: **TARGET PREPARATION PASS; PHYSICAL ACCEPTANCE NOT PASSED**.
+
+No firmware package was retained in the artifact, no package was installed, and no physical device was connected or flashed. No product DSP/runtime, WebPlayer, BSP, default branch or licence was changed.
