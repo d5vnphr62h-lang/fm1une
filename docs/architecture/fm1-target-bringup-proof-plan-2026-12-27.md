@@ -544,3 +544,103 @@ The 86,384 B combined figure is not a single linker-region subtotal: it includes
 - **NOT RUN:** isolated FM Tune bring-up build and all hardware stages.
 
 The next meaningful step is no longer to estimate individual arrays indefinitely. It is to obtain a retained target build for the isolated bring-up application and reconcile its sizes.json, ELF symbols/sections and stack report against this source inventory. Until those artifacts exist, no claim of target RAM fit or available headroom is justified.
+
+
+## 18. Final source inventory: storage, TRS MIDI, update queues and NOINIT (27 December 2026)
+
+The final pass inspected the pinned template app header, device storage/backup/console/MIDI UART/panel/stack sources, platform unity configuration, BSP USB and OTA sources, and the fixed linker script. This section corrects the conditional/default mistakes in §17.4–§17.5 and closes the source-only inventory for the pinned upstream template configuration.
+
+### 18.1 Storage payload scratch
+
+The template uses the ordinary A/B object store and does not define APP_STORE_BOUNCE. In device/storage.c:
+- ST_PAYLOAD_MAX = ST_SECTOR - ST_PAYLOAD_OFF = 4096 - 256 = **3,840 B**.
+- With APP_STORE_BOUNCE absent, st_buf is a static 3,840-byte aligned array in ordinary .bss.
+- This is present even though the template has only three small persistent objects and does not enable backup. It is the store's shared payload scratch for load/save/validation operations.
+- The alternative 256-byte bounce buffer is not selected by this template.
+
+This is a material ordinary-RAM allocation that was not included in the previous subtotal.
+
+### 18.2 TRS MIDI input ring
+
+The template does not disable FM1B_TRS, so the default TRS MIDI IN path is compiled:
+- midi_uart.c defines UM_RING = 128 and a 128-byte aligned DMA receive ring.
+- FELUCCA_MIDI_STAMP defaults to zero, so the optional 32-entry timestamp ring is absent.
+- The MIDI UART parser feeds the already-counted USB-MIDI input queue; it does not allocate a second MIDI event ring.
+
+Named TRS MIDI byte-ring storage: **128 B**.
+
+### 18.3 USB SysEx receive and transmit queues; OTA decoder
+
+The exact template app config does not set FM1B_CARD_FILES, so device/unity.c selects SXQ = 128 (not the BSP's fallback SXQ = 64). The platform/BSP source therefore has:
+- USB SysEx receive/reassembly frame: FELUCCA_SX_IN = 648 B;
+- USB SysEx transmit packet ring: 128 × 4-byte USB-MIDI event packets = **512 B**;
+- M-UPGRADE OTA decoded message buffer: OTA_FRAME_MAX = 640 B;
+- OTA message staging: ota_msg[8 + 32] = 40 B;
+- OTA wire staging: ota_wire[2 + 48] = 50 B.
+
+The source-derived named update/SysEx subtotal is **1,890 B**. This supersedes §17.4's 904 B estimate: the previous calculation used the BSP's fallback 64-packet SXQ rather than the template's explicit 128-packet setting, and omitted the OTA decoder/message/wire buffers. FELUCCA_OTA is enabled by device/unity.c for the M-UPGRADE path.
+
+### 18.4 Backup and console features are not in the default image
+
+The template does not set FM1B_BACKUP, FM1B_CDC, FM1B_CARD_FILES, FM1B_USB_HOST, FM1B_MSC, FM1B_USB_NET, FM1B_MIRROR, FM1B_SD, FM1B_MAPPS, or the optional Wi-Fi/own-BLE stack settings. The upstream command uses --no-ble.
+
+Consequences for the pinned default template:
+- device/backup.c's 3,840 B restore buffer, backup message buffers and restore journal are not counted: FM1B_BACKUP defaults to zero and the backup implementation is not enabled.
+- CDC console rings (CI_N = 256 and CO_N = 2048), EP3 CDC buffers and CDC line state are not counted: FM1B_CDC defaults to zero.
+- Card-file 256-packet SysEx ring is not selected; the template's 128-packet queue is used.
+- USB host, MSC, NCM, screen mirror, Wi-Fi and Bluetooth radio stack buffers are excluded by their default-off feature gates / --no-ble. This does not mean every related API stub or scalar state is absent; it means the optional transport/storage stacks and their large buffers are not part of this default configuration.
+- Crash history and debug-stats flash features default off. Their persistent flash records are not a runtime SRAM allocation in this template.
+
+Do not transfer this exclusion list to a future FM Tune configuration without checking its exact fm1.toml and compile definitions.
+
+### 18.5 Named NOINIT records and stack region
+
+The pinned template includes these small explicitly named NOINIT objects:
+- fm1b_dbg: 13 × uint32_t = 52 B with crash-history fields disabled;
+- wdt_stage: 4 B;
+- panel calibration record: 32 B (4-byte magic, 14 button IDs, 7 encoder IDs, 7 direction bytes);
+- stack crash snapshot pst_crash: 16 B.
+
+Named NOINIT subtotal: **104 B**, excluding any platform boot/update records reserved elsewhere in the linker NOINIT window. These records are reset-persistent diagnostic/calibration state, not scratch arena capacity.
+
+The fixed linker layout reserves a 32 KiB stack window: 24,320 B main stack, 7,936 B interrupt stack and two 256 B guard bands. The stack paint/check mechanism in device/stacks.c can report runtime remaining stack after initialization, but no retained template runtime watermark or static stack-depth report was available from the upstream CI run. The 32 KiB reservation must be treated as committed, not free memory.
+
+### 18.6 Corrected source-derived named-array inventory
+
+The corrected categories are:
+
+| Category | Bytes | Placement / note |
+|---|---:|---|
+| USB Audio input ring | 2,048 | Static BSP ring |
+| USB Audio output ring | 8,192 | Static BSP ring |
+| ALNK0 double buffer | 4,096 | Static platform audio buffer |
+| USB endpoint and runtime string buffers | 648 | Static BSP arrays |
+| USB-MIDI packet/timestamp/source rings | 832 | Stamp ring excluded; 64-byte source tags included |
+| USB SysEx RX, TX and OTA staging | 1,890 | Corrected SXQ=128 plus OTA decoder |
+| Storage payload scratch | 3,840 | Static .bss, non-bounced store |
+| TRS MIDI DMA byte ring | 128 | Static aligned ring |
+| **Named audio/USB/MIDI/update/storage arrays** | **21,674** | Excludes scalar state, alignment and descriptor const data |
+| Display canvas | 69,120 | Explicit .pool allocation |
+| LCD scratch/fill arrays | 544 | Static LCD arrays |
+| **Combined named-array inventory** | **91,338** | Cross-section total; not a free-RAM figure |
+
+Named NOINIT records add a further 104 B, but are shown separately because they occupy the NOINIT region, not ordinary .bss or .pool. The fixed 32 KiB stack reservation is also separate and must not be added as free capacity. The 91,338 B figure is therefore an inventory of selected named arrays, not a complete firmware footprint and not a measurement of free SRAM.
+
+### 18.7 Inventory closure and evidence limits
+
+For the pinned upstream template source configuration, the source-level inventory is now closed to the following level:
+- named audio, USB, MIDI, OTA, storage, TRS MIDI and display/LCD arrays have been enumerated with source-derived capacities;
+- default-off optional feature families have been identified and excluded conditionally;
+- the fixed stack reservation and named NOINIT records have been separately identified;
+- the major linker regions and their distinct accounting domains are documented in §11–§13.
+
+The inventory is **SOURCE-INSPECTED / SOURCE-DERIVED**, not a linked-image audit. It does not claim to enumerate every scalar, compiler-generated object, const descriptor/table, function-local static, library global, alignment gap, DMA/controller-owned region or toolchain runtime object. It also does not prove that the template's 336 KiB pool is free beyond the known canvas: all linked .pool members must be measured from the exact ELF.
+
+The remaining unknowns cannot be resolved by further source arithmetic alone. They require a retained target build of the exact selected configuration with:
+1. ELF and linker/section/symbol map;
+2. build-generated sizes.json and RAM/pool checks;
+3. preprocessor feature manifest;
+4. stack-depth analysis output and runtime stack watermark;
+5. exact .data/.bss/.pool/.noinit/.ramtext totals and reconciliation against the source inventory.
+
+No target build of an FM Tune-specific app, physical boot, USB stream test or hardware RAM measurement is claimed. No code, configuration or firmware was changed in the upstream candidate repositories.
