@@ -3,11 +3,9 @@
  * integration surface without importing or executing FM Tune DSP code.
  */
 #include <stdint.h>
-#include "fastmath.h"
 
 static uint32_t key_state;
 static uint32_t button_state;
-static int32_t encoder_total[NE];
 static uint8_t redraw;
 
 static void draw_probe(void)
@@ -44,7 +42,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 
 void app_panic(void)
 {
-    key_state = 0;
+    /* The audio callback is already silent; no shared UI state is touched here. */
 }
 
 void app_ui_init(void)
@@ -66,13 +64,9 @@ void app_input_only(void)
         redraw = 1;
     key_state = next_keys;
     button_state = next_buttons;
-    for (i = 0; i < NE; i++) {
-        int32_t delta = plat_enc((int)i);
-        if (delta) {
-            encoder_total[i] += delta;
+    for (i = 0; i < NE; i++)
+        if (plat_enc((int)i))
             redraw = 1;
-        }
-    }
     plat_leds(button_state, key_state);
 }
 
