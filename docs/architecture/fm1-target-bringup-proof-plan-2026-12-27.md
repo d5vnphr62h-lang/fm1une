@@ -792,3 +792,74 @@ The artifact includes the ELF and diagnostic evidence only. The build system did
 It does **not** pass B1 for the FM Tune DSP runtime: that runtime is intentionally not linked. It does not establish a safe production RAM budget, runtime stack high-water, physical free SRAM, audio WCET, USB streaming behavior, boot stability or physical control/display operation. B2–B6 remain **NOT-RUN / HARDWARE-PENDING**.
 
 No product DSP source, firmware runtime, WebPlayer source, default branch, physical device or installed firmware was changed. No merge or flash was performed.
+
+
+
+## 22. B2 read-only observability source audit (27 December 2026)
+
+This section records a source-level preparation only. It is not a boot test and does not authorize loading or flashing the probe.
+
+### 22.1 Supported CPU-clock readout
+
+The pinned `fm1-base` application contract exposes `plat_cpu_khz()` when the application defines `APP_CPU_KHZ`:
+
+- `include/plat.h`: declares `uint32_t plat_cpu_khz(void)` under the `APP_CPU_KHZ` feature guard.
+- `device/plat_fm1.c`: implements it as `fm1_clock_khz()`.
+- `tests/cpukhz_app/app.h`: demonstrates the supported app configuration by defining `APP_CPU_KHZ`.
+- `tests/cpukhz_app/app.c`: reads the value from the normal UI frame, not from the audio render callback.
+
+The platform implementation comments describe the returned unit as kHz and identify 360,000 kHz as the stock clock and 396,000 kHz for a `cpu_clock = 396` configuration. The BSP clock header documents historical boot-path observations of 360 MHz under the M-VAVE bootloader and 320 MHz under m-bootloader 1.2. These are source/documentation references, not a measurement of the user's hardware or of the probe running on hardware.
+
+For a future B2 diagnostic build, the low-risk application-level measurement is therefore `plat_cpu_khz()`, sampled in the UI/main-loop context and displayed with its unit. It must not be sampled or formatted in the audio callback. The result should be captured after platform initialization and again after a stable warm-up interval. A zero, implausible, or changing result must be reported as a failed/ambiguous observation, not silently replaced by an expected value.
+
+### 22.2 Raw clock-register diagnostics
+
+The pinned BSP's `chip/fm1_clock.h` contains `fm1_clock_read(uint32_t r[6])`, a read-only snapshot of:
+1. system-clock source selector;
+2. clock mux register;
+3. PLL1 control register 0;
+4. PLL1 control register 1;
+5. PLL0 control register 0;
+6. PLL0 control register 1.
+
+The same header contains `fm1_clock_is_stock()` and the clock setup routine. These are BSP-internal interfaces, not part of the public `plat.h` application contract. The isolated probe must not include the BSP's private chip header or read MMIO registers directly merely to enrich a diagnostic screen. If raw-register evidence later proves necessary, it requires a separately reviewed, read-only platform diagnostic hook with a documented ownership and timing contract.
+
+No public audio-clock measurement API was identified in the inspected `plat.h` surface. The sample-rate value must therefore remain **unmeasured** at B2; it belongs to the later audio/DMA measurement gates and must not be inferred from the nominal USB profile.
+
+### 22.3 Reset reason and watchdog boundary
+
+The pinned BSP's `chip/fm1_sys.h` documents a reset-reason snapshot (`fm1_reset_reason()`) that reads the P33 reset-source register, the system reset-source register and the watchdog control register. In the inspected source this function and the related watchdog operations are BSP-internal; no public `plat.h` accessor for reset reason or watchdog state was identified.
+
+Consequently:
+- B2 cannot claim a reset-reason readout from the current public app contract.
+- The probe must not read P33/MMIO directly or call private BSP internals from app code.
+- The probe must not arm, stop, feed, or deliberately trip the watchdog as part of this read-only stage.
+- Watchdog behavior is **NOT-OBSERVED** until a separately reviewed platform-level diagnostic interface or approved external evidence exists.
+
+### 22.4 Board/SoC identity
+
+The selected build target and pinned BSP identify the compile-time platform family, but the inspected application contract does not expose a verified runtime board-revision or silicon-ID query. Report the build target and dependency SHAs as build metadata only. Do not label them as a physical board identity. A hardware identity field must be marked unknown unless it is read through a supported, documented API or independently verified from the physical unit.
+
+### 22.5 B2 execution checklist — hardware pending
+
+When a controlled test device and a separately approved reversible development procedure are available:
+
+1. Record the physical unit's external identity and current stock-firmware state before any connection or write operation.
+2. Confirm the recovery route and the exact non-destructive test procedure before loading anything. If the procedure requires replacing installed firmware, stop and request explicit authorization; this plan is not that authorization.
+3. Build a diagnostic-only candidate with `APP_CPU_KHZ` enabled. Keep the existing silent render callback and avoid DSP, USB streaming, Bluetooth, watchdog manipulation and private register access.
+4. Under the approved procedure, capture boot success/failure, visible diagnostic output, `plat_cpu_khz()` result, test duration and any spontaneous restart. Do not infer reset reason when the public API cannot report it.
+5. Repeat cold start and warm restart only if both are explicitly supported by the approved reversible procedure. Preserve the stock recovery path.
+6. Classify each observation separately as `TARGET-BUILT`, `HARDWARE-TESTED`, `FAILED` or `NOT-RUN`; attach raw logs/photos and identify the physical unit and host topology without publishing personal identifiers.
+7. Stop immediately on boot instability, unexpected reset, display corruption, abnormal heating, or any sign that recovery is uncertain.
+
+### 22.6 B2 preparation decision
+
+- CPU clock: **SOURCE-INSPECTED**; a supported public readout exists through `plat_cpu_khz()` with `APP_CPU_KHZ`.
+- Raw PLL/system register snapshot: **SOURCE-INSPECTED**, BSP-internal only; not approved for direct app use.
+- Audio clock: **NOT-EXPOSED** in the inspected public app contract; defer to audio measurement.
+- Reset reason: **SOURCE-INSPECTED** internally, but no public app accessor identified.
+- Watchdog state/behavior: **NO PUBLIC READ-ONLY APP ACCESSOR IDENTIFIED**.
+- Runtime board/SoC identity: **NO PUBLIC VERIFIED APP QUERY IDENTIFIED**.
+- Physical boot, clock, reset and recovery observations: **NOT-RUN / HARDWARE-PENDING**.
+
+No application source, BSP source, firmware runtime, WebPlayer, default branch or installed firmware was changed for this audit. No device was connected, reset, flashed or otherwise modified.
