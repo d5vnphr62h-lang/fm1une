@@ -1,0 +1,10 @@
+# CI-only target bring-up configuration. Never use this as a release configuration.
+name = "FM1UNE-PROBE"
+id_prefix = "FM-1_19"
+usb_manufacturer = "FM1UNE"
+usb_product = "FM1UNE Target Probe"
+usb_serial = true
+ble = false
+companion = false
+stack_check = true
+credits = "Isolated CI-only bring-up probe; no FM Tune DSP runtime integration."
