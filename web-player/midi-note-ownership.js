@@ -3,6 +3,33 @@ export function midiNoteId(portId, channel, note) {
   return 'midi:' + JSON.stringify([String(portId), Number(channel), Number(note)]);
 }
 
+// Route one raw Web MIDI message through the production ownership callbacks.
+export function routeMidiMessage({ event, portId, channel: acceptedChannel = 0, onNoteOn, onNoteOff, onAllNotesOff, onControlChange }) {
+  const [status, data1, data2] = event.data;
+  const kind = status & 0xF0;
+  const channel = status & 0x0F;
+  if (channel !== acceptedChannel) return false;
+
+  const noteId = midiNoteId(portId, channel, data1);
+  if (kind === 0x90 && data2 > 0) {
+    onNoteOn(noteId, data1, portId, channel);
+    return true;
+  }
+  if (kind === 0x80 || (kind === 0x90 && data2 === 0)) {
+    onNoteOff(noteId);
+    return true;
+  }
+  if (kind === 0xB0) {
+    if (data1 === 120 || data1 === 123) {
+      onAllNotesOff(portId, channel, data1);
+      return true;
+    }
+    onControlChange(data1, data2, portId, channel);
+    return true;
+  }
+  return false;
+}
+
 // Remove only MIDI notes owned by the requested input port and optional channel.
 // Returns the IDs that were released so callers can update their target state once.
 export function releaseMidiNotes(heldNotes, portId, channel = null) {
