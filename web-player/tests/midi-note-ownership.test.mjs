@@ -160,3 +160,46 @@ test('app delegates MIDI input reconciliation to the lifecycle helper', () => {
   assert.match(app, /onAllSoundOff:\(ownerPort,channel\)=>releaseMidiNotes\(ownerPort,channel\)/);
   assert.match(app, /onAllNotesOff:\(ownerPort,channel\)=>releaseMidiNotes\(ownerPort,channel\)/);
 });
+
+
+test('production MIDI router accepts Note On, Note Off and CC on MIDI channel 10', () => {
+  const held = new Map();
+  const controls = [];
+  const dispatch = data => routeMidiMessage({
+    event: { data }, portId: 'arturia-minilab', channel: null,
+    onNoteOn: (id, note, ownerPort, channel) => held.set(id, {
+      source: 'midi', note, portId: ownerPort, channel
+    }),
+    onNoteOff: id => held.delete(id),
+    onAllSoundOff: (ownerPort, channel) => {
+      releaseMidiNotes(held, ownerPort, channel);
+      controls.push({ command: 'all-sound-off', channel });
+    },
+    onAllNotesOff: (ownerPort, channel) => {
+      releaseMidiNotes(held, ownerPort, channel);
+      controls.push({ command: 'all-notes-off', channel });
+    },
+    onControlChange: (cc, value, ownerPort, channel) => controls.push({ cc, value, ownerPort, channel })
+  });
+
+  // Arturia pad 1 / pad 2 evidence: Note On/Off on channel 10, notes 36 and 37.
+  assert.equal(dispatch([0x99, 36, 18]), true);
+  assert.equal(dispatch([0x89, 36, 0]), true);
+  assert.equal(dispatch([0x99, 37, 13]), true);
+  assert.equal(dispatch([0x89, 37, 0]), true);
+  assert.equal(held.size, 0);
+
+  // Channel-mode messages on channel 10 must also be routed.
+  assert.equal(dispatch([0xB9, 120, 0]), true);
+  assert.equal(dispatch([0xB9, 123, 0]), true);
+  assert.deepEqual(controls.map(x => x.command), ['all-sound-off', 'all-notes-off']);
+  assert.deepEqual(controls.map(x => x.channel), [9, 9]);
+});
+
+test('router safely accepts ordinary CC when no parameter callback is provided', () => {
+  assert.equal(routeMidiMessage({
+    event: { data: [0xB9, 7, 100] },
+    portId: 'arturia-minilab',
+    channel: null
+  }), true);
+});
