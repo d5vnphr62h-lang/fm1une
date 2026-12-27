@@ -260,3 +260,42 @@ That summary does not by itself include all stack reservations, NOINIT, cache-RA
 - **NOT RUN:** isolated FM Tune bring-up application build and all hardware stages B2–B6.
 
 This inspection narrows the next proof requirement: produce and retain the actual target build outputs for the isolated bring-up app, including `sizes.json`, ELF/map, section and symbol reports, stack-check output, and a documented accounting of DMA/platform reservations. It does not authorize an FM Tune firmware build or any hardware write.
+
+
+## 12. SDK payload hashes and stack-check mechanics (27 December 2026)
+
+The pinned upstream build script was inspected further.
+
+### 12.1 SDK payload SHA-256 declarations
+
+For AC79 SDK commit `d179b4484759423312073f5fbb232501aa491047`, `tools/build.py` declares these exact payload hashes:
+
+| SDK file | SHA-256 |
+|---|---|
+| `uboot.boot` | `4e3b4c220dc96641cb5a723f41e68ce41d5261ae9434bb33fbd7f2c59976ded4` |
+| `cfg_tool.bin` | `276579954f076886a6a7694f65dc71c034a63a2c204b76749065c0ac7b010d1b` |
+| `cfg/eq_cfg_hw.bin` | `41167491bffed4651750719c973d2758adeb9021a5670d02d6a53c85ed80ea7d` |
+
+The build compares each checked-out SDK file with these declarations and warns if a file differs. This is a useful provenance check, but the code path shown is a warning rather than a hard build failure. For a reproducible proof, capture the actual comparison output and treat any mismatch as a stop condition. The three hashes do not constitute a complete SDK SBOM or a hash inventory of every source/library linked into the image.
+
+### 12.2 Stack analysis is static, not a runtime watermark
+
+When `stack_check` is enabled, the build emits optimized LLVM IR per compilation unit, then `tools/stack_depth.py` analyses call paths, indirect-call targets, interrupt nesting and fault-path contribution. It reports a static maximum for the main and interrupt stacks, compares each with its configured size, and applies a documented safety margin. Unbounded recursion, variable-sized stack behaviour or unresolved indirect-call cases can be reported as errors.
+
+This is valuable build-time evidence, but it is not a runtime stack watermark and does not replace target stress testing. The CI job's retained summary did not expose the per-function IR, stack report or final stack margin, so we cannot claim the exact template's static stack result from the run alone.
+
+### 12.3 Link output and evidence retention
+
+The build links the target ELF using the selected linker script, extracts symbol/disassembly/section information for internal checks, writes `sizes.json`, then runs its memory, RAM-code, helper and related validation checks. The upstream workflow step only records that `tools/build.py template --no-ble` completed; it does not upload the ELF, linker map, `sizes.json`, optimized IR or check report as an Actions artifact in the inspected workflow.
+
+Therefore:
+- the upstream build is credible **TARGET-BUILT** evidence for its template package;
+- it is not inspectable retained memory evidence for this audit;
+- the next isolated build must explicitly archive the full build output and logs, not merely report a green exit status.
+
+### 12.4 Updated B0/B1 evidence
+
+- **SOURCE-INSPECTED:** all three SDK payload hash declarations; SDK mismatch handling; static stack-analysis mechanism; target link/check sequence.
+- **TARGET-BUILT:** upstream template package only.
+- **NOT PROVEN:** that the upstream CI artifact matched every declared SDK hash at runtime, the exact static stack maxima, actual runtime stack watermark, full package SBOM, or available target SRAM.
+- **Next gate:** a separately approved isolated build must retain the build directory, `sizes.json`, ELF, section/symbol/disassembly outputs, stack report and complete build log. If the build does not preserve a conventional linker map, generate an equivalent map/report as a controlled build-output option and document that exact command. Do not infer a map file exists merely because the linker succeeded.
