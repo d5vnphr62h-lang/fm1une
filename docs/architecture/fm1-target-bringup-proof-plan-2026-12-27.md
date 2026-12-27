@@ -199,7 +199,7 @@ This upgrades the platform baseline from “target build not demonstrated” to 
 - BSP submodule: [hugelton/felucca-bsp](https://github.com/hugelton/felucca-bsp), pinned gitlink [`5e54988edf17cb2c189de1c1abbfcbbc92541824`](https://github.com/hugelton/felucca-bsp/commit/5e54988edf17cb2c189de1c1abbfcbbc92541824).
 - `fm1-base` README confirms the project is beta; it documents a pinned toolchain path through `tools/setup_toolchain.sh` and `tools/toolchain.lock`, as well as a faster unpinned fetch path. The proof must use the pinned path and inspect the lock file before any build.
 - `fm1-base` README terminology: `usb_audio_out` is host-computer playback into FM-1; `usb_audio_in` is FM-1 audio recorded by the host. This distinction is explicitly recorded in B4 above.
-- Exact SDK payload files, toolchain lock contents, compiler versions and hashes, build config, RAM/section layout, and complete transitive licence inventory remain to be extracted from the pinned source checkout. B0 is therefore **PARTIAL**, not passed.
+- The lock file and toolchain/SDK identifiers have been inspected, but the SDK payload SHA-256 declarations in the build script, complete generated package manifest/SBOM, and exact target RAM/section report still need a package-specific extraction. B0 is therefore **PARTIAL**, not passed.
 
 ## 10. Current status
 
