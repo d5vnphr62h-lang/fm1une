@@ -644,3 +644,39 @@ The remaining unknowns cannot be resolved by further source arithmetic alone. Th
 5. exact .data/.bss/.pool/.noinit/.ramtext totals and reconciliation against the source inventory.
 
 No target build of an FM Tune-specific app, physical boot, USB stream test or hardware RAM measurement is claimed. No code, configuration or firmware was changed in the upstream candidate repositories.
+
+
+## 19. Retained upstream template target-build evidence (27 December 2026)
+
+The upstream CI log for `tidelands/fm1-base` commit `ef33f45cd9ed0b999e897378cb549922cf6f0176` was re-opened and inspected directly:
+- Workflow run: [52141722105](https://github.com/tidelands/fm1-base/actions/runs/52141722105)
+- Job: `Host tests`, job ID `161232010749`
+- Pinned BSP submodule checked out by CI: `5e54988edf17cb2c189de1c1abbfcbbc92541824`
+- Exact target build command: `.venv/bin/python tools/build.py template --no-ble`
+- The target package build step completed successfully; the same job then completed its host tests successfully.
+
+The build log itself retains these linker/build summary values:
+
+| Reported item | Value | Interpretation |
+|---|---:|---|
+| App image | 88,888 B | Target app image size reported by the build |
+| RAM code `.ram_text` | 3,408 / 32,768 B | 10.4% of the fixed RAMTEXT window |
+| RAM `.data + .bss` | 28,036 / 98,304 B | 28.5% of the fixed RAM window |
+| `.pool` | 73,816 / 344,064 B | 21.5% of the fixed POOL window |
+| Update loader image | 13,739 B | Separate OTA loader output; not app RAM usage |
+| Installable package | 616,895 B | Compressed/package output; not a RAM measurement |
+
+For orientation only, the unused portions of those three linker windows at this build are 29,360 B RAMTEXT, 70,268 B RAM and 270,248 B POOL. These are **linker-window differences**, not a claim of total free physical SRAM: stack, NOINIT, cache, boot/platform reservations and runtime/DMA ownership remain separate accounting domains.
+
+The log also reports these build checks as passing: RAM-text code has no calls; no 64-bit multiply inlined beside a load; no Bluetooth code linked under `--no-ble`; no soft-double routines; and register access confined to the BSP. It does **not** report a specific `__divdi3` / `__udivdi3` symbol audit, so no 64-bit division-helper conclusion is drawn.
+
+Evidence limitation: the workflow run has **zero uploaded artifacts**. The retained log does not provide the ELF, linker map, complete symbol table, disassembly, generated `sizes.json`, preprocessor manifest or runtime stack watermark. The reported section totals are useful target-build evidence, but they cannot be independently re-analysed at symbol granularity from this run.
+
+Status update:
+- Upstream pinned **template** package: `TARGET-BUILT` (CI build step and linker summary observed).
+- Isolated bring-up application described in this plan: `NOT-RUN`.
+- FM Tune runtime integration: explicitly excluded and not attempted.
+- B1 remains **PARTIAL**, not passed: a retained, independently inspectable ELF/map/symbol artifact and a build of the isolated proof application are still required.
+- B2–B6 remain **NOT-RUN**; no physical boot, audio, USB, timing or panel test is implied.
+
+No repository source, application configuration, firmware or hardware was changed to obtain this evidence. The upstream CI run was inspected read-only.
