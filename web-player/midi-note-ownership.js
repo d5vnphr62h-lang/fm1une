@@ -4,11 +4,11 @@ export function midiNoteId(portId, channel, note) {
 }
 
 // Route one raw Web MIDI message through the production ownership callbacks.
-export function routeMidiMessage({ event, portId, channel: acceptedChannel = 0, onNoteOn, onNoteOff, onAllSoundOff, onAllNotesOff, onControlChange }) {
+export function routeMidiMessage({ event, portId, channel: acceptedChannel = null, onNoteOn, onNoteOff, onAllSoundOff, onAllNotesOff, onControlChange }) {
   const [status, data1, data2] = event.data;
   const kind = status & 0xF0;
   const channel = status & 0x0F;
-  if (channel !== acceptedChannel) return false;
+  if (acceptedChannel !== null && channel !== acceptedChannel) return false;
 
   const noteId = midiNoteId(portId, channel, data1);
   if (kind === 0x90 && data2 > 0) {
@@ -28,7 +28,7 @@ export function routeMidiMessage({ event, portId, channel: acceptedChannel = 0, 
       onAllNotesOff(portId, channel);
       return true;
     }
-    onControlChange(data1, data2, portId, channel);
+    if (typeof onControlChange === 'function') onControlChange(data1, data2, portId, channel);
     return true;
   }
   return false;
