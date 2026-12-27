@@ -7,6 +7,7 @@
 #define APP_SPLASH_RGB RGB(64, 112, 160)
 #define APP_BLOCK 256u
 #define APP_TOUCH
+#define APP_CPU_KHZ
 
 /* Preserve the platform-owned panel and pairing storage locations. */
 enum { OBJ_SETTINGS, OBJ_PANEL, OBJ_BLE, OBJ_NOBJ };
