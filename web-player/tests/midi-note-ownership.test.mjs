@@ -1,9 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { midiNoteId, releaseMidiNotes } from '../midi-note-ownership.js';
+import { midiNoteId, releaseMidiNotes, refreshMidiInputs } from '../midi-note-ownership.js';
 
 const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+
+function fakeInput(id, state = 'connected') {
+  return { id, state, onmidimessage: null };
+}
+function fakeAccess(...inputs) {
+  return { inputs: new Map(inputs.map(input => [input.id, input])), outputs: new Map() };
+}
 
 test('MIDI note identity is isolated by input port, channel and note', () => {
   assert.notEqual(midiNoteId('keyboard-a', 0, 60), midiNoteId('keyboard-b', 0, 60));
@@ -49,8 +56,46 @@ test('CC120 and CC123 release only the addressed port and channel', () => {
   assert.equal(held.has(midiNoteId('keyboard-b', 0, 72)), true);
 });
 
-test('app binds MIDI messages to their port and handles disconnect plus channel-mode CCs', () => {
-  assert.match(app, /onMidiMessage\(event,input\.id\)/);
-  assert.match(app, /if\(!nextIds\.has\(previousId\)\)releaseMidiNotes\(previousId\)/);
+test('MIDIAccess input lifecycle binds events to ports and releases only disconnected owners', () => {
+  const keyboardA = fakeInput('keyboard-a');
+  const keyboardB = fakeInput('keyboard-b');
+  const received = [];
+  const disconnected = [];
+  let result = refreshMidiInputs({
+    access: fakeAccess(keyboardA, keyboardB),
+    previousIds: new Set(),
+    previousInputs: [],
+    onMessage: (event, portId) => received.push({ event, portId }),
+    onDisconnect: portId => disconnected.push(portId)
+  });
+
+  assert.deepEqual([...result.inputIds].sort(), ['keyboard-a', 'keyboard-b']);
+  assert.equal(typeof keyboardA.onmidimessage, 'function');
+  const noteOn = { data: [0x90, 60, 100] };
+  keyboardA.onmidimessage(noteOn);
+  assert.deepEqual(received, [{ event: noteOn, portId: 'keyboard-a' }]);
+
+  keyboardA.state = 'disconnected';
+  result = refreshMidiInputs({
+    access: fakeAccess(keyboardA, keyboardB),
+    previousIds: result.inputIds,
+    previousInputs: result.inputs,
+    onMessage: (event, portId) => received.push({ event, portId }),
+    onDisconnect: portId => disconnected.push(portId)
+  });
+
+  assert.deepEqual(disconnected, ['keyboard-a']);
+  assert.equal(keyboardA.onmidimessage, null);
+  assert.equal(typeof keyboardB.onmidimessage, 'function');
+  assert.deepEqual([...result.inputIds], ['keyboard-b']);
+  const noteOff = { data: [0x80, 60, 0] };
+  keyboardB.onmidimessage(noteOff);
+  assert.equal(received.at(-1).portId, 'keyboard-b');
+});
+
+test('app delegates MIDI input reconciliation to the lifecycle helper', () => {
+  assert.match(app, /refreshMidiInputs\(\{/);
+  assert.match(app, /onMessage:\(event,portId\)=>onMidiMessage\(event,portId\)/);
+  assert.match(app, /onDisconnect:portId=>releaseMidiNotes\(portId\)/);
   assert.match(app, /if\(data1===120\|\|data1===123\)\{releaseMidiNotes\(portId,channel\);return;\}/);
 });
