@@ -1,4 +1,5 @@
 import { routeMidiMessage, releaseMidiNotes as releaseMidiNoteEntries, refreshMidiInputs } from './midi-note-ownership.js';
+import { supportsAudioOutputSelection, listAudioOutputDevices, selectAudioOutput } from './audio-output-routing.js';
 
 const WHITE = [48,50,52,53,55,57,59,60,62,64,65,67,69,71,72,74];
 const BLACK = [[49,6.25,'OP1'],[51,12.5,'OP2'],[54,18.75,'OP3'],[56,31.25,'OP4'],[58,37.5,'OP5'],[61,50,'OP6'],[63,56.25,'PIT'],[66,62.5,'GLD'],[68,75,'MONO'],[70,81.25,'POLY'],[73,93.75,'']];
@@ -122,6 +123,7 @@ const state = {
 };
 let audioContext=null,workletNode=null,sourceNode=null,mediaStream=null,fileAudio=null,fileObjectUrl=null,recordDestination=null,mediaRecorder=null,recordChunks=[];
 let midiAccess=null,midiOutput=null,midiInputs=[],midiInputIds=new Set(),meterFrame=0,startGeneration=0;
+let selectedOutputDeviceId='';
 const keyElements=new Map();
 const heldNotes=new Map();
 
@@ -264,6 +266,48 @@ function refreshInputDevices(){
     if(old&&devices.some(d=>d.deviceId===old))select.value=old;else{select.value='';state.deviceId='';}
   }).catch(()=>{});
 }
+async function refreshOutputDevices(){
+  const select=$('output-route');
+  if(!select)return;
+  const previous=selectedOutputDeviceId;
+  const supported=supportsAudioOutputSelection(audioContext);
+  select.replaceChildren(new Option(supported?'SYSTEM DEFAULT':'PHONE / SYSTEM ROUTE',''));
+  select.disabled=!supported;
+  select.title=supported
+    ?'Choose an available audio output device.'
+    :'This browser cannot select the phone speaker. Use the phone audio-output controls; WebPlayer follows the system route.';
+  if(!supported){
+    selectedOutputDeviceId='';
+    $('engine-status').textContent='OUTPUT FOLLOWS PHONE / SYSTEM AUDIO ROUTE';
+    return;
+  }
+  const devices=await listAudioOutputDevices(navigator.mediaDevices);
+  devices.forEach((device,index)=>{
+    select.add(new Option(device.label||'OUTPUT '+(index+1),device.deviceId));
+  });
+  const stillAvailable=previous&&devices.some(device=>device.deviceId===previous);
+  selectedOutputDeviceId=stillAvailable?previous:'';
+  select.value=selectedOutputDeviceId;
+  if(selectedOutputDeviceId){
+    await selectAudioOutput(audioContext,selectedOutputDeviceId);
+  }
+}
+async function handleOutputRouteChange(){
+  if(!audioContext||!supportsAudioOutputSelection(audioContext)){
+    $('engine-status').textContent='USE PHONE AUDIO CONTROLS TO SELECT SPEAKER; WEBPLAYER FOLLOWS SYSTEM ROUTE';
+    return;
+  }
+  const next=$('output-route').value;
+  try{
+    await selectAudioOutput(audioContext,next);
+    selectedOutputDeviceId=next;
+    const option=$('output-route').selectedOptions[0];
+    $('engine-status').textContent='AUDIO OUTPUT · '+(option?.textContent||'SYSTEM DEFAULT');
+  }catch(error){
+    $('engine-status').textContent='OUTPUT SELECTION FAILED · '+(error.name||'AUDIO ERROR');
+    $('output-route').value=selectedOutputDeviceId;
+  }
+}
 function stopMeterLoop(){if(meterFrame){cancelAnimationFrame(meterFrame);meterFrame=0;}}
 async function stopAudio(){
   startGeneration++;state.running=false;state.sequencePlaying=false;stopMeterLoop();
@@ -301,6 +345,7 @@ async function startAudio(){
   if(!Ctx){setStatus('WEB AUDIO UNAVAILABLE');return;}
   try{
     audioContext=new Ctx({latencyHint:'interactive'});
+    await refreshOutputDevices();
     const sharedDspModule=await loadSharedDspModule();
     await audioContext.audioWorklet.addModule(new URL('./worklet/fm1-media-processor.js',import.meta.url));
     if(generation!==startGeneration)throw new DOMException('Start cancelled','AbortError');
@@ -451,7 +496,7 @@ function bindUi(){
   $('record-button').addEventListener('click',()=>state.recording?stopRecording():startRecording());
   $('monitor-button').addEventListener('click',()=>setMonitor(!state.monitorEnabled));
   $('feedback-button').addEventListener('click',()=>setFeedback(!state.feedbackEnabled));
-  $('output-route').addEventListener('change',e=>{const route=e.target.value;$('engine-status').textContent=route==='system'?'OUTPUT ROUTED BY IOS / BROWSER':route==='speaker'?'SELECT SPEAKER IN IOS OUTPUT ROUTER':'SELECT BLUETOOTH IN IOS OUTPUT ROUTER';});
+  $('output-route').addEventListener('change',handleOutputRouteChange);
   $('bypass-button').addEventListener('click',()=>setBypass(!state.bypass));
   $('midi-connect').addEventListener('click',connectMidi);
   ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup','seqBpm','seqSwing','seqLength','seqLoop'].forEach(id=>$(id).addEventListener('input',()=>{syncControls();sendCc(id,$(id).value);}));
