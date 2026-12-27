@@ -7,4 +7,5 @@ usb_serial = true
 ble = false
 companion = false
 stack_check = true
+words = "words/words.tsv"
 credits = "Isolated CI-only bring-up probe; no FM Tune DSP runtime integration."
