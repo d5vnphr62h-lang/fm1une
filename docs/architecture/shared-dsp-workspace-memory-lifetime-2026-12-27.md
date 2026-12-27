@@ -3,33 +3,41 @@
 Date: 2026-12-27
 Status: Documentation/design note only. No firmware or WebPlayer code changed.
 
-## Plaits reference pattern
+## Evidence classification
 
-Plaits initializes each mutually exclusive synthesis engine against the same fixed 16 KiB arena by resetting a bounded BufferAllocator before each engine's Init. The transferable idea is to share **scratch whose lifetimes do not overlap**, not to share persistent DSP history or active I/O buffers.
+- **PROVEN — source-inspected (Plaits reference only):** Plaits constructs a 16 KiB BufferAllocator and calls `allocator->Free()` before each registered engine's `Init`. Sources: https://github.com/pichenettes/eurorack/blob/f4cfa7697095a28d292bff758beb51deb49b5a86/plaits/plaits.cc and https://github.com/pichenettes/eurorack/blob/f4cfa7697095a28d292bff758beb51deb49b5a86/plaits/dsp/voice.cc.
+- **DERIVED:** this reuses the same allocator address space across successive engine initializations.
+- **HYPOTHESIS / PROPOSED (FM Tune):** sequential DSP phases may share temporary scratch if their lifetimes are proven non-overlapping.
+- **NOT PROVEN:** that the current FM Tune pipeline has the required sequential phases, that its scratch allocations fit one arena, or that this reduces RAM.
 
-## FM Tune applicability
+## FM Tune memory-lifetime candidates — hypotheses
 
-A pitch-correction pipeline has several different lifetime classes:
-- persistent input/history ring and analysis-window history across hops;
-- transform/window scratch used during one analysis phase;
-- pitch candidate / correction scratch used during a later phase;
+Potential buffers to inspect, not confirmed current allocations:
+- transform/window scratch used during analysis;
+- pitch candidate and correction scratch;
+- resampling or format-conversion scratch.
+
+Potentially long-lived resources that must remain distinct until source proves otherwise:
+- input/history ring and analysis history spanning hops;
 - overlap-add or output FIFO state spanning render blocks;
-- audio input/output blocks and transport/monitor buffers.
+- input/output audio blocks and transport/monitor buffers;
+- state referenced asynchronously by WebAudio or firmware consumers.
 
-The transform and candidate work areas may be candidates for reuse only if their phases are sequential and no pointer or consumer survives the handoff. Input history, overlap-add state, output queues, and simultaneously live input/output buffers must remain independently owned.
+The C firmware runtime and browser AudioWorklet should only be required to share equivalent capacity/lifetime contracts after their actual implementations are inspected. Allocating typed arrays during processor initialization and reusing them in the hot path is a proposed JS practice, not evidence that current AudioWorklet code already satisfies it.
 
-The firmware-first C runtime and browser AudioWorklet should follow equivalent memory-lifetime contracts. In C, prefer fixed aligned arrays plus a bounded initialization-time arena. In JS, allocate typed arrays during processor/module initialization and reuse them; do not create arrays, typed arrays, or other garbage-producing objects inside the per-sample/per-quantum hot path.
+## Stereo and monitor paths — arithmetic and unknowns
 
-## Stereo and monitor paths
+Planar and interleaved stereo have the same sample payload for the same sample type and frame count. Count each simultaneously live input/output channel and conversion/resampling copy. This is arithmetic, not a measured FM Tune memory profile.
 
-If the product exposes stereo input/output or monitor/bypass paths, count each simultaneously live channel buffer and any conversion/resampling copy. Planar and interleaved stereo carry the same sample payload. An in-place transform or shared scratch buffer is acceptable only after read/write dependencies, aliasing, and asynchronous WebAudio/firmware ownership are proven.
+Whether FM Tune currently exposes stereo paths, how its buffers are laid out, and whether an in-place transform is safe remain **UNKNOWN** pending exact source inspection.
 
 ## Required evidence
 
-1. Draw the DSP stage graph and label each buffer's first write, last read, owner, and lifetime.
-2. Calculate peak live bytes for supported sample rates, quantum sizes, channel counts, and correction modes.
-3. Add exact-capacity and overflow tests for the C allocator.
-4. Add JS tests that verify typed-array capacities and no per-quantum allocation in the hot path where measurable.
-5. Verify numerical parity and audio timing at the same candidate commit; hardware timing remains a separate gate.
+1. Inspect the exact firmware/runtime and WebPlayer source revisions.
+2. Draw the DSP stage graph; label each buffer's first write, last read, owner and lifetime.
+3. Calculate peak live bytes across sample rates, quantum sizes, channel counts and correction modes.
+4. Add exact-capacity/overflow tests for any future C allocator.
+5. Verify typed-array capacities and hot-path allocation behaviour in JS where measurable.
+6. Verify numerical parity and audio timing at the same candidate commit; target/hardware timing remains a separate gate.
 
-Do not adopt Plaits' 16 KiB constant. The required arena size must come from FM Tune's own stage-liveness analysis and target RAM budget. This note does not authorize implementation, merge, or firmware flashing.
+Do not adopt Plaits' 16 KiB constant. No FM Tune arena size or RAM saving is currently established. This note does not authorize implementation, merge or firmware flashing.
