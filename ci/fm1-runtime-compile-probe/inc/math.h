@@ -13,6 +13,7 @@ static inline float cosf(float x) { return fm_cosf(x); }
 static inline float expf(float x) { return fm_expf(x); }
 static inline float exp2f(float x) { return fm_exp2f(x); }
 static inline float powf(float x, float y) { return fm_powf(x, y); }
+static inline float log10f(float x) { return fm_logf(x) * 0.4342944819f; }
 static inline double sqrt(double x) { return (double)fm_sqrtf((float)x); }
 #ifndef isfinite
 #define isfinite(x) __builtin_isfinite(x)
