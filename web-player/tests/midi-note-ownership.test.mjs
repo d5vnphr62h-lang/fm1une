@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { midiNoteId, releaseMidiNotes, refreshMidiInputs } from '../midi-note-ownership.js';
+import { midiNoteId, releaseMidiNotes, refreshMidiInputs, routeMidiMessage } from '../midi-note-ownership.js';
 
 const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 
@@ -93,9 +93,47 @@ test('MIDIAccess input lifecycle binds events to ports and releases only disconn
   assert.equal(received.at(-1).portId, 'keyboard-b');
 });
 
+test('production MIDI router isolates Note On, Note Off and channel-mode CC by input port', () => {
+  const held = new Map();
+  const released = [];
+  const controls = [];
+  const dispatch = (portId, data) => routeMidiMessage({
+    event: { data }, portId, channel: 0,
+    onNoteOn: (id, note, ownerPort, channel) => held.set(id, {
+      source: 'midi', note, portId: ownerPort, channel
+    }),
+    onNoteOff: id => { if (held.delete(id)) released.push(id); },
+    onAllNotesOff: (ownerPort, channel, cc) => {
+      released.push(...releaseMidiNotes(held, ownerPort, channel));
+      controls.push({ ownerPort, channel, cc });
+    },
+    onControlChange: (cc, value, ownerPort, channel) => controls.push({ cc, value, ownerPort, channel })
+  });
+
+  dispatch('keyboard-a', [0x90, 60, 100]);
+  dispatch('keyboard-b', [0x90, 60, 100]);
+  assert.equal(held.size, 2);
+
+  dispatch('keyboard-a', [0x80, 60, 0]);
+  assert.equal(held.has(midiNoteId('keyboard-a', 0, 60)), false);
+  assert.equal(held.has(midiNoteId('keyboard-b', 0, 60)), true);
+
+  dispatch('keyboard-a', [0x90, 64, 100]);
+  dispatch('keyboard-b', [0x90, 67, 100]);
+  dispatch('keyboard-a', [0xB0, 120, 0]);
+  assert.equal(held.has(midiNoteId('keyboard-a', 0, 64)), false);
+  assert.equal(held.has(midiNoteId('keyboard-b', 0, 60)), true);
+  assert.equal(held.has(midiNoteId('keyboard-b', 0, 67)), true);
+
+  dispatch('keyboard-b', [0xB0, 123, 0]);
+  assert.equal(held.size, 0);
+  assert.deepEqual(controls.filter(x => x.cc === 120 || x.cc === 123).map(x => x.cc), [120, 123]);
+  assert.equal(dispatch('keyboard-a', [0x91, 60, 100]), false);
+});
+
 test('app delegates MIDI input reconciliation to the lifecycle helper', () => {
   assert.match(app, /refreshMidiInputs\(\{/);
   assert.match(app, /onMessage:\(event,portId\)=>onMidiMessage\(event,portId\)/);
   assert.match(app, /onDisconnect:portId=>releaseMidiNotes\(portId\)/);
-  assert.match(app, /if\(data1===120\|\|data1===123\)\{releaseMidiNotes\(portId,channel\);return;\}/);
+  assert.match(app, /routeMidiMessage\(\{/);\n  assert.match(app, /onAllNotesOff:\(ownerPort,channel\)=>releaseMidiNotes\(ownerPort,channel\)/);
 });
