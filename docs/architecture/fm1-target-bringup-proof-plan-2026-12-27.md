@@ -408,3 +408,61 @@ Accordingly, the exact linked `sizes.json`, ELF, section/symbol report and stack
 - **NOT RUN:** physical USB Audio tests, FM Tune-specific bring-up build, B2–B6 hardware stages.
 
 This supersedes §14.5's earlier uncertainty about whether the upstream template feature flags were established. The exact linked buffer addresses and total RAM accounting remain open.
+
+
+## 16. ALNK0 DMA buffer, aside mode and application routing (27 December 2026)
+
+The pinned `device/main_fm1.c`, `device/unity.c`, `device/plat_fm1.c`, `device/audio_commit.c` and template configuration were inspected to resolve the main audio DMA storage and the conditional 2 KiB aside buffer.
+
+### 16.1 Double-buffered ALNK0 audio storage
+
+The platform defines `HALF_WORDS = HALF_FRAMES * 2` and a static aligned buffer:
+
+`static int32_t abuf[2u * HALF_WORDS]`
+
+For the template's `APP_BLOCK = 256` frames:
+- one half = 256 stereo frames × 2 × 4 bytes = **2,048 B**;
+- two DMA halves = **4,096 B** total;
+- the buffer is statically allocated in `main_fm1.c` and, absent an explicit section attribute, belongs to the normal static data/BSS accounting rather than the USB ring arrays.
+
+This is a distinct 4 KiB platform audio buffer and must be included in any later memory reconciliation. It is not the same object as the USB input/output rings.
+
+### 16.2 Aside-render staging is disabled by default
+
+The default in `device/main_fm1.c` is `FM1B_AUDIO_ASIDE = 0`. The build script adds `-DFM1B_AUDIO_ASIDE=1` only when the app's `fm1.toml` sets `audio_aside = true` or `audio_ahead = true`. The pinned template configuration does not set either option.
+
+When enabled, `audio_commit.c` adds a separate `int32_t aside[HALF_WORDS]` buffer:
+- 512 × 4 bytes = **2,048 B** for 256 stereo frames;
+- rendering occurs into this separate buffer and the contents are copied into the free DMA half only while the platform confirms that half is still safe to write;
+- this buffer is additional to the 4 KiB double-buffered `abuf`.
+
+Therefore the upstream template default does **not** include this extra 2 KiB aside buffer. The earlier conditional 12,288 B USB-plus-aside subtotal is not applicable to the default template. The source-derived baseline subtotal is 10,240 B USB rings + 4,096 B ALNK0 double buffer = **14,336 B**, before endpoint arrays, USB state, other platform data, stack, alignment and any app-specific objects. If aside mode is deliberately enabled later, add 2,048 B, producing 16,384 B for these three categories only.
+
+The aside feature is a scheduling/late-render safety mechanism, not a replacement for the DMA buffer. It should not be enabled merely to obtain a convenient buffer without separately evaluating its extra RAM and block-latency behaviour.
+
+### 16.3 Application USB routing buffer is also conditional
+
+In `device/main_fm1.c`, the additional `uac_in[2 * REND_FRAMES]` application-routing buffer is compiled only when `FM1B_USB_ROUTE` is true. `device/plat_fm1.c` sets that flag only when the application defines `APP_USB_ROUTE`; otherwise it is zero.
+
+The pinned template does not define `APP_USB_ROUTE`. Thus this extra application input buffer is not part of the default template storage subtotal. Any future FM Tune app that opts into the platform's USB playback-to-app routing must account for its own additional buffer and validate the route's ownership/lifetime.
+
+### 16.4 Revised source-derived subtotal
+
+| Buffer category | Default template | With aside mode |
+|---|---:|---:|
+| USB Audio input/recording ring | 2,048 B | 2,048 B |
+| USB Audio output/playback ring | 8,192 B | 8,192 B |
+| ALNK0 double buffer (`abuf`) | 4,096 B | 4,096 B |
+| Aside render staging | 0 B | 2,048 B |
+| **Subtotal** | **14,336 B** | **16,384 B** |
+
+This is a source-derived inventory of named arrays for the pinned default configuration, not the complete linked platform footprint. It excludes USB endpoint packet buffers, descriptors and control state, I2S/DMA peripheral-side state beyond `abuf`, static platform globals, `.data`, other `.bss`, `.pool`, NOINIT, RAMTEXT, stack and application runtime. It is not a measurement of free RAM.
+
+### 16.5 Evidence status
+
+- **SOURCE-INSPECTED:** exact `abuf` declaration and size formula; `FM1B_AUDIO_ASIDE` default and build-flag gate; `audio_commit.c` staging array; `APP_USB_ROUTE` gate for `uac_in`.
+- **SOURCE-DERIVED:** 4,096 B double-buffered ALNK0 array; 0 B aside staging in the default template; 14,336 B subtotal for the named USB rings and ALNK0 buffer.
+- **NOT ESTABLISHED:** exact linked addresses/section placement and total linked RAM use from a retained target ELF; endpoint and remaining platform allocation totals; runtime free RAM and stack watermark.
+- **NOT RUN:** isolated FM Tune target build or physical audio test.
+
+This section supersedes any reading of §14 that might add the optional aside buffer to the default template. The default-template named-buffer subtotal is 14,336 B, not 12,288 B or 16,384 B.
