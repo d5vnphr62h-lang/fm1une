@@ -20,8 +20,12 @@ export function routeMidiMessage({ event, portId, channel: acceptedChannel = 0, 
     return true;
   }
   if (kind === 0xB0) {
-    if (data1 === 120 || data1 === 123) {
-      onAllNotesOff(portId, channel, data1);
+    if (data1 === 120) {
+      onAllSoundOff(portId, channel);
+      return true;
+    }
+    if (data1 === 123) {
+      onAllNotesOff(portId, channel);
       return true;
     }
     onControlChange(data1, data2, portId, channel);
