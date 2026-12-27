@@ -909,3 +909,79 @@ The target image increased by 260 B versus the previous isolated probe; reported
 This advances B2 preparation only: the supported read-only CPU clock accessor is now compiled into the isolated target diagnostic UI. It does not establish a physical clock reading, successful boot, board identity, reset reason, watchdog state, audio clock or recovery. Those remain NOT-RUN / HARDWARE-PENDING. No package was installed and no physical device was connected or flashed.
 
 The application changes are limited to ci/fm1-bringup/app.h and ci/fm1-bringup/app.c; they remain isolated CI-only probe files. No FM Tune DSP/runtime, WebPlayer, BSP, product firmware implementation, default branch or licence was changed.
+
+
+## 24. B3 silence/tone profiles: target-build evidence and hardware acceptance protocol (27 December 2026)
+
+The isolated probe now has two independently built profiles. This closes the compile/link preparation for both the silent baseline and deterministic tone path; it does not close the physical B3 gate.
+
+### 24.1 Exact candidate and CI evidence
+
+- FM1UNE branch: `architecture/firmware-first-feature-parity-2026-12-20`
+- FM1UNE source/head commit: `a342826c09a1a718309e9e60a7eb0bf97eef76c2`
+- Pinned fm1-base: `ef33f45cd9ed0b999e897378cb549922cf6f0176`
+- Pinned felucca-bsp: `5e54988edf17cb2c189de1c1abbfcbbc92541824`
+- Toolchain lock SHA-256: `502d7874f34d076609d58db506d0153f39801f4faa931fd0a4763f464aea0215`
+- Target workflow PR run: [#52180021995](https://github.com/d5vnphr62h-lang/fm1une/actions/runs/52180021995), completed successfully.
+- Target workflow push run: [#52180016934](https://github.com/d5vnphr62h-lang/fm1une/actions/runs/52180016934), completed successfully.
+- Retained artifact: [fm1-target-bringup-evidence-52180016934](https://github.com/d5vnphr62h-lang/fm1une/actions/runs/52180016934/artifacts/18003502375), 840,159 B, SHA-256 `d00f35a463dd281accce9ad6a69ea0f19666c4c4907dfe4d655f995f49c6a5d6`, expiry 26 January 2027.
+- The corrected artifact was inspected and contains the two profiles' ELF and diagnostic evidence only. It contains no `.fwsc`, raw `.bin` application image or update loader.
+- At the same PR head, FM1U WebPlayer checks, FM1U WebPlayer CI and both CodeQL jobs (C/C++ and JavaScript/TypeScript) completed successfully.
+
+### 24.2 Profile implementation
+
+**Silence profile (default):**
+- Writes digital zero to both interleaved stereo channels for every rendered frame.
+- No oscillator state or tone-generation work is compiled into this profile.
+
+**Tone profile (separate CI staging copy):**
+- Enabled only in a separate staged copy by defining `APP_PROBE_TONE`; the tracked default app header remains the silence profile.
+- Uses a 32-bit phase accumulator and integer triangle-wave generation.
+- Phase increment: `42852281`, corresponding to approximately 440 Hz at a nominal 44,100 Hz render rate.
+- Writes the same sample to left and right channels.
+- Approximate peak magnitude: 819,200 in signed 24-bit sample units, about 9.8% of positive full scale.
+- No heap allocation, floating-point math, logging, UI, filesystem or USB-control work is performed by the render callback.
+
+The actual output frequency is not established by the nominal phase increment. It depends on the real audio sample clock. At a different clock, the measured fundamental changes proportionally. The triangle wave also has harmonics; frequency acceptance must measure its fundamental, not treat it as a sine wave.
+
+### 24.3 Target-build results
+
+| Measure | Silence | Tone |
+|---|---:|---:|
+| App image | 82,572 B | 82,648 B |
+| RAM data+bss budget field | 27,716 B | 27,716 B |
+| Pool | 69,124 B | 69,124 B |
+| RAM code | 3,716 B | 3,716 B |
+| Main static stack maximum | 656 / 24,320 B | 656 / 24,320 B |
+| Interrupt static stack maximum | 1,136 / 7,936 B | 1,136 / 7,936 B |
+| `plat_cpu_khz` symbol present | Yes | Yes |
+| `__divdi3` / `__udivdi3` symbols | Neither present | Neither present |
+
+Both profiles passed PI32v2 compile/link, configured static stack analysis, section/symbol evidence generation and the 64-bit division-helper scan. The tone profile adds 76 B to the reported app image; the reported RAM, pool and RAM-code budgets are unchanged. Static stack estimates are not runtime stack watermarks.
+
+### 24.4 Physical B3 measurement protocol — not yet executed
+
+A future hardware run must use an independently approved, reversible test procedure. This document and these CI artifacts do not authorize loading or flashing either profile. Before any physical execution, confirm the recovery route and obtain explicit authorization for the exact operation.
+
+Once an approved test path and external capture instrument are available:
+
+1. Record device identity, stock-firmware state, test image identity, host/capture topology, instrument model, calibration status, sample rate and capture duration. Do not publish personal identifiers.
+2. Run the silence profile first. Capture left and right channels separately where possible. Record DC offset, RMS/noise floor, peak level, channel leakage and any audible/visible discontinuity. A digital-zero render is not proof of an electrically silent analog output; the analog output stage and capture noise floor must be reported separately.
+3. Run the tone profile only after the silence observation is stable. Capture both channels simultaneously, preserve raw unprocessed PCM, and record the actual capture sample rate.
+4. Estimate the fundamental over a sufficiently long stable window. Report measured frequency, expected frequency derived from the measured/verified render clock, absolute and relative error, peak/RMS amplitude, DC offset, left/right level and phase difference, clipping count and harmonic spectrum.
+5. Check left/right equality and channel order. The current probe intentionally sends identical samples to both channels; a different result must be investigated rather than averaged away.
+6. Measure callback/block cadence independently of the tone pitch. For 256 frames, calculate the expected block period from the measured sample rate (`256 / Fs` seconds); retain timestamped observations, sample count, min/mean/p95/p99/max interval and any missing/late-block indication. Do not infer cadence from a stable tone recording alone.
+7. Repeat after warm-up and during a sustained run. Record start/stop transitions and any spontaneous restart, dropout, clipping or abnormal output. Stop on instability or uncertain recovery.
+
+Acceptance thresholds must be declared before the physical run and must include instrument tolerance, frequency error, channel mismatch, noise floor, clipping, callback interval jitter and zero-underrun/late-refill requirements. If the platform exposes no supported runtime underrun/late-refill counters to this isolated app, mark that metric **NOT-OBSERVABLE**; do not manufacture a pass from listening or from a clean capture.
+
+### 24.5 B3 status
+
+- Silence profile: **TARGET-BUILT**; physical analog silence/noise measurement **NOT-RUN**.
+- Tone profile: **TARGET-BUILT**; physical frequency/amplitude/channel measurement **NOT-RUN**.
+- Audio sample clock: **NOT-MEASURED**.
+- Callback cadence, DMA underruns and late refills: **NOT-MEASURED**.
+- Physical audio output and sustained stability: **HARDWARE-PENDING**.
+- B3 overall: **PREPARATION COMPLETE / HARDWARE ACCEPTANCE NOT PASSED**.
+
+No physical device was connected or tested. No image was installed or flashed. No FM Tune DSP/runtime, WebPlayer, BSP, default branch, licence or product implementation was changed by this B3 evidence update.
