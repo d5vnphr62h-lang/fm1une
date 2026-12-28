@@ -24,6 +24,8 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
       eqConfigure: getExport('fm1_wasm_eq_configure'),
       eqReset: getExport('fm1_wasm_eq_reset'),
       eqProcess: getExport('fm1_wasm_eq_process'),
+      outputGain: getExport('fm1_wasm_output_gain'),
+      outputPeakLimit: getExport('fm1_wasm_output_peak_limit'),
       sequenceResolveNote: getExport('fm1_wasm_sequence_resolve_note'),
       sequenceStepSamples: getExport('fm1_wasm_sequence_step_samples'),
       sequenceNextIndex: getExport('fm1_wasm_sequence_next_index')
@@ -368,7 +370,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
     if (!input) { output?.fill(0); recordOutput?.fill(0); return true; }
     this.advanceSequence(input.length);
 
-    const outputGain = this.params.outputLevel / 127;
+    const outputGain = this.sharedDsp.outputGain(this.params.outputLevel);
     // Pitch estimation and the selected audible character effect share this live path.
     const audible = this.params.monitorEnabled;
     const feedbackAllowed = this.params.feedbackEnabled;
@@ -433,7 +435,7 @@ class Fm1MediaProcessor extends AudioWorkletProcessor {
         capture = Math.tanh(capture * drive) / drive;
       }
       // Final peak protection is independent of monitor mute and bounds REC output.
-      capture = Math.max(-0.89125, Math.min(0.89125, capture));
+      capture = this.sharedDsp.outputPeakLimit(capture);
       // Monitoring is a separate gate; muting the iPhone speaker never mutes REC.
       if (output) output[i] = audible ? capture : 0;
       // Independent capture bus carries the same pitch-corrected/effected signal as monitor.

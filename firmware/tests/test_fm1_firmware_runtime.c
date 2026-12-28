@@ -1,4 +1,5 @@
 #include "fm1_firmware_runtime.h"
+#include "fm1_output.h"
 
 #include <assert.h>
 #include <math.h>
@@ -111,6 +112,11 @@ int main(void)
                                           90u, 100u, 80u, 100u) == 1);
     assert(isfinite(fm1_fw_runtime_eq_process(&runtime, 0.25f)));
     assert(isfinite(fm1_fw_runtime_eq_process(&runtime, NAN)));
+
+    assert(fm1_fw_runtime_output_gain(0u) == 0.0f);
+    assert(fm1_fw_runtime_output_gain(127u) == 1.0f);
+    assert(fm1_fw_runtime_output_peak_limit(2.0f) == FM1_OUTPUT_PEAK_CEILING);
+    assert(fm1_fw_runtime_output_process(2.0f, 127u) == FM1_OUTPUT_PEAK_CEILING);
 
     float ratio = 1.0f;
     for (unsigned i = 0u; i < 300u; ++i) {

@@ -14,7 +14,7 @@ Rule: a feature is not called shared/complete until the same portable implementa
 | YIN F0 estimation / candidate selection | JavaScript AudioWorklet | Not implemented | Web-only legacy implementation | Not at parity; shared guard only validates its output |
 | Dual-head time-domain pitch shifter | AudioWorklet calls WASM export | Native firmware runtime adapter | `dsp-core/src/fm1_pitch_shifter.c` | Shared and tested; fixed 4096-float buffer (16 KiB), 8–88 kHz sample-rate and 0.25–4.0 pitch-ratio support |
 | Input gain, 70 Hz high-pass, gate/expander and compressor | AudioWorklet calls WASM dynamics API | Native firmware runtime adapter | `dsp-core/src/fm1_dynamics.c` | Shared and tested; raw 0–127 parameter mapping is canonical |
-| Output gain and hard peak ceiling | JavaScript AudioWorklet | Not implemented | Web-only legacy implementation | Not at parity; current ceiling is a hard clamp |
+| Output gain and hard peak ceiling | AudioWorklet calls WASM output API | Native firmware runtime adapter | `dsp-core/src/fm1_output.c` | Shared and tested; 0–127 gain mapping and -1 dBFS hard ceiling |
 | Four-band EQ | AudioWorklet calls WASM EQ API | Native firmware runtime adapter | `dsp-core/src/fm1_eq.c` | Shared and tested: high-pass, low-mid, presence and air shelf; four biquad sections with canonical 0–127 mapping |
 | Robot / telephone / feedback effects | JavaScript AudioWorklet | Not implemented | Web-only legacy implementation | Not at parity |
 | Microphone/file capture, monitor and recording | Browser adapter | Hardware audio path unverified | Platform adapters | Platform-specific; firmware blocked on hardware facts |
@@ -24,16 +24,16 @@ Rule: a feature is not called shared/complete until the same portable implementa
 ## Verified in this branch
 
 - Strict native C11 build with `-Wall -Wextra -Wpedantic -Werror`.
-- Native unit tests for pitch quantization, absolute-note pitch slew, voiced-confidence hysteresis/octave-jump rejection, fixed-memory pitch shifting, input dynamics (HPF/gate/compressor), four-band EQ response, sequence sanitization/timing/advance/tie/rest resolution, WASM ABI wrappers and firmware runtime adapter.
+- Native unit tests for pitch quantization, absolute-note pitch slew, voiced-confidence hysteresis/octave-jump rejection, fixed-memory pitch shifting, input dynamics (HPF/gate/compressor), four-band EQ response, output gain/peak ceiling, sequence sanitization/timing/advance/tie/rest resolution, WASM ABI wrappers and firmware runtime adapter.
 - Emscripten build of a self-contained WebAssembly module from the same C sources.
-- Node WebAssembly parity tests compare quantization, pitch ratio, pitch guard transitions, pitch-shifter, dynamics and EQ output samples, sequence timing/advance and tie/rest resolution directly against a native C reference-vector executable.
+- Node WebAssembly parity tests compare quantization, pitch ratio, pitch guard transitions, pitch-shifter, dynamics, EQ and output-stage values directly against a native C reference-vector executable, alongside sequence timing/advance and tie/rest resolution.
 - AudioWorklet startup fails closed if the shared WASM module or required exports are missing.
-- WebPlayer uses the shared WASM functions for scale quantization, pitch-ratio retune, voiced-confidence hysteresis/octave-jump guard, dual-head pitch shifting, input dynamics, four-band EQ and sequence timing/advance.
+- WebPlayer uses the shared WASM functions for scale quantization, pitch-ratio retune, voiced-confidence hysteresis/octave-jump guard, dual-head pitch shifting, input dynamics, four-band EQ, output gain/peak ceiling and sequence timing/advance.
 - `web-player/tests/feature-parity.test.mjs` verifies that every row labelled shared has canonical C, WASM and firmware-adapter call sites.
 
 ## Required migration order
 
-1. Port output trim, peak ceiling and the existing robot/telephone/feedback effects where they are appropriate for the device budget.
+1. Port the existing robot/telephone/feedback effects where they are appropriate for the device budget.
 2. Add recorded-voice/noise/transient fixtures and compare native C, WASM and hardware output.
 3. Only then assess whether the exact FM-1 hardware can run the complete profile; measure CPU, RAM, latency and thermal behavior.
 
