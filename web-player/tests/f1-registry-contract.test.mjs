@@ -67,7 +67,8 @@ test('every page button in HTML is represented by a registry page and button lab
   const buttons = [...html.matchAll(/<button\b(?=[^>]*\bdata-page="([^"]+)")[^>]*>([^<]*)<\/button>/g)]
     .map((m) => ({ page: m[1], label: m[2].trim() }));
   const registered = registry.pages.filter((p) => p.button !== null).map((p) => ({ page: p.id, label: p.button }));
-  assert.deepEqual(buttons, registered);
+  const byPage = (items) => items.slice().sort((a, b) => a.page.localeCompare(b.page));
+  assert.deepEqual(byPage(buttons), byPage(registered));
   for (const page of registry.pages) assert.ok(page.status, `page ${page.id} has no status`);
 });
 
@@ -85,7 +86,8 @@ test('all numeric parameter ranges and defaults match hidden UI controls and run
       assert.match(app, /let algorithmIndex=0/);
       assert.equal(0, parameter.default);
     } else if (parameter.id === 'bypass' || parameter.id === 'monitorEnabled' || parameter.id === 'feedbackEnabled') {
-      const stateMatch = app.match(new RegExp(`(?:^|[,\\n])\\s*${parameter.id}:(\\d+|false|true)`));
+      const stateBlock = objectLiteral(app, 'state');
+      const stateMatch = stateBlock.match(new RegExp(`(?:^|,)\\s*${parameter.id}:(\\d+|false|true)`));
       assert.ok(stateMatch, `missing runtime default for ${parameter.id}`);
       assert.equal(Number(stateMatch[1] === 'true' ? 1 : stateMatch[1] === 'false' ? 0 : stateMatch[1]), parameter.default);
     } else {
@@ -100,7 +102,7 @@ test('all numeric parameter ranges and defaults match hidden UI controls and run
 });
 
 test('MIDI CC map matches registry and runtime implementation', () => {
-  const match = app.match(/const CC = \\{([^}]+)\\};/);
+  const match = app.match(/const CC = \{([^}]+)\};/);
   assert.ok(match, 'missing runtime CC map');
   const actual = Object.fromEntries([...match[1].matchAll(/(\w+):(\d+)/g)].map((m) => [m[1], Number(m[2])]));
   assert.deepEqual(actual, registry.midi.cc);
