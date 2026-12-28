@@ -64,7 +64,7 @@ test('all runtime page-to-knob mappings match the registry exactly', () => {
 });
 
 test('every page button in HTML is represented by a registry page and button label', () => {
-  const buttons = [...html.matchAll(/<button\\b(?=[^>]*\\bdata-page="([^"]+)")[^>]*>([^<]*)<\\/button>/g)]
+  const buttons = [...html.matchAll(/<button\b(?=[^>]*\bdata-page="([^"]+)")[^>]*>([^<]*)<\/button>/g)]
     .map((m) => ({ page: m[1], label: m[2].trim() }));
   const registered = registry.pages.filter((p) => p.button !== null).map((p) => ({ page: p.id, label: p.button }));
   assert.deepEqual(buttons, registered);
@@ -77,7 +77,7 @@ test('all numeric parameter ranges and defaults match hidden UI controls and run
     if (['root', 'scale'].includes(parameter.id)) {
       const select = html.match(new RegExp(`<select\\b(?=[^>]*\\bid="${parameter.id}")[^>]*>([\\s\\S]*?)<\\/select>`));
       assert.ok(select, `missing select for ${parameter.id}`);
-      const values = [...select[1].matchAll(/<option\\s+value="(\\d+)"/g)].map((m) => Number(m[1]));
+      const values = [...select[1].matchAll(/<option\s+value="(\d+)"/g)].map((m) => Number(m[1]));
       assert.equal(Math.min(...values), parameter.min, `${parameter.id} minimum`);
       assert.equal(Math.max(...values), parameter.max, `${parameter.id} maximum`);
       assert.equal(values[0], parameter.default, `${parameter.id} default`);
@@ -118,8 +118,8 @@ test('physical control registry covers every visible hardware control and all 27
   for (const id of ['FX','SEL','ENV','LFO','EDIT','GLO','HOME','ARP','SEQ']) {
     assert.ok([...controls.values()].some((c) => c.browser_mapping === (id === 'SEL' ? 'PITCH' : id === 'LFO' ? 'ECHO' : id === 'EDIT' ? 'EQ' : id === 'GLO' ? 'MIDI' : id)), `missing page control mapping ${id}`);
   }
-  assert.equal((app.match(/const WHITE = \\[/)?.[0] ? [...app.match(/const WHITE = \\[(.*?)\\];/s)[1].matchAll(/\\d+/g)].length : 0), 16);
-  assert.equal([...app.match(/const BLACK = \\[(.*?)\\];/s)[1].matchAll(/\\[\\d+,/g)].length, 11);
+  assert.equal((app.match(/const WHITE = \\[/)?.[0] ? [...app.match(/const WHITE = \[(.*?)\];/s)[1].matchAll(/\d+/g)].length : 0), 16);
+  assert.equal([...app.match(/const BLACK = \[(.*?)\];/s)[1].matchAll(/\[\d+,/g)].length, 11);
   for (const control of controls.values()) {
     assert.ok(control.status, `${control.id} has no status`);
     assert.equal(control.physical_mapping, 'HARDWARE_PENDING', `${control.id} physical evidence must remain pending`);
