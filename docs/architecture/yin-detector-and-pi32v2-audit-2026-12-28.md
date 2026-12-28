@@ -1135,3 +1135,75 @@ A Node/Worklet harness can therefore inspect the instantiated processor's own fi
 - **Target/hardware oracle:** blocked by the absence of a vendor FM-1 target/HAL/flashable image in the inspected scaffold.
 
 No source code, tests, PR metadata, firmware or hardware was modified by this feasibility inspection.
+
+### 14.19 Selective reset API gap matrix
+
+**Status: SOURCE-OBSERVED inventory plus PROPOSAL.** Source inventory is pinned to PR #54 HEAD `314686c12b51a46fef72e20b38cf05e47268963f`. The proposals below are not approved production semantics and no code was changed.
+
+#### Existing operations and their actual scope
+
+| Component | Existing operation | Observed semantics | REC-12 assessment |
+|---|---|---|---|
+| Pitch guard | `fm1_pitch_guard_init()` | Clears voiced, jump confirmations, last Hz and candidate Hz; restores confidence and jump thresholds | **Existing reset is sufficient for guard-local state**, provided it is called at the approved generation boundary. No runtime recovery coordinator currently calls it. |
+| Pitch slew | No dedicated C reset function | State is exactly current semitones, target semitones and initialized. The WASM `fm1_wasm_pitch_ratio_reset()` clears these three fields | **C API gap:** add a narrowly scoped reset helper or have the coordinator explicitly clear the three documented fields. Prefer a named helper for parity/readability; preserve scale and sequence configuration. |
+| Pitch shifter | `fm1_pitch_shifter_reset()` | Clears full delay buffer, write index and phase; preserves sample rate, buffer geometry and initialized flag | **Existing reset is sufficient for state invalidation**, but it does not specify when to reset relative to audible output or guarantee click-free re-entry. |
+| Dynamics | `fm1_dynamics_reset()` | Clears high-pass previous input/output and gate/compressor envelopes and gains; preserves configured parameters, sample rate and enabled state | **Existing reset is sufficient for full dynamics-history invalidation.** Whether every gap should trigger it remains an owner policy decision. |
+| EQ | `fm1_eq_reset()` | Clears all four bands' x1/x2/y1/y2 histories; preserves coefficients, sample rate and initialized flag | **Existing reset is sufficient for filter-history invalidation.** Whether short gaps reset EQ remains an owner policy decision. |
+| Analysis ring/window | No dedicated portable C API or connected assembler found | Worklet stores ring, write index, analysis sample count and hop counter as instance fields; missing-input branch does not clear them | **API/ownership gap:** future coordinator needs a window invalidation/re-prime operation that resets validity and counters, and ensures no old samples can enter the first new frame. |
+| Detector scratch | Caller-owned `Fm1PitchDetectWorkspace` | Decimator/YIN writes workspace during detection; workspace is not embedded in runtime | **No persistent reset required** if every element read is overwritten on every call. Add poison-prefill completeness tests; do not zero 16 KiB on every gap without evidence it is necessary. |
+| Runtime orchestration | No selective recovery function in `fm1_firmware_runtime.h` | Public runtime wrappers expose detector, guard, slew/ratio, shifter, dynamics, EQ and sequence operations separately. `fm1_fw_runtime_init()` memsets the aggregate and initializes guard | **Central API gap:** a recovery coordinator is absent. Whole-runtime init is not an acceptable selective reset because it also destroys sequence and other state. |
+| Audio input generation | `fm1_audio_input_mark_discontinuity()`, `mark_drop()`, configure/start/stop | Generation/discontinuity counters change on some control transitions; `mark_drop()` increments dropped count only | **Contract gap:** a drop must either cause a generation/gap event or be explicitly governed by an approved bounded-gap policy. No DSP coordinator consumes this event in the inspected source. |
+| Worklet correction control | WASM exports for pitch ratio reset, guard reset, shifter reset, dynamics reset and EQ reset | Exports are collected and validated at construction; resets are called in selected unvoiced/bypass paths, not in missing-input early return | **Operations exist, orchestration gap remains.** Missing input currently outputs silence and returns without clearing analysis state or resetting the correction chain. |
+
+#### Source identities used for this matrix
+
+- `dsp-core/src/fm1_pitch.c`: blob `798ed1ad02eb21075a0ea4d67212ff779e149a98`.
+- `dsp-core/include/fm1_pitch.h`: blob `7c4939d06b7b093835270a0c7925e106cc730720`.
+- `dsp-core/src/fm1_pitch_shifter.c`: blob `0ae223312ede7f1fc7baaa24331a9e6a413560a8`.
+- `dsp-core/src/fm1_dynamics.c`: blob `08f440d1a9baf3c2e9f7901c7028775c3bca5e99`.
+- `dsp-core/include/fm1_dynamics.h`: blob `49c0c85ab578fcec01ae9bf5dbbfa79e98863bc3`.
+- `dsp-core/src/fm1_eq.c`: blob `50ddf88ff285317bf9992f1655196af748f844d3`.
+- `dsp-core/include/fm1_eq.h`: blob `86eae732b667996ebd8c95eadeaa298e080df4d9`.
+- `firmware/portable/fm1_firmware_runtime.c`: blob `a2e4c6b4d5bffa1e899be44f0280f1a28a52a53d`.
+- `firmware/portable/fm1_firmware_runtime.h`: blob `73d3007da0ec62e0981c408ff58b8890609ad5e3`.
+- `firmware/portable/fm1_audio_input.c`: blob `262d1539d277624c9abbf3becbcb7dfe3d1cf705`.
+- `firmware/portable/fm1_audio_input.h`: blob `b853931ef2873a81948632320ad73237e785affe`.
+- `web-player/worklet/fm1-media-processor.js`: blob `bea250ff3fcafedff7de97210c93851e7e79e5da`.
+
+#### Additional WebPlayer state outside shared DSP resets
+
+The active Worklet also owns mutable state that is not covered by the five shared WASM reset exports:
+
+- analysis ring, write index, fill count and hop counter;
+- `pitchRatio`, `pitchRatioTarget` and `unvoicedFrames`;
+- feedback buffer and feedback index;
+- robot phase;
+- telephone filter input/high/low histories;
+- meter accumulators and peak state.
+
+These fields do not all necessarily need resetting for every kind of gap. They must, however, be classified by owner and continuity policy. In particular, if feedback is enabled, pre-gap feedback-buffer contents can persist across a missing-input return; if the robot or telephone algorithm is active, their phase/filter history also persists. The existing bypass transition resets the shared shifter and EQ and sets pitch ratios to unity, but does not establish a general generation-recovery contract for every effect state.
+
+#### Minimal proposed implementation surface — not approved
+
+Avoid a large generic reset that blindly clears every field. The minimum design surface should be:
+
+1. **Window/session invalidation:** one owner-controlled operation to invalidate the old generation, clear ring validity/fill/hop metadata, and require a complete fresh frame for the selected detector profile.
+2. **Pitch-control reset:** one portable runtime operation that resets guard and slew state and invalidates the current pitch estimate/target. The slew reset should be explicit and named rather than duplicated field assignments at multiple call sites.
+3. **Shifter reset boundary:** reuse the existing shifter reset primitive, but call it only at the separately approved safe-output boundary. Do not equate state reset with click-free transition.
+4. **Dynamics/EQ reset policy:** reuse existing component resets when the owner-approved gap class requires them; preserve coefficients and user parameters as currently defined.
+5. **Effect-state policy in Worklet:** explicitly classify and selectively reset/prime feedback, robot and telephone state, alongside meter counters. Do not silently include or exclude these from a session transition.
+6. **Recovery coordinator:** a single orchestration owner consumes generation/drop/discontinuity metadata, invalidates the window and stale target, applies the approved output policy, invokes the selected component operations and gates re-entry until a full fresh frame is accepted.
+7. **Sequence policy:** keep sequence state outside the generic DSP reset. Apply the separately approved pause/continue/stop behavior and explicitly invalidate stale note targets if required.
+
+The coordinator should be callable by the portable firmware path and mirrored by the Worklet, but this does not imply a shared implementation language or identical internal representation. Both must satisfy the same approved observable session contract.
+
+#### Owner decisions that block final API signatures
+
+- Which gap classes trigger a generation transition: one lost block, multiple blocks, missing input, stop/start, source change and sample-rate change?
+- Does every gap reset dynamics and EQ, or only selected classes/durations?
+- What is the safe output transition and exact shifter reset/prime boundary?
+- Which Worklet character-effect histories (feedback, robot, telephone) reset on each gap class?
+- Does sequence pause, continue on an independent clock or stop during input loss?
+- Is cross-platform recovery required to be bit-identical or behaviorally equivalent?
+
+Until those decisions are made, the operations above are a source-grounded gap inventory, not an instruction to implement one fixed reset sequence.
