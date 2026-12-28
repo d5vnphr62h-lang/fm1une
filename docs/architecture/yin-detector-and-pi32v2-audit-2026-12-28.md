@@ -283,3 +283,71 @@ This means the portable C contract and the active JS guard behavior are not expl
 | YIN-RATE-001 | C whitelist and JS runtime guard are not explicitly symmetrical outside 44.1/48 kHz | SOURCE-OBSERVED | Shared contract and tests for every supported rate |
 
 No product code, existing tests, PR metadata, firmware, hardware or licenses were changed. This remains a documentation-only audit.
+
+
+## 11. Portable YIN runtime adapter versus actual FM-1 integration
+
+This review is pinned to PR #54 candidate HEAD `314686c12b51a46fef72e20b38cf05e47268963f`. It extends the earlier source audit; it does not change the owner-approved direct Option B baseline.
+
+### Exact source inspected
+
+- `firmware/portable/fm1_firmware_runtime.c`, blob `a2e4c6b4d5bffa1e899be44f0280f1a28a52a53d`.
+- `firmware/portable/fm1_firmware_runtime.h`, blob `73d3007da0ec62e0981c408ff58b8890609ad5e3`.
+- `firmware/tests/test_fm1_firmware_runtime.c`, blob `76662401d097d14d6a862a92885a4313b9c2b1d0`.
+- `firmware/portable/fm1_audio_input.c`, blob `262d1539d277624c9abbf3becbcb7dfe3d1cf705`.
+- `firmware/portable/fm1_audio_input.h`, blob `b853931ef2873a81948632320ad73237e785affe`.
+- `firmware/tests/test_fm1_audio_input.c`, blob `60fcac9cd7a55889e02d683c09b8a9ffdf79037e`.
+- `firmware/README.md`, blob `0fef29a0231b9d82a842581d732a1cdfb87f4cf7`.
+- `Makefile`, blob `21c3c782e1f8cb4adc6e64477a1208eb6ac83650`.
+
+### Portable runtime API — SOURCE-OBSERVED
+
+The runtime exposes two separate pitch entry points:
+- `fm1_fw_runtime_detect_pitch()`: direct YIN; rejects more than 2048 input samples.
+- `fm1_fw_runtime_detect_pitch_decimated()`: calls `fm1_pitch_detect_yin_decimated()` with the caller-provided decimated buffer and YIN scratch arrays.
+
+`Fm1PitchDetectWorkspace` consists of a 2048-float decimated array plus 1024-float difference and CMND arrays (16 KiB total). The header explicitly says the caller owns this workspace and directs static/BSS or dedicated audio-arena placement, not a small realtime callback stack. The workspace is not embedded in `Fm1FirmwareRuntime`; the caller owns lifetime, placement and safe reuse.
+
+### Native firmware-runtime test — SOURCE-OBSERVED
+
+`firmware/tests/test_fm1_firmware_runtime.c` declares a static workspace and calls the decimated runtime wrapper for 4096-sample 65 Hz sine frames at both 44.1 and 48 kHz. It asserts voiced status and frequency within 2 Hz. It also tests the direct wrapper with 2048 samples and rejects a 4096-sample frame through that direct entry point.
+
+The Makefile links this test against the portable runtime and DSP sources and includes it in native `make test`. This is a genuine host-side test of the adapter call, beyond a test of the standalone DSP function. It is not a vendor-target test.
+
+### Audio-input layer is not yet connected to pitch detection — SOURCE-OBSERVED
+
+`fm1_audio_input.c/.h` provide source/format validation, start/stop state, generation/discontinuity counters, dropped-block accounting and immutable session snapshots. The header explicitly documents that this control-plane object is not thread-safe and that the realtime callback must consume a stable immutable snapshot.
+
+The same header marks `FM1_AUDIO_SOURCE_FM1_USB_HOST` as reserved/unvalidated and rejects it in configure until exact FM-1 board/SDK capability is demonstrated. The inspected audio-input module contains no pitch-detector call. The portable input-session abstraction and portable pitch-runtime wrapper are separate pieces; no integration callsite between them was established in this candidate source review.
+
+### Hardware boundary — SOURCE-OBSERVED / UNVERIFIED
+
+The candidate firmware README explicitly says:
+- a host-buildable portable adapter scaffold exists;
+- no vendor FM-1 target, hardware HAL or flashable firmware image exists;
+- F0 hardware fact sheet is a blocking prerequisite.
+
+Therefore the evidence ladder is:
+
+| Layer | Status | Evidence |
+|---|---|---|
+| C decimator/YIN DSP | SOURCE-OBSERVED | Portable DSP source |
+| Runtime wrapper | SOURCE-OBSERVED | Direct and decimated adapter APIs |
+| Native adapter invocation | SOURCE-OBSERVED | Host runtime test calls decimated wrapper at 65 Hz / both supported rates |
+| Actual target caller / DMA integration | UNVERIFIED | No vendor HAL/callsite established |
+| Target RAM, stack, linker map and WCET | HARDWARE-PENDING | No target build/measurement |
+| Physical FM-1 audio-to-correction path | HARDWARE-PENDING | No hardware validation |
+
+Do not report the adapter API or native test as target firmware integration.
+
+### Integration risks still open
+
+1. Establish verified hardware revision, SDK, ABI and audio callback ownership.
+2. Define lifetime and placement for both the 4096-sample input frame and the 16 KiB workspace; prove static/audio-arena allocation and no concurrent mutation.
+3. Define channel/downmix policy and assemble 4096-sample analysis windows from negotiated audio blocks.
+4. Define 2048-sample hop scheduling, overlap state and discontinuity reset on dropped blocks, source changes and stop/restart.
+5. Publish immutable session format snapshots to the realtime path; do not read mutable control-plane state from the callback.
+6. Measure target RAM/stack, detector WCET and callback deadline margin on the exact target.
+7. Validate the complete hardware input → analysis window → detector → pitch guard/correction path under separate owner-approved hardware procedure.
+
+No production code, existing tests, PR metadata, firmware, hardware or license was changed by this audit.
