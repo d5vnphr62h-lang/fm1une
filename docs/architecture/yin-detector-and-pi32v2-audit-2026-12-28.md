@@ -999,3 +999,92 @@ The following is an execution plan, not a claim that these tests already exist. 
 - No recovery design is promoted to production acceptance criteria by this audit.
 - DIRECT_OPTION_B remains the owner-approved baseline; PR #54 remains a separate decimated candidate.
 - Project-specific recovery details stay in FM1UNE documentation. Only generic transport/session-generation conventions should be considered for `fm1-interop-specs`.
+
+### 14.17 REC-12 — deterministic cross-generation contamination contract
+
+**Status: PROPOSAL — test contract only. Not implemented, not owner-approved as production behavior, and not executed.** This section makes REC-12 executable without assuming that a future recovery coordinator or a particular output-transition policy already exists.
+
+#### Objective and falsifiable claim
+
+For a session transition from generation G to generation G+1, the first accepted post-recovery analysis frame and its internal correction state must be independent of all PCM and mutable DSP history belonging to G.
+
+The primary oracle is a differential comparison:
+
+- **Clean control:** initialize a fresh instance, start generation G+1, feed the post-gap fixture and collect the first accepted frame plus its state.
+- **Recovery candidate:** initialize an instance, feed a pre-gap poison fixture until every relevant component has non-neutral history, trigger the declared discontinuity/recovery path, then feed the exact same post-gap fixture and collect the first accepted frame plus its state.
+- **Pass:** both instances accept the same post-generation frame identity and produce equivalent detector/guard/slew state under the selected numeric tolerance. No value derived from generation G may remain live or affect the G+1 result.
+
+This is not a requirement for bit-identical WebPlayer and C output unless a separate owner-approved cross-platform parity contract says so. The first comparison is within each implementation: clean WebPlayer versus recovered WebPlayer, and clean portable C versus recovered portable C.
+
+#### Required poisoned state
+
+Use deterministic, reproducible pre-gap inputs and state setup. Do not rely on arbitrary uninitialized memory or undefined behavior.
+
+| State domain | Pre-gap poison setup | Required post-recovery assertion |
+|---|---|---|
+| PCM ring / window | Fill the old ring and partial analysis frame with a deterministic high-amplitude, non-harmonic or out-of-band pattern whose signature is absent from the new fixture | No old sample contributes to the first accepted G+1 frame; frame samples and generation tag match the clean control |
+| Detector scratch / estimate | Run a valid pre-gap pitch and retain a distinct frequency/confidence; initialize difference/CMND scratch with non-neutral deterministic values through normal processing | No pre-gap estimate or scratch-derived candidate is accepted; first estimate is computed solely from the new frame |
+| Pitch guard | Establish a stable pre-gap pitch deliberately far from the new pitch, then establish a pending jump candidate where supported | Guard's last/candidate/confirmation state is reset or explicitly re-primed per contract; old pitch cannot suppress or authorize the new candidate |
+| Pitch slew | Drive current and target semitones away from unity and ensure initialized state is true | Current/target/initialized fields match the specified reset/re-prime state before new correction is enabled |
+| Pitch shifter | Process non-unity correction long enough to populate delay history, phase and write index | Old delay-buffer samples and phase cannot enter the new generation's output after the specified reset/prime boundary |
+| Dynamics | Drive high-pass history, gate envelope/gain and compressor envelope/gain away from neutral | Fields match the approved gap policy; no pre-gap envelope or filter history influences post-recovery processing |
+| EQ | Process a deterministic signal that leaves nonzero biquad x/y histories | Histories match the approved reset policy; coefficients are preserved or recomputed exactly as the rate/profile contract requires |
+| Sequence / target | Establish a pre-gap note/target and a nonzero sequence position | Sequence behavior follows its separate owner decision; no stale pitch target is emitted as a G+1 correction |
+
+Where internal state is private, use observable state access already available to tests or narrowly scoped test-only instrumentation. Do not add a production API solely to expose internal buffers, and do not weaken encapsulation in release builds. If a state domain cannot be observed directly, record the indirect observable and its limitation; do not claim direct proof.
+
+#### Deterministic fixture protocol
+
+1. Pin one exact candidate commit and record all source/test blob SHAs before execution.
+2. Run the protocol independently for the active WebPlayer path and portable C path. Do not substitute the separate lag-bounded reference implementation for the active detector.
+3. Use a pre-gap poison signal with a stable, distinctive pitch (for example 440 Hz) and a post-gap signal with a clearly different pitch (for example 220 Hz). Add a second vector using a non-harmonic or out-of-band poison pattern to detect ring contamination that a pitch-only oracle could miss.
+4. Ensure the old window is full and the component histories are non-neutral before triggering recovery. Also run a partial-window variant so stop/start cannot accidentally pass only because the ring was not yet full.
+5. Trigger the actual declared discontinuity mechanism: missing input, explicit gap/drop, stop/start or generation change. Record which trigger was used; do not treat these triggers as interchangeable.
+6. Confirm that the old partial window is invalidated and that the implementation requires a complete fresh frame under the selected detector profile. For PR #54's decimated candidate, that means the complete 4096-sample raw frame; for direct Option B, use the approved 2048-sample frame. Never mix the two frame contracts in one oracle.
+7. Feed a byte-identical post-gap PCM fixture to the clean and recovery instances, with identical rate, channel policy, block partitioning, profile and control parameters.
+8. Capture frame contents or a stable frame hash, generation/sequence identity, detector result, guard fields, slew fields, emitted ratio and output samples at the defined observation points.
+9. Repeat with at least two block partitionings that produce the same continuous post-gap PCM, to catch block-boundary assumptions. Record any intentionally unsupported partitioning as NOT RUN rather than PASS.
+
+#### Pass/fail rules
+
+**REC-12A — state isolation (host-executable):**
+
+- No accepted frame contains a pre-gap sample or carries the old generation.
+- No pitch estimate, guard candidate, target, slew value or correction ratio derived from the old generation is live when G+1 tracking is re-enabled.
+- The first accepted G+1 frame identity equals the clean-control frame identity.
+- Within the same implementation, detector outputs and specified state fields equal the clean control exactly where deterministic arithmetic permits; otherwise they fall within a predeclared numeric tolerance. The tolerance must be documented before running the test, not chosen after seeing results.
+- The test reports each state domain separately. A pass for the ring does not imply a pass for the shifter, dynamics or EQ.
+
+**REC-12B — output equivalence (host-executable only after output policy is approved):**
+
+- The safe-output transition, shifter reset/prime point and re-entry ramp are identical in clean and recovery runs.
+- Compare captured output from the first defined post-recovery output boundary. Report peak absolute sample delta, RMS delta, DC offset, short-window RMS envelope and settling time.
+- Pass only against numeric limits approved before execution. Listening may supplement these measurements but cannot replace them.
+- Until the output policy and limits are owner-approved, mark REC-12B **BLOCKED — OWNER DECISION**, not PASS.
+
+**Negative controls — required to prove test sensitivity:**
+
+- Run a deliberately faulty test-only variant that retains the old ring/window. REC-12A must fail.
+- Run a deliberately faulty test-only variant that retains at least one selected stale correction state (guard or slew). The corresponding state assertion or differential oracle must fail.
+- Keep negative-control mutations isolated to the test harness; never commit them as production behavior. If a negative control does not fail, the test is insufficient and REC-12A cannot pass.
+
+#### Required report
+
+For every run, record:
+
+- REC-12A or REC-12B and individual state-domain result;
+- status: NOT IMPLEMENTED / NOT RUN / PASS / FAIL / BLOCKED;
+- repository, branch and exact 40-character candidate SHA;
+- source and test paths plus blob SHAs;
+- detector profile, sample rate, channel policy, block partitioning and generation transition trigger;
+- fixture-generation method, PCM format, sample count and SHA-256;
+- numeric tolerances and output limits fixed before execution;
+- clean-control and recovery outputs, captured state snapshots and hashes;
+- toolchain/runtime version and build flags;
+- evidence class: host CI, target build or physical hardware, never combined into one label.
+
+#### Limits of what REC-12 proves
+
+A host pass establishes only the tested host implementation and the observed state domains. It does not prove target DMA ownership, interrupt/concurrency safety, callback WCET, physical codec/DAC behavior, audible click-free recovery or FM-1 hardware integration. Those require a verified vendor target and separate hardware evidence. The current portable scaffold has no vendor FM-1 target/HAL/flashable image, so those layers remain blocked.
+
+REC-12 must not be used to select PR #54 decimation over direct Option B, to alter the owner-approved detector baseline, or to authorize implementation, merge, release or firmware flash.
