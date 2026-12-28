@@ -5,7 +5,7 @@
     "repository": "d5vnphr62h-lang/fm1une",
     "pull_request": 61,
     "branch": "docs/fm1-verification-method-f0-f1-2026-12-27",
-    "head": "1f56d2be730931fbf9705902afa5e2cde8feecd7"
+    "source_inspection_commit": "1f56d2be730931fbf9705902afa5e2cde8feecd7"
   },
   "status_vocabulary": [
     "IMPLEMENTED",
@@ -52,7 +52,9 @@
         "outputLevel"
       ],
       "status": "PARTIAL",
-      "note": "No dedicated page button; source/device controls are in the media strip."
+      "note": "No dedicated page button; source/device controls are in the media strip.",
+      "unique_knob_parameters": 2,
+      "knob_mapping_note": "Four physical/browser knob positions repeat two parameter bindings in order: inputGain, outputLevel, inputGain, outputLevel. This is a duplicated mapping, not four independent parameters."
     },
     {
       "id": "ENV",
