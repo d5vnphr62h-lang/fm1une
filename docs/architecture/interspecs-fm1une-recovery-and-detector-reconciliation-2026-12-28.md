@@ -174,3 +174,24 @@ PR #59 and PR #60 are a separate stacked WebPlayer branch line. Their host CI an
 6. Refresh the old PR #41 firmware-readiness audit against the exact current candidate; its baseline was PR #14, so its findings are not automatically current evidence for PR #54 or PR #24.
 
 No product code, tests, PR metadata, firmware, hardware or license changed in this status audit. No merge, release or firmware flash is performed or authorized.
+
+
+## 10. Exact-head evidence refresh — 2026-12-28
+
+The central Interspecs evidence register now records the current PR #24 and PR #54 workflow evidence separately.
+
+### PR #24 — firmware-first bring-up baseline
+
+- Exact head: `414ece226c52731a5f8bc5f74d12f60cdc111af2`.
+- WebPlayer CI #52181314158: PASS.
+- Isolated PI32v2 bring-up probe #52181314233: PASS.
+- The probe compiles isolated silence/tone profiles and retains ELF/section/symbol/helper reports. It excludes `dsp-core` and `Fm1FirmwareRuntime`; it is not a full product target image, live audio path, hardware boot or flash.
+
+### PR #54 — decimated-YIN candidate
+
+- Exact head: `314686c12b51a46fef72e20b38cf05e47268963f`.
+- WebPlayer CI #51705654818: PASS.
+- Decimated-YIN O2 benchmark #51705649103: PASS, including sanitizer checks.
+- No target firmware build or physical validation is established.
+
+The owner-approved Option B direct-YIN baseline remains unchanged. PR #54 remains a separate candidate pending target workspace/RAM, scheduling, WCET, end-to-end latency and hardware evidence. The central records use `FM1UNE-WEB-001`, `FM1UNE-YIN-001` and `FM1UNE-PROBE-001`; central validation does not replace project or physical conformance.
