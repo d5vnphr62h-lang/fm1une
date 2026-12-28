@@ -239,3 +239,41 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .keybed-inner .white-key.active{background:linear-gradient(180deg,#e2a36f,#c47a42 85%,#8c5734);transform:translateY(2px)}
 .keybed-inner .black-key.active{background:linear-gradient(180deg,#e2a36f,#c47a42 85%,#8c5734);transform:translateX(-50%) translateY(2px)}
 .keybed-inner .key-dot{position:absolute;top:104px;width:5px;height:5px;border-radius:50%;background:#c6ccd4;transform:translateX(-50%);pointer-events:none}
+
+
+/* Opt-in diagnostics: collapsed by default; opening it reserves a viewport rail
+   so the complete FM-1 chassis and 27-key keyboard remain visible. */
+#fm1-diag-root{
+  position:fixed;right:max(8px,env(safe-area-inset-right));bottom:max(8px,env(safe-area-inset-bottom));
+  z-index:99999;pointer-events:none;color:#e6edf3;font:12px/1.35 ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+#fm1-diag-toggle{
+  pointer-events:auto;padding:7px 12px;border:1px solid #546c86;border-radius:999px;
+  background:#171c22;color:#f0dfc5;font:700 11px ui-monospace,monospace;letter-spacing:.08em;
+  box-shadow:0 4px 14px #0009;touch-action:manipulation;
+}
+#fm1-diag-root.open{
+  position:fixed;top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));
+  bottom:max(8px,env(safe-area-inset-bottom));width:clamp(190px,26vw,280px);
+  display:flex;flex-direction:column;pointer-events:auto;
+}
+#fm1-diag-root.open #fm1-diag-toggle{display:none}
+#fm1-diag-console{
+  display:flex;flex:1;min-height:0;width:100%;height:100%;overflow:hidden;flex-direction:column;gap:8px;
+  padding:10px;background:#0e1116;color:#e6edf3;border:1px solid #54606d;border-radius:10px;
+  box-shadow:0 12px 30px #000b;font:12px/1.35 ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+#fm1-diag-console[hidden]{display:none}
+#fm1-diag-console-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;max-height:46%;overflow:auto}
+#fm1-diag-console button{
+  padding:6px 8px;border-radius:6px;border:1px solid #484f58;background:#1f242c;color:#fff;
+  font:inherit;touch-action:manipulation;
+}
+#fm1-diag-console input[type=file]{max-width:170px;font-size:11px;color:#e6edf3}
+#fm1-diag-console-log{
+  flex:1;min-height:0;max-height:none;margin:0;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;
+  background:#07090c;padding:8px;border-radius:6px;
+}
+@media (orientation:portrait){
+  #fm1-diag-root.open{left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));top:auto;width:auto;height:min(32dvh,260px)}
+}

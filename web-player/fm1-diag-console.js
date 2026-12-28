@@ -69,6 +69,8 @@ export class Fm1DiagnosticConsole {
     this.container = container;
     this.logs = [];
     this.root = null;
+    this.panelEl = null;
+    this.toggleEl = null;
     this.logEl = null;
     this.fileInput = null;
     this.testCtx = null;
@@ -79,26 +81,31 @@ export class Fm1DiagnosticConsole {
 
   mount() {
     if (this.root) return this.root;
+
+    const root = document.createElement('div');
+    root.id = 'fm1-diag-root';
+
+    const toggle = document.createElement('button');
+    toggle.id = 'fm1-diag-toggle';
+    toggle.type = 'button';
+    toggle.textContent = 'DIAG';
+    toggle.setAttribute('aria-controls', 'fm1-diag-console');
+    toggle.setAttribute('aria-expanded', 'false');
+    toggle.addEventListener('click', () => this.expand());
+
     const el = document.createElement('section');
     el.id = 'fm1-diag-console';
+    el.hidden = true;
     el.setAttribute('role', 'region');
     el.setAttribute('aria-label', 'FM1UNE diagnostics');
-    el.style.cssText = [
-      'position:fixed;left:8px;right:8px;bottom:8px;z-index:99999;',
-      'background:#0e1116;color:#e6edf3;border:1px solid #30363d;border-radius:10px;',
-      'padding:10px;font:12px/1.35 ui-monospace,SFMono-Regular,Menlo,monospace;',
-      'max-height:52vh;display:flex;flex-direction:column;gap:8px;',
-      'padding-bottom:max(10px,env(safe-area-inset-bottom));'
-    ].join('');
 
     const bar = document.createElement('div');
-    bar.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;';
+    bar.id = 'fm1-diag-console-bar';
 
     const addBtn = (label, fn) => {
       const button = document.createElement('button');
       button.type = 'button';
       button.textContent = label;
-      button.style.cssText = 'padding:6px 8px;border-radius:6px;border:1px solid #484f58;background:#1f242c;color:#fff;';
       button.addEventListener('click', () => this._runSafe(label, fn));
       bar.appendChild(button);
     };
@@ -110,13 +117,12 @@ export class Fm1DiagnosticConsole {
     addBtn('440 Hz Tone', () => this.testTone());
     addBtn('Mic RMS', () => this.testMic());
     addBtn('Copy Log', () => this.copyLog());
-    addBtn('Close', () => this.unmount());
+    addBtn('Hide', () => this.collapse());
 
     this.fileInput = document.createElement('input');
     this.fileInput.type = 'file';
     this.fileInput.accept = 'audio/*';
     this.fileInput.setAttribute('aria-label', 'Choose audio file for decode test');
-    this.fileInput.style.cssText = 'max-width:170px;font-size:11px;color:#e6edf3;';
     this.fileInput.addEventListener('change', () => {
       const file = this.fileInput.files?.[0];
       if (file) this._runSafe('File Decode', () => this.testFileDecode(file));
@@ -124,14 +130,36 @@ export class Fm1DiagnosticConsole {
     bar.appendChild(this.fileInput);
 
     this.logEl = document.createElement('pre');
+    this.logEl.id = 'fm1-diag-console-log';
     this.logEl.setAttribute('aria-live', 'polite');
-    this.logEl.style.cssText = 'margin:0;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#07090c;padding:8px;border-radius:6px;flex:1;min-height:90px;';
 
     el.append(bar, this.logEl);
-    this.container.appendChild(el);
-    this.root = el;
+    root.append(toggle, el);
+    this.container.appendChild(root);
+
+    this.root = root;
+    this.panelEl = el;
+    this.toggleEl = toggle;
     this._render();
-    return el;
+    return root;
+  }
+
+  expand() {
+    if (!this.root || !this.panelEl) return;
+    this.panelEl.hidden = false;
+    this.root.classList.add('open');
+    document.documentElement.classList.add('fm1-diag-open');
+    this.toggleEl?.setAttribute('aria-expanded', 'true');
+    window.dispatchEvent(new Event('resize'));
+  }
+
+  collapse() {
+    if (!this.root || !this.panelEl) return;
+    this.panelEl.hidden = true;
+    this.root.classList.remove('open');
+    document.documentElement.classList.remove('fm1-diag-open');
+    this.toggleEl?.setAttribute('aria-expanded', 'false');
+    window.dispatchEvent(new Event('resize'));
   }
 
   log(tag, ok, message) {
@@ -348,7 +376,11 @@ export class Fm1DiagnosticConsole {
     if (this.testCtx && this.testCtx.state !== 'closed') await this.testCtx.close().catch(() => {});
     this.testCtx = null;
     this.root?.remove();
+    document.documentElement.classList.remove('fm1-diag-open');
+    window.dispatchEvent(new Event('resize'));
     this.root = null;
+    this.panelEl = null;
+    this.toggleEl = null;
     this.logEl = null;
     this.fileInput = null;
   }
