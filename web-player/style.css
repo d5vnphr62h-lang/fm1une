@@ -239,3 +239,15 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .keybed-inner .white-key.active{background:linear-gradient(180deg,#e2a36f,#c47a42 85%,#8c5734);transform:translateY(2px)}
 .keybed-inner .black-key.active{background:linear-gradient(180deg,#e2a36f,#c47a42 85%,#8c5734);transform:translateX(-50%) translateY(2px)}
 .keybed-inner .key-dot{position:absolute;top:104px;width:5px;height:5px;border-radius:50%;background:#c6ccd4;transform:translateX(-50%);pointer-events:none}
+
+
+/* Optional FM1LINK MIDI routing popover; does not consume chassis height. */
+.media-strip{position:relative;overflow:visible;z-index:20}
+.midi-routing{position:relative;flex:0 0 auto;color:var(--ivory);font-size:8px}
+.midi-routing summary{list-style:none;cursor:pointer;padding:4px 7px;border:1px solid #546c86;border-radius:5px;background:#171c22;color:#e2a36f;font-weight:800;letter-spacing:.08em;white-space:nowrap}
+.midi-routing summary::-webkit-details-marker{display:none}
+.midi-routing-panel{position:absolute;top:25px;right:0;width:340px;max-height:420px;overflow:auto;display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px;border:1px solid #546c86;border-radius:8px;background:#171c22;box-shadow:0 12px 30px #000d;z-index:50}
+.midi-routing-panel label{display:flex;flex-direction:column;gap:4px;color:#c6ccd4;font-size:8px;letter-spacing:.08em}
+.midi-routing-panel select{width:100%;min-width:0;height:25px;padding:3px 5px;border:1px solid #546c86;border-radius:4px;background:#23272e;color:#eceef0;font-size:9px}
+.midi-routing-panel button{height:25px;border:1px solid #546c86;border-radius:5px;background:#303945;color:#e2a36f;font-size:9px;font-weight:800}
+.midi-routing-panel p{grid-column:1/-1;margin:0;color:#aab4bf;font-size:8px;line-height:1.4}
