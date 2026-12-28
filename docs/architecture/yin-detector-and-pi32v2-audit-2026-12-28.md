@@ -870,6 +870,33 @@ The known PR #54 CI success is evidence for its named workflows on that exact SH
 
 For REC-08 through REC-10, measure peak sample discontinuity, short-window RMS envelope, DC offset, settling time and, where possible, a click/transient metric. Listening is useful but does not replace captured measurements. For target claims, retain board revision, SDK/ABI, linker map, buffer placement, callback period and WCET/deadline margin.
 
+
+### 14.10A Additional coverage and per-test evidence identity
+
+The matrix above is extended by the following explicit case:
+
+| ID | Test | Host-observable pass criterion | Higher-level evidence |
+|---|---|---|---|
+| REC-16 | Prolonged unvoiced input followed by continued silence and later voiced input | No stale voiced estimate or correction target survives the unvoiced interval; no correction resumes until a complete fresh valid frame passes the detector and guard | Host deterministic fixtures; recorded-vocal replay; target/hardware only for real-time and audible-transition claims |
+
+REC-16 is distinct from REC-06: REC-06 checks silence-to-voiced re-priming, while REC-16 checks the detector/guard/slew lifecycle across a sustained unvoiced interval, including repeated unvoiced frames and the later return of voice. It must observe guard state, last/candidate frequency, confidence/voiced status, pitch-slew current/target/initialized fields, emitted ratio and output samples. It must not assume that the current Worklet's “more than three unvoiced frames” behavior is a cross-platform normative rule.
+
+**Per-test provenance record — required for every future REC run:**
+
+- repository and branch;
+- exact candidate commit SHA (full 40-character SHA);
+- exact test ID and test/harness path;
+- blob SHA for each production source file exercised and each test file;
+- fixture identity and SHA-256 for input PCM/configuration vectors;
+- build/compiler/toolchain identity and flags for native/target runs;
+- target board revision, SDK/ABI and linker-map identity where applicable;
+- raw output capture identity and SHA-256 for audio/transient measurements;
+- measured values and pass/fail criteria, including callback period/WCET/deadline margin where relevant;
+- evidence class, explicitly separating host CI from target-build and physical-hardware proof.
+
+A CI run is **CI-PROVEN only for the exact commit and named workflow/test set actually executed**. A host test must not be relabelled target-proven or hardware-proven. If the tested commit differs from the audited candidate HEAD, record both SHAs and explain the difference; do not silently transfer evidence between commits.
+
+
 ### 14.11 Proposed recovery sequence
 
 **PROPOSAL — not implemented:**
