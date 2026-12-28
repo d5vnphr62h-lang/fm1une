@@ -1,0 +1,140 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+
+const read = (path) => readFileSync(new URL('../../' + path, import.meta.url), 'utf8');
+const registry = JSON.parse(read('docs/architecture/fm1-f1-feature-registry-2026-12-28.json'));
+const html = read('web-player/index.html');
+const app = read('web-player/app.js');
+
+function gitBlobSha(content) {
+  return createHash('sha1').update(`blob ${Buffer.byteLength(content)}\\0`).update(content).digest('hex');
+}
+function objectLiteral(source, name) {
+  const marker = `const ${name} = {`;
+  const start = source.indexOf(marker);
+  assert.notEqual(start, -1, `missing ${name}`);
+  const bodyStart = start + marker.length;
+  let depth = 1, quote = null, escaped = false;
+  for (let i = bodyStart; i < source.length; i++) {
+    const ch = source[i];
+    if (quote) {
+      if (escaped) escaped = false;
+      else if (ch === '\\\\') escaped = true;
+      else if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === "'" || ch === '"' || ch === '`') { quote = ch; continue; }
+    if (ch === '{') depth++;
+    if (ch === '}' && --depth === 0) return source.slice(bodyStart, i);
+  }
+  assert.fail(`unterminated ${name}`);
+}
+function parseArrayProperty(block, key) {
+  const match = block.match(new RegExp(`(?:^|,)\\s*${key}:\\[([^\\]]*)\\]`));
+  assert.ok(match, `missing array property ${key}`);
+  return [...match[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+}
+function htmlInput(id) {
+  const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const match = html.match(new RegExp(`<input\\b(?=[^>]*\\bid="${escaped}")[^>]*>`, 'i'));
+  return match?.[0] ?? null;
+}
+
+test('registry candidate source files match the inspected source baseline', () => {
+  assert.equal(registry.candidate.repository, 'd5vnphr62h-lang/fm1une');
+  assert.equal(registry.candidate.pull_request, 61);
+  // These are Git blob IDs recorded during the source inspection. Documentation-only
+  // commits may advance HEAD without changing the source candidate.
+  const expected = {
+    'web-player/index.html': '59e756ce7d608f3932aef5a2e54056fb1476e1f6',
+    'web-player/app.js': '3506e33b70c00accc909001e3d4287ade687f1fd'
+  };
+  for (const [path, sha] of Object.entries(expected)) assert.equal(gitBlobSha(read(path)), sha, `${path} differs from inspected source baseline`);
+});
+
+test('all runtime page-to-knob mappings match the registry exactly', () => {
+  const block = objectLiteral(app, 'PAGE_KNOBS');
+  for (const page of registry.pages) {
+    const actual = parseArrayProperty(block, page.id);
+    assert.deepEqual(actual, page.knobs, `knob mapping differs for ${page.id}`);
+  }
+  assert.equal(Object.keys(registry.pages.reduce((o, p) => (o[p.id] = true, o), {})).length, 11);
+});
+
+test('every page button in HTML is represented by a registry page and button label', () => {
+  const buttons = [...html.matchAll(/<button\\b(?=[^>]*\\bdata-page="([^"]+)")[^>]*>([^<]*)<\\/button>/g)]
+    .map((m) => ({ page: m[1], label: m[2].trim() }));
+  const registered = registry.pages.filter((p) => p.button !== null).map((p) => ({ page: p.id, label: p.button }));
+  assert.deepEqual(buttons, registered);
+  for (const page of registry.pages) assert.ok(page.status, `page ${page.id} has no status`);
+});
+
+test('all numeric parameter ranges and defaults match hidden UI controls and runtime defaults', () => {
+  for (const parameter of registry.parameters) {
+    assert.ok(parameter.webplayer_status, `${parameter.id} has no WebPlayer status`);
+    if (['root', 'scale'].includes(parameter.id)) {
+      const select = html.match(new RegExp(`<select\\b(?=[^>]*\\bid="${parameter.id}")[^>]*>([\\s\\S]*?)<\\/select>`));
+      assert.ok(select, `missing select for ${parameter.id}`);
+      const values = [...select[1].matchAll(/<option\\s+value="(\\d+)"/g)].map((m) => Number(m[1]));
+      assert.equal(Math.min(...values), parameter.min, `${parameter.id} minimum`);
+      assert.equal(Math.max(...values), parameter.max, `${parameter.id} maximum`);
+      assert.equal(values[0], parameter.default, `${parameter.id} default`);
+    } else if (parameter.id === 'bypass' || parameter.id === 'monitorEnabled' || parameter.id === 'feedbackEnabled' || parameter.id === 'algorithm') {
+      const stateMatch = app.match(new RegExp(`(?:^|[,\\n])\\s*${parameter.id}:(\\d+|false|true)`));
+      assert.ok(stateMatch, `missing runtime default for ${parameter.id}`);
+      assert.equal(Number(stateMatch[1] === 'true' ? 1 : stateMatch[1] === 'false' ? 0 : stateMatch[1]), parameter.default);
+    } else {
+      const input = htmlInput(parameter.id);
+      assert.ok(input, `missing input for ${parameter.id}`);
+      const attr = (name) => input.match(new RegExp(`\\b${name}="([^"]+)"`))?.[1];
+      assert.equal(Number(attr('min')), parameter.min, `${parameter.id} minimum`);
+      assert.equal(Number(attr('max')), parameter.max, `${parameter.id} maximum`);
+      assert.equal(Number(attr('value')), parameter.default, `${parameter.id} default`);
+    }
+  }
+});
+
+test('MIDI CC map matches registry and runtime implementation', () => {
+  const match = app.match(/const CC = \\{([^}]+)\\};/);
+  assert.ok(match, 'missing runtime CC map');
+  const actual = Object.fromEntries([...match[1].matchAll(/(\\w+):(\\d+)/g)].map((m) => [m[1], Number(m[2])]));
+  assert.deepEqual(actual, registry.midi.cc);
+  assert.match(app, /if\\(channel!==MIDI_CHANNEL\\)return/);
+  assert.match(app, /midiOutput=outputs\\[0\\]\\|\\|null/);
+});
+
+test('physical control registry covers every visible hardware control and all 27 keys', () => {
+  const controls = new Map(registry.controls.map((control) => [control.id, control]));
+  assert.equal(controls.size, registry.controls.length, 'duplicate control IDs');
+  const required = [
+    'encoder.master', 'encoder.select', 'encoder.presets', 'encoder.algorithm',
+    'button.oct_down', 'button.oct_up', 'button.save', 'button.play_stop',
+    'button.rec', 'button.midi', 'button.bypass', 'button.monitor', 'button.feedback',
+    'keys.27'
+  ];
+  for (const id of required) assert.ok(controls.has(id), `unregistered control ${id}`);
+  for (const id of ['FX','SEL','ENV','LFO','EDIT','GLO','HOME','ARP','SEQ']) {
+    assert.ok([...controls.values()].some((c) => c.browser_mapping === (id === 'SEL' ? 'PITCH' : id === 'LFO' ? 'ECHO' : id === 'EDIT' ? 'EQ' : id === 'GLO' ? 'MIDI' : id)), `missing page control mapping ${id}`);
+  }
+  assert.equal((app.match(/const WHITE = \\[/)?.[0] ? [...app.match(/const WHITE = \\[(.*?)\\];/s)[1].matchAll(/\\d+/g)].length : 0), 16);
+  assert.equal([...app.match(/const BLACK = \\[(.*?)\\];/s)[1].matchAll(/\\[\\d+,/g)].length, 11);
+  for (const control of controls.values()) {
+    assert.ok(control.status, `${control.id} has no status`);
+    assert.equal(control.physical_mapping, 'HARDWARE_PENDING', `${control.id} physical evidence must remain pending`);
+  }
+});
+
+test('known host-only and incomplete behaviors remain explicit in source and registry', () => {
+  assert.match(app, /ARP · NOT IMPLEMENTED YET/);
+  assert.equal(registry.pages.find((p) => p.id === 'ARP').status, 'NOT_IMPLEMENTED');
+  assert.match(app, /const index=selectedPreset>=12\?selectedPreset-12:selectedSlot/);
+  assert.match(app, /midiOutput=outputs\[0\]\|\|null/);
+  assert.match(app, /OUTPUT ROUTED BY IOS \/ BROWSER/);
+  assert.match(app, /SELECT SPEAKER IN IOS OUTPUT ROUTER/);
+  assert.match(registry.audio.output_route_selector, /selection updates status text only/);
+  assert.equal(registry.verification.F0, 'NOT_RUN');
+  assert.equal(registry.verification.F1, 'IN_PROGRESS_NOT_PASSED');
+  assert.equal(registry.verification.F2, 'BLOCKED_BY_F0_F1');
+});
