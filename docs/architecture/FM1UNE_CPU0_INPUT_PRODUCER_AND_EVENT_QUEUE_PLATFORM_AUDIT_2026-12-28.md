@@ -17,7 +17,7 @@ Exact source identities:
 - fm1-base `lib/touch.h`: `5ef3532bbb4ed9a67b836532047d04475c42b76a`
 - fm1-base `lib/touch.c`: `964333a9b633c076d8902f4bd894f2a48f3d4c19`
 - fm1-base `lib/sense.c`: `311d19e8239eaba9a6f8e70eacccf90a1f7e644c`
-- fm1-base `device/unity.c`: `8498bfc4e2e579e646e2c3396b5751df9db1de03`\n- felucca-bsp `boards/fm1/fm1_input.h`: `8e85f39e7cb52d1fe9d9b74d4daee7ae412fbf8d`\n- felucca-bsp `chip/usb.c`: `25ddc18761f143848af31d7531d394b024d7e31c`
+- fm1-base `device/unity.c`: `8498bfc4e2e579e646e2c3396b5751df9db1de03`\n- fm1-base `device/radio.c`: `7c883a7588bb2921da8241cbbc73c0ca11b21781`\n- felucca-bsp `boards/fm1/fm1_input.h`: `8e85f39e7cb52d1fe9d9b74d4daee7ae412fbf8d`\n- felucca-bsp `chip/usb.c`: `25ddc18761f143848af31d7531d394b024d7e31c`
 
 These are source facts for the pinned revision. They do not prove that the current FM1UNE candidate enables every feature flag or that the user's physical unit runs this exact platform build.
 
@@ -140,11 +140,15 @@ When the ring is full, `midi_enqueue()` sets `midi_in_overflow` and rejects the 
 
 The USB endpoint's packet-level backpressure protects normal USB bursts from filling the ring in the documented device path, but it does not eliminate the shared-ring/TRS overflow case or prove that the application drains quickly enough.
 
-### 5.3 BLE producer and source identity
+### 5.3 BLE producer, queue and source identity
 
-The platform exposes BLE through the same pull API but a separate BLE input queue. The API reports `PORT_BLE`; `plat_midi_in_from()` distinguishes the computer/host link from a connected BLE device link where supported. The exact BLE queue capacity, overflow policy and connection-generation contract were not established in this audit.
+The pinned `device/radio.c` source explicitly states that Bluetooth MIDI handling in this layer runs in the main loop. Stack receive functions `ble_midi_receive()` / `ble_midi_receive_at()` are called from `ble_poll`; they enqueue into a separate 64-packet (`BQ=64`) BLE input ring. The public `plat_midi_in()` call later drains that ring.
 
-Do not key note ownership only by `PORT_BLE` if multiple BLE links are enabled. Preserve the most specific source identity the platform exposes and verify whether it is sufficient to distinguish all simultaneous producers.
+The normal note/CC path accepts a packet only while `bi_w - bi_r < BQ`. When the ring is full, the receive function simply does not enqueue the packet. No explicit overflow flag or dropped-packet counter was found in the inspected receive functions. The BLE transport clock/start/continue/stop path has a separate 32-entry due-time queue; its full condition also does not enqueue the new transport event. Do not treat either ring as lossless under arbitrary main-loop stalls.
+
+The API reports `PORT_BLE`; `plat_midi_in_from()` distinguishes the computer/host link from a connected BLE device link where supported. Preserve both port and link identity for note ownership. Do not key note ownership only by `PORT_BLE` if BLE central mode permits both links.
+
+Unlike the USB/TRS producer paths, the BLE receive-to-ring function is called from the radio stack's `ble_poll` in the main-loop execution context in this pinned source. It is not evidence that an application callback runs in a radio ISR. The radio stack itself uses interrupts internally, but the application-facing MIDI enqueue functions shown here run from the poll.
 
 ### 5.4 Disconnect and resynchronization
 
