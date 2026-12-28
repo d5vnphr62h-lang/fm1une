@@ -50,10 +50,10 @@ Under the default fixed-region map, a plausible placement to test is:
 - Fm1FirmwareRuntime in ordinary .bss or .pool; its embedded 16 KiB buffer makes .pool a reasonable candidate.
 - YIN workspace in .pool via PLAT_POOL, because it is a large persistent work array and must not be on the callback stack.
 - Small control/configuration state in .bss.
-- DMA output buffer remains app-owned and must satisfy the BSP's ordinary-SRAM DMA address validation; do not move it to .pool without verifying that the DMA driver accepts that region.
+- DMA output buffer remains app-owned. The BSP's fm1_audio_buffer_valid() checks a DMA span against 0x01C00000..0x01C7FD50; the fixed-map .pool interval 0x01C20000..0x01C74000 lies inside that accepted address interval, subject to alignment, capacity and exact runtime validation.
 - USB ingress scratch remains platform-owned .pool memory when the USB route is enabled.
 
-This is a placement hypothesis, not a confirmed linker result. The app must not place a DMA buffer into a region that fm1_audio_buffer_valid() rejects. The BSP check shown in fm1_audio.h accepts the ordinary SRAM range 0x01C00000..0x01C7FD50, not the separate POOL range at 0x01C20000? The POOL address range is inside the same broad SRAM address span only in some layouts, but the fixed linker map's POOL region begins at 0x01C20000 and extends to 0x01C74000; therefore address validation must be interpreted against the exact compiled address map and checked with a target test. Do not assume .pool is DMA-compatible solely because it is SRAM-mapped.
+This is a placement hypothesis, not a confirmed linker result. The fixed-map POOL interval 0x01C20000..0x01C74000 is numerically contained in the DMA validation interval 0x01C00000..0x01C7FD50. Therefore .pool addresses are not rejected by the source-level range check alone. Actual DMA use still requires a correctly aligned buffer, sufficient capacity, a successful fm1_audio_buffer_valid() result in the exact target build, and the target memory-region contract.
 
 ## 5. RAM-resident audio code constraint
 
