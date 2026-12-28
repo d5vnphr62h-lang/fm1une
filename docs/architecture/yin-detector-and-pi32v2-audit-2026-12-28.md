@@ -689,3 +689,235 @@ Until these decisions are approved, the table above is a proposed test contract,
 - No hardware, license or release state changed.
 - The owner-approved direct Option B baseline remains unchanged.
 - PR #54 remains a separate decimated candidate.
+
+
+## 14. DSP state recovery — source audit and answers to Claude question set
+
+Date: 2026-12-28  
+Status: **SOURCE AUDIT / DESIGN RECOMMENDATIONS. No implementation approval.**  
+Candidate: PR #54 HEAD `314686c12b51a46fef72e20b38cf05e47268963f`.
+
+### 14.1 Executive conclusion
+
+The active WebPlayer has component-level reset operations and uses some of them on bypass and repeated-unvoiced transitions. It does **not** implement a unified input-discontinuity recovery transaction. In particular, the missing-input branch returns silence without invalidating the analysis ring/window or resetting the pitch guard, pitch slew, dynamics, EQ or pitch-shifter state. The analysis buffer and hop counters therefore survive an input absence; after input resumes, a later analysis frame can contain pre-gap and post-gap samples. This is a concrete stale-window risk.
+
+The portable firmware runtime is a host-buildable collection of separately callable DSP components. It has no demonstrated end-to-end audio callback and no selective recovery API coordinating its mutable state. Calling `fm1_fw_runtime_init()` would clear the whole runtime, including sequence state and configuration/state in unrelated components; it is not an acceptable implicit selective reset.
+
+No inspected source or test proves click-free recovery, target integration, hardware recovery or real-time deadline compliance.
+
+### 14.2 Candidate identity and evidence scope
+
+Exact candidate HEAD: `314686c12b51a46fef72e20b38cf05e47268963f`.
+
+Relevant source blobs are listed in §14's companion stand-alone Claude brief and were independently fetched at the candidate branch during this review. Principal files:
+- `web-player/worklet/fm1-media-processor.js` — active browser pipeline and missing-input branch.
+- `dsp-core/src/fm1_wasm.c` — static WASM state and exported reset wrappers.
+- `dsp-core/src/fm1_pitch.c`, `fm1_dynamics.c`, `fm1_eq.c`, `fm1_pitch_shifter.c` — component state transitions.
+- `firmware/portable/fm1_firmware_runtime.c/.h` — portable aggregate and wrappers.
+- `firmware/portable/fm1_audio_input.c/.h` — control-plane generation/drop counters.
+- `firmware/tests/test_fm1_firmware_runtime.c`, `dsp-core/tests/test_fm1_pitch.c`, `test_fm1_dynamics.c`, `test_fm1_eq.c`, `test_fm1_pitch_shifter.c` — existing host test scope.
+
+This section distinguishes **SOURCE-OBSERVED** behavior from **DERIVED** consequences and **PROPOSAL**. It does not claim that all test files have been rerun in this documentation turn.
+
+### 14.3 Call-path answers
+
+#### WebPlayer
+
+The source-observed active path is:
+
+`inputs[0]?.[0]`
+→ input dynamics
+→ mono analysis ring
+→ 4096-sample frame / 2048-sample hop
+→ active JS FIR decimation and YIN
+→ WASM pitch guard
+→ MIDI/target and sequence selection
+→ WASM pitch-ratio/slew
+→ WASM pitch shifter
+→ WASM EQ
+→ effects/output and record buses.
+
+Important branches:
+- If `input` is absent, `process()` fills available outputs with zero and returns immediately. It does not call `advanceSequence()`, dynamics, detector, guard, ratio, shifter or EQ. It does not clear `analysisBuffer`, reset `writeIndex`, `analysisSamples` or `samplesSinceAnalysis`, or reset feedback/effect state.
+- With a present input block, sequence advancement occurs using `input.length`, before processing samples. The sequence therefore advances on input frames, not on an independent wall clock.
+- Repeated unvoiced detector frames call guard update with zero. After more than three unvoiced frames, the Worklet sets `pitchRatioTarget = 1` and calls `resetPitch()`.
+- A bypass-state transition resets the pitch-shifter buffer and EQ filter histories and sets local pitch ratio/target to unity.
+- The per-block dynamics configure call is made with `enabled=0` during bypass and `enabled=1` otherwise. A dynamics enabled-state change resets envelopes/gains but does not reset high-pass input/output history.
+- EQ is configured and processed only while processing is enabled. The bypass transition's explicit EQ reset clears filter history.
+
+**Finding:** none of these branches is an all-component input-gap recovery path. In particular, the missing-input branch is a silence return, not a DSP-state reset.
+
+#### Portable firmware
+
+The portable runtime exposes separate calls for dynamics configure/process, direct and decimated pitch detection, pitch guard filter, MIDI quantization, pitch ratio/slew, pitch-shifter sample processing, and EQ configure/process. The inspected `Fm1FirmwareRuntime` groups sequence, scale context, slew, guard, shifter, dynamics and EQ.
+
+No inspected callsite connects the audio-input session abstraction to a window assembler, detector, guard, target, slew and shifter as one callback. The portable input module records session metadata and counters; it does not process PCM or invoke DSP reset functions.
+
+`fm1_fw_runtime_tick()` advances sequence state only when its caller supplies nonzero frames and a nonzero sample rate. Whether it is called during capture loss is an external caller policy, not specified by this portable module.
+
+### 14.4 State inventory and exact reset semantics
+
+| Component | Mutable runtime state | Reset/init effect | Configure effect and important limitation |
+|---|---|---|---|
+| Dynamics | HP previous input/output; gate envelope/gain; compressor envelope/gain | `fm1_dynamics_reset` clears HP history and restores envelopes/gains to neutral values. Init clears full struct and sets gains to 1. | First configure or sample-rate change resets all dynamic state. Enabled toggle resets envelopes/gains only. Same-rate parameter changes preserve HP and envelope history. |
+| EQ | Four bands × x1/x2/y1/y2 plus coefficients | `fm1_eq_reset` clears only x/y histories; coefficients and sample rate remain. Init clears the struct. | First configure or sample-rate change resets histories. Same-rate coefficient changes preserve filter histories. |
+| Pitch guard | voiced; jump confirmations; last Hz; candidate Hz; enter/exit confidence; max jump ratio | `fm1_pitch_guard_init` clears tracking state and restores thresholds. No separate portable runtime reset wrapper; full runtime init calls guard init. | Filter releases state on invalid/low-confidence input. A large jump may return the old last Hz for up to confirmation frames. |
+| Pitch slew | current semitones; target semitones; initialized | No dedicated C reset API in `fm1_pitch.h`. Zero-initialized state starts at unity. WASM reset explicitly zeros current/target and clears initialized. | Each update smooths current toward target. Resetting the guard does not reset slew. |
+| Pitch shifter | delay buffer[4096]; sample rate; buffer length; delay span; minimum delay; write index; phase; initialized | Reset clears buffer, write index and phase, preserving configured lengths/rates. Init clears the whole struct and configures delay geometry. | Runtime wrapper initializes if absent or sample rate changes. This is not a coordinated reset of guard/slew/dynamics/EQ. |
+| Analysis/window | Worklet ring (8192 floats), analysis frame (4096), decimated frame (2048), write index, analysis sample count, samples-since-hop | No explicit input-discontinuity reset call observed in missing-input branch. | Ring is continuously overwritten only when input exists; pre-gap history can remain available after resume. |
+| Sequence | running/index/elapsed samples/last note/target/rest/effect/retune | Explicit stop clears sequence progress/target state; no gap-specific reset. | Worklet advances by input block length; portable runtime advances by externally supplied frames. |
+
+#### WASM versus portable C pitch-slew reset
+
+`fm1_wasm_pitch_ratio_reset()` writes:
+- `pitch_state.current_semitones = 0`;
+- `pitch_state.target_semitones = 0`;
+- `pitch_state.initialized = 0`.
+
+These are exactly the three fields in `Fm1PitchSlew`. The update path calls the same `fm1_pitch_slew_note_ratio()` implementation used by portable C. Therefore the WASM reset's **field-level semantics** match a zero-initialized `Fm1PitchSlew` object. There is no exported wrapper for a caller-owned portable runtime's `pitch_slew`; the portable equivalent would be an explicit selective state reset or safe zero initialization under its owner.
+
+This proves only pitch-slew state equivalence. It does not reset pitch guard, pitch shifter, detector history, dynamics, EQ or sequence.
+
+### 14.5 Input discontinuity and stale-state findings
+
+The portable input abstraction:
+- increments generation and discontinuity count on source/format change;
+- increments generation and discontinuity count on stop from STREAMING;
+- increments both on explicit `mark_discontinuity()`;
+- increments only `dropped_blocks` on `mark_drop()`;
+- publishes snapshots containing source/state/format/generation, not per-block sequence or drop identity.
+
+The control object is explicitly not thread-safe; its header requires serialized control-plane mutation and immutable snapshots for realtime use.
+
+The WebPlayer Worklet has no corresponding generation token on each PCM block. The absent-input branch does not invalidate its ring or hop counters. Consequently:
+1. a gap is not represented as a new analysis generation in the Worklet;
+2. pre-gap samples can remain in the circular buffer;
+3. the next estimate can be scheduled using the pre-gap hop counter;
+4. an analysis frame can combine samples from before and after the gap;
+5. the old pitch guard and slew state can remain active until later detector logic changes them.
+
+These are source-based consequences. Whether a particular gap produces an audible pitch error depends on timing and signal; that requires tests.
+
+### 14.6 Output behavior and click/transient risk
+
+There is no single output policy for a declared discontinuity in the current portable runtime.
+
+- Worklet missing-input path: output and record buses are filled with silence for that block. It does not explicitly set the correction ratio to unity or reset the shifter; shifter state simply is not advanced while the early return occurs.
+- Worklet unvoiced path: after more than three unvoiced analysis frames, ratio target is set to unity and pitch-slew is reset. This is not an immediate buffer reset.
+- Worklet bypass transition: shifter buffer and EQ histories are reset; ratio/target become unity.
+- Portable runtime: pitch ratio is whatever the caller last obtained or supplies; pitch-shifter processing is a separate call. No discontinuity policy is encoded.
+
+Resetting at arbitrary nonzero signal phase is not proven click-free:
+- dynamics reset changes HP/envelope memory and can change the next output trajectory;
+- EQ reset discards biquad history while retaining coefficients, changing the filter's transient response;
+- shifter reset discards delayed samples and phase; at non-unity ratio its first output samples may be materially different from uninterrupted processing;
+- setting ratio to unity avoids continued pitch displacement but does not itself guarantee phase-continuous transition from an active delay-line trajectory.
+
+**PROPOSAL:** separate *state invalidation* from *audible transition*. On discontinuity, invalidate analysis/estimate/guard/slew so stale correction cannot be authorized. Then use an explicitly specified safe-output transition (for example a bounded ramp toward unity or a short controlled mute/bypass), reset/prime state while output is safely controlled, and only re-enable correction after a complete fresh frame from the new generation passes detector and guard. This is a design option, not an existing behavior or measured click-free guarantee.
+
+### 14.7 Dynamics and EQ recovery policy — recommendation for owner review
+
+A one-block dropout, a long capture stop, a source change and a sample-rate change should not automatically be treated as identical events.
+
+Recommended policy shape:
+- **Any continuity break:** invalidate analysis window, pending estimate, guard candidate and old correction target. Never combine pre-gap and post-gap PCM.
+- **Short declared gap with same source/rate:** reset or explicitly re-prime input dynamics filter/envelope state under a documented transition; do not silently carry detector state. Whether EQ/shifter history is retained during a very short gap is a separate output-continuity choice and must be measured.
+- **Stop/start or source change:** new generation; clear detector/window and pitch tracking; reinitialize/reset dynamics and any source-dependent filter state; keep user parameters and static EQ coefficients/configuration, but clear EQ history at a controlled output boundary.
+- **Sample-rate change:** rebuild rate-dependent coefficients and shifter geometry; invalidate all frame, detector, guard, slew and filter histories associated with the previous rate.
+- **Bypass:** preserve user parameter values. Reset or safely transition effect histories as current UI semantics require; do not treat bypass as proof of input-session recovery.
+
+No blanket recommendation to reset the entire runtime. Sequence configuration, scale, user parameters and transport intent should be separate from transient audio/DSP history.
+
+### 14.8 Sequence behavior
+
+In the Worklet, `advanceSequence(input.length)` is called only after a valid input channel is obtained. Missing input returns before sequence advancement. Thus sequence progress pauses while the Worklet receives no input channel. If input is present but contains silence, sequence continues advancing.
+
+In portable firmware, `fm1_fw_runtime_tick()` advances by caller-supplied frames; no audio-input generation is passed to it. It may pause or continue depending on its caller.
+
+**Conclusion:** Worklet pause-on-missing-input is observed behavior, not an explicit cross-platform sequence contract. Owner decision required: pause with capture timeline, continue on independent clock, stop, or retain step but invalidate its pitch target. Do not silently force portable firmware to one behavior before this is decided.
+
+### 14.9 Existing test coverage versus missing recovery tests
+
+Existing host tests cover component behavior, not end-to-end discontinuity recovery:
+- pitch tests exercise guard entry/exit, jump confirmation and slew convergence; no demonstrated full session-generation recovery.
+- dynamics tests exercise filter/gate/compressor behavior and reset to isolate non-finite-input assertions; they do not prove gap recovery or click-free reset.
+- EQ tests exercise filter response and reset between measurement cases; they do not prove discontinuity recovery.
+- shifter tests exercise unity, octave shift, finite output and reset determinism; they do not measure transient/click behavior when reset during active correction.
+- runtime test exercises sequence ticking and individual DSP wrappers; no audio-session-to-runtime recovery orchestration is tested.
+- No inspected test proves that pre-gap PCM, guard history, slew target or shifter buffer cannot affect a post-generation frame.
+
+The known PR #54 CI success is evidence for its named workflows on that exact SHA, not a recovery-specific test result. Recovery behavior remains **UNVERIFIED** until dedicated tests exist and run on an identified candidate.
+
+### 14.10 Proposed recovery test matrix
+
+| ID | Test | Host-observable pass criterion | Higher-level evidence |
+|---|---|---|---|
+| REC-01 | One lost block while voiced | Generation/gap event; no emitted frame spans gap; guard/target invalidated | Target adapter |
+| REC-02 | Multiple lost blocks | Same invariant; no stale correction held indefinitely | Target + sustained run |
+| REC-03 | Stop/start with partial window | Partial ring logically invalid; fresh full frame required | Target |
+| REC-04 | Source change | Old-generation blocks rejected; new source starts with fresh state | Hardware source path |
+| REC-05 | Sample-rate change | New coefficients/geometry; no old-rate state reused | Target build + hardware |
+| REC-06 | Silence → voiced recovery | No estimate/correction until a full fresh valid frame and guard acceptance | Host + recorded vocals |
+| REC-07 | Large pitch jump across gap | Pre-gap last_hz cannot suppress/authorize post-gap candidate | Host |
+| REC-08 | Reset while shifter active | Defined safe transition; bounded discontinuity metric; no stale delay samples | Audio capture/hardware |
+| REC-09 | EQ reset with nonzero history | Defined output transient bound; coefficients preserved as specified | Host audio metric + listening |
+| REC-10 | Dynamics reset with nonzero HP/envelopes | Defined peak/RMS transient and recovery time | Host audio metric + listening |
+| REC-11 | Sequence during input loss | Behavior matches owner-approved pause/continue/stop contract | Host + platform clock |
+| REC-12 | Cross-generation contamination | Poison pre-gap samples/state; prove none affects first accepted post-gap frame/output | Host + target |
+| REC-13 | Drop counter versus continuity | Drop must trigger or be paired with explicit gap/generation event | Host |
+| REC-14 | Repeated stop/start and format churn | No stale buffers, races, allocation or unbounded reset work | Target stress |
+| REC-15 | Sustained recovery stress | Callback deadline margin and WCET remain bounded | Target hardware only |
+
+For REC-08 through REC-10, measure peak sample discontinuity, short-window RMS envelope, DC offset, settling time and, where possible, a click/transient metric. Listening is useful but does not replace captured measurements. For target claims, retain board revision, SDK/ABI, linker map, buffer placement, callback period and WCET/deadline margin.
+
+### 14.11 Proposed recovery sequence
+
+**PROPOSAL — not implemented:**
+
+1. Detect a generation change, missing block, drop, sequence error or format mismatch before appending samples.
+2. Reject the discontinuous block and stop adding samples to the old window.
+3. Invalidate the old window/hop counters, pitch estimate, pending target and guard candidate.
+4. Move audible correction toward an owner-approved safe state (bounded unity ramp or controlled mute/bypass); do not assume resetting DSP memory itself is click-free.
+5. Reset pitch slew and choose an explicit shifter policy; reset/prime shifter only at a safe output boundary.
+6. Reset dynamics state when its input continuity is broken; preserve parameter values. Reconfigure on rate change.
+7. Clear EQ history at a controlled boundary while preserving/recomputing coefficients according to the new sample rate and user parameters.
+8. Preserve sequence configuration and transport state, but apply the owner-approved pause/continue/stop policy and invalidate any stale note target if required.
+9. Publish recovery diagnostics (old/new generation, cause, dropped sequence, selected profile).
+10. Re-prime from new-generation PCM only. No correction update until one complete valid frame has passed the selected detector and guard.
+11. Ramp back into correction according to the approved transition contract.
+
+### 14.12 Owner decisions still required
+
+1. Does every dropped block force a new generation, or is a bounded gap policy permitted?
+2. What is the safe output during DISCONTINUITY/RECOVERY: ramp to unity, controlled mute/bypass, or another defined behavior?
+3. Should shifter state be reset while muted, drained, or transitioned through unity? What transient bound is acceptable?
+4. Reset dynamics on every gap, or only on longer gaps/source/rate changes? Define the gap boundary in samples/time.
+5. Reset EQ history on every gap or preserve it for bounded short gaps? Define output transient criteria.
+6. Sequence behavior on input loss: pause, continue on independent clock, stop, or hold step while invalidating target?
+7. Does bypass preserve transport and user settings while resetting only effect history?
+8. Who owns the atomic generation transition and all mutable DSP state in the future firmware callback?
+9. Is recovery required to be bit-identical between WebPlayer and portable firmware, or only behaviorally equivalent under a shared contract?
+
+### 14.13 Evidence ledger
+
+| Claim | Evidence class | Boundary |
+|---|---|---|
+| Worklet missing-input branch outputs silence and returns without clearing analysis ring/hop counters | SOURCE-OBSERVED | Exact PR #54 Worklet source |
+| Worklet sequence advances only when an input channel exists | SOURCE-OBSERVED | Exact Worklet call order |
+| WASM pitch-slew reset clears the three Fm1PitchSlew fields | SOURCE-OBSERVED | Exact WASM wrapper and C struct |
+| Dynamics enabled toggle resets envelopes but not HP history | SOURCE-OBSERVED | Exact C implementation |
+| EQ reset clears x/y histories but preserves coefficients | SOURCE-OBSERVED | Exact C implementation |
+| Shifter reset clears buffer/index/phase | SOURCE-OBSERVED | Exact C implementation |
+| A resumed analysis can combine pre-gap and post-gap samples | DERIVED | Worklet ring persists and no generation invalidation is present |
+| A reset during non-unity shift may cause a transient | DERIVED / UNVERIFIED magnitude | Algorithmic state discontinuity; requires captured audio |
+| Existing host tests do not prove end-to-end gap recovery | SOURCE-OBSERVED | Inspected test scope |
+| Recovery can be click-free on FM-1 | HARDWARE-PENDING | No target/hardware measurement |
+| Complete portable firmware recovery orchestration exists | UNVERIFIED / not found in inspected sources | No callsite/API found; vendor target remains absent |
+
+### 14.14 Guardrails
+
+- No production code, existing tests, firmware, PR metadata or hardware changed.
+- No merge, flash, release or license change.
+- No recovery design is promoted to production acceptance criteria by this audit.
+- DIRECT_OPTION_B remains the owner-approved baseline; PR #54 remains a separate decimated candidate.
+- Project-specific recovery details stay in FM1UNE documentation. Only generic transport/session-generation conventions should be considered for `fm1-interop-specs`.
