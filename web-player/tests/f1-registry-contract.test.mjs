@@ -99,10 +99,10 @@ test('all numeric parameter ranges and defaults match hidden UI controls and run
 test('MIDI CC map matches registry and runtime implementation', () => {
   const match = app.match(/const CC = \\{([^}]+)\\};/);
   assert.ok(match, 'missing runtime CC map');
-  const actual = Object.fromEntries([...match[1].matchAll(/(\\w+):(\\d+)/g)].map((m) => [m[1], Number(m[2])]));
+  const actual = Object.fromEntries([...match[1].matchAll(/(\w+):(\d+)/g)].map((m) => [m[1], Number(m[2])]));
   assert.deepEqual(actual, registry.midi.cc);
-  assert.match(app, /if\\(channel!==MIDI_CHANNEL\\)return/);
-  assert.match(app, /midiOutput=outputs\\[0\\]\\|\\|null/);
+  assert.match(app, /if\(channel!==MIDI_CHANNEL\)return/);
+  assert.match(app, /midiOutput=outputs\[0\]\|\|null/);
 });
 
 test('physical control registry covers every visible hardware control and all 27 keys', () => {
@@ -118,7 +118,7 @@ test('physical control registry covers every visible hardware control and all 27
   for (const id of ['FX','SEL','ENV','LFO','EDIT','GLO','HOME','ARP','SEQ']) {
     assert.ok([...controls.values()].some((c) => c.browser_mapping === (id === 'SEL' ? 'PITCH' : id === 'LFO' ? 'ECHO' : id === 'EDIT' ? 'EQ' : id === 'GLO' ? 'MIDI' : id)), `missing page control mapping ${id}`);
   }
-  assert.equal((app.match(/const WHITE = \\[/)?.[0] ? [...app.match(/const WHITE = \[(.*?)\];/s)[1].matchAll(/\d+/g)].length : 0), 16);
+  assert.equal((app.match(/const WHITE = \[/)?.[0] ? [...app.match(/const WHITE = \[(.*?)\];/s)[1].matchAll(/\d+/g)].length : 0), 16);
   assert.equal([...app.match(/const BLACK = \[(.*?)\];/s)[1].matchAll(/\[\d+,/g)].length, 11);
   for (const control of controls.values()) {
     assert.ok(control.status, `${control.id} has no status`);
