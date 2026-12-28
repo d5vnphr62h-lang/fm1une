@@ -1,0 +1,36 @@
+name: FM1 F1 Registry Contract
+
+on:
+  push:
+    branches:
+      - docs/fm1-verification-method-f0-f1-2026-12-27
+    paths:
+      - 'web-player/index.html'
+      - 'web-player/app.js'
+      - 'web-player/tests/f1-registry-contract.test.mjs'
+      - 'docs/architecture/fm1-f1-feature-registry-2026-12-28.json'
+      - '.github/workflows/f1-registry-contract.yml'
+  pull_request:
+    branches:
+      - architecture/firmware-first-feature-parity-2026-12-20
+    paths:
+      - 'web-player/index.html'
+      - 'web-player/app.js'
+      - 'web-player/tests/f1-registry-contract.test.mjs'
+      - 'docs/architecture/fm1-f1-feature-registry-2026-12-28.json'
+
+permissions:
+  contents: read
+
+jobs:
+  registry-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify F1 registry against WebPlayer source
+        run: node --test web-player/tests/f1-registry-contract.test.mjs
