@@ -957,6 +957,41 @@ A CI run is **CI-PROVEN only for the exact commit and named workflow/test set ac
 **Stop gates:** do not proceed from step 1 without owner decisions; do not claim portable end-to-end integration before step 4 and its host tests; do not claim target readiness before step 6; do not claim hardware behavior before step 7. These steps do not authorize a merge, firmware flash, release, license change or modification of another project.
 
 
+
+### 14.16 Test execution layers and observable pass criteria
+
+The following is an execution plan, not a claim that these tests already exist. “Host first” means a deterministic native C/JS test can validate the contract without a physical FM-1. It does not establish target timing or hardware behavior.
+
+| REC | First executable layer | Required observables and pass evidence | Higher layer still required |
+|---|---|---|---|
+| REC-01 one lost block while voiced | Host C + Worklet harness | Block sequence/generation; accepted frame generation; window fill/hop counters; guard voiced/last/candidate fields; slew current/target; output ratio. No frame or estimate may consume samples across the declared gap. | Target callback integration |
+| REC-02 multiple lost blocks | Host C + Worklet harness | Same state as REC-01 plus gap duration and proof stale correction is not held indefinitely. | Target sustained run |
+| REC-03 stop/start with partial window | Host C + Worklet harness | Pre-stop fill count and ring poison pattern; post-start fill count; first accepted frame contains only new-session samples. | Target buffer ownership |
+| REC-04 source change | Host input abstraction + orchestration harness | Old/new source IDs and generations; old-generation block rejection; fresh-window priming. Existing input test covers metadata transitions only, not DSP integration. | Physical source switch and capture path |
+| REC-05 sample-rate change | Host DSP + orchestration harness | Old/new rate; coefficient and shifter geometry identity; reset histories; no previous-rate samples/state used. | Verified vendor target build and hardware rate change |
+| REC-06 silence → voiced | Host deterministic PCM replay | No accepted pitch/ratio until complete fresh frame; voiced decision, confidence, guard output and ratio recorded. | Recorded real vocals; hardware latency |
+| REC-07 large pitch jump across gap | Host C + Worklet harness | Pre-gap last/candidate Hz poisoned to old pitch; post-gap candidate/confirmation sequence; prove old guard history cannot suppress or authorize new pitch. | Target numeric parity |
+| REC-08 shifter reset during active correction | Host captured-sample test | Pre/post ratio; delay buffer/write index/phase; peak sample delta; short-window RMS; DC offset; settling time; stale-buffer poison test. | Physical listening/capture and approved transient bound |
+| REC-09 EQ reset with nonzero history | Host captured-sample test | Biquad x/y histories before/after; coefficients unchanged unless rate changes; peak delta, RMS envelope, DC offset and settling time. | Physical audio-path validation |
+| REC-10 dynamics reset with nonzero state | Host captured-sample test | HP x/y memory, gate/compressor envelopes and gains; parameter preservation; peak delta, RMS envelope and settling time. | Physical audio-path validation |
+| REC-11 sequence during input loss | Host runtime/Worklet harness with explicit fake clock | Running flag, step index, elapsed samples, last note/target/rest; verify exactly the owner-approved pause/continue/stop behavior. | Target clock source and hardware control |
+| REC-12 cross-generation contamination | Host C + Worklet harness | Poison all pre-gap PCM, ring, estimate, guard, slew and shifter history with distinctive sentinels; assert none affects first accepted post-gap frame/output. | Target memory/ownership validation |
+| REC-13 drop counter versus continuity | Host input abstraction + orchestration harness | dropped_blocks, generation, discontinuity count and block sequence; every drop must cause a gap transition or satisfy a separately approved bounded-gap contract. | Target transport/drop source |
+| REC-14 repeated stop/start and format churn | Host stress harness first | Generation monotonicity; no stale window; no concurrent mutable-state access; no allocation in callback path; bounded reset work. Host race instrumentation is useful but cannot prove target scheduling. | Target concurrency/stress run |
+| REC-15 sustained recovery stress | Not meaningfully provable on host | Host may measure algorithmic operation counts, but callback deadline margin and target WCET require target clock, memory and compiler. | Vendor target build and physical FM-1 only |
+| REC-16 prolonged unvoiced interval | Host deterministic PCM replay | Repeated unvoiced frames; guard release; last/candidate Hz; slew state; ratio; no stale correction during silence; fresh full-frame acceptance on later voice. | Recorded vocals and hardware transition |
+
+#### Evidence boundaries for the current scaffold
+
+- The current Makefile includes native tests for pitch, pitch shifter, dynamics, EQ, sequence, WASM ABI, firmware runtime, audio input and pitch detection. This is a useful host test base, but none of those listed test targets is an end-to-end recovery coordinator test.
+- firmware/tests/test_fm1_audio_input.c can prove control-plane generation/counter semantics on host. It cannot prove that PCM windows or DSP state are invalidated because no such call path is connected in the inspected source.
+- firmware/tests/test_fm1_firmware_runtime.c can prove individual portable runtime wrappers and sequence ticking. It cannot prove recovery orchestration or target callback behavior.
+- DSP component tests can prove deterministic reset and processing semantics at host level. Captured-sample transient tests can quantify host algorithm output, but they do not prove the physical DAC/codec, output buffering or acoustic click behavior.
+- The firmware README states that no vendor FM-1 target, hardware HAL or flashable image exists in this scaffold. Therefore target-build and hardware columns are currently blocked by missing platform facts/toolchain integration, not merely by missing test cases.
+
+**Required run report:** for every REC ID, record NOT IMPLEMENTED, NOT RUN, PASS or FAIL; never collapse these states. For a PASS, include exact candidate commit, source/test blob SHAs, fixture SHA-256, toolchain/build flags, raw measurement artifact hashes and measured values. If a layer is blocked, state the missing prerequisite rather than marking it PASS.
+
+
 ### 14.14 Guardrails
 
 - No production code, existing tests, firmware, PR metadata or hardware changed.
