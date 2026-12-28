@@ -1,0 +1,696 @@
+{
+  "schema_version": "1.0.0",
+  "inventory_id": "fm1une-f1-feature-registry-2026-12-28",
+  "candidate": {
+    "repository": "d5vnphr62h-lang/fm1une",
+    "pull_request": 61,
+    "branch": "docs/fm1-verification-method-f0-f1-2026-12-27",
+    "head": "1f56d2be730931fbf9705902afa5e2cde8feecd7"
+  },
+  "status_vocabulary": [
+    "IMPLEMENTED",
+    "PARTIAL",
+    "HOST_ONLY",
+    "NOT_IMPLEMENTED",
+    "BLOCKED",
+    "HARDWARE_PENDING"
+  ],
+  "evidence_policy": "Source/UI presence is not proof of portable firmware integration or physical FM-1 behavior. Keep the three evidence domains separate.",
+  "pages": [
+    {
+      "id": "HOME",
+      "label": "HOME",
+      "button": "HOME",
+      "knobs": [
+        "inputGain",
+        "outputLevel",
+        "retune",
+        "flex"
+      ],
+      "status": "PARTIAL"
+    },
+    {
+      "id": "PITCH",
+      "label": "PITCH",
+      "button": "SEL",
+      "knobs": [
+        "retune",
+        "flex",
+        "humanize",
+        "vibrato"
+      ],
+      "status": "PARTIAL"
+    },
+    {
+      "id": "INPUT",
+      "label": "INPUT",
+      "button": null,
+      "knobs": [
+        "inputGain",
+        "outputLevel",
+        "inputGain",
+        "outputLevel"
+      ],
+      "status": "PARTIAL",
+      "note": "No dedicated page button; source/device controls are in the media strip."
+    },
+    {
+      "id": "ENV",
+      "label": "ENV",
+      "button": "ENV",
+      "knobs": [
+        "gateThreshold",
+        "compThreshold",
+        "compRatio",
+        "compMakeup"
+      ],
+      "status": "PARTIAL"
+    },
+    {
+      "id": "EQ",
+      "label": "EQ",
+      "button": "EDIT",
+      "knobs": [
+        "eqHighpass",
+        "eqLowMid",
+        "eqPresence",
+        "eqAir"
+      ],
+      "status": "PARTIAL"
+    },
+    {
+      "id": "FX",
+      "label": "FX",
+      "button": "FX",
+      "knobs": [
+        "outputLevel",
+        "retune",
+        "vibrato",
+        "humanize"
+      ],
+      "status": "PARTIAL",
+      "note": "Reuses existing controls; no dedicated full FX parameter bank."
+    },
+    {
+      "id": "ECHO",
+      "label": "ECHO",
+      "button": "LFO",
+      "knobs": [
+        "outputLevel",
+        "vibrato",
+        "humanize",
+        "retune"
+      ],
+      "status": "PARTIAL",
+      "note": "Reuses existing controls; no dedicated delay/echo engine parameters established."
+    },
+    {
+      "id": "SCALE",
+      "label": "SCALE",
+      "button": null,
+      "knobs": [
+        "root",
+        "scale",
+        "retune",
+        "flex"
+      ],
+      "status": "PARTIAL",
+      "note": "Key/scale selectors are in media strip; no dedicated page button."
+    },
+    {
+      "id": "MIDI",
+      "label": "MIDI",
+      "button": "GLO",
+      "knobs": [
+        "inputGain",
+        "outputLevel",
+        "retune",
+        "vibrato"
+      ],
+      "status": "PARTIAL",
+      "note": "No independent MIDI endpoint selectors or MIDI-specific parameter bank."
+    },
+    {
+      "id": "ARP",
+      "label": "ARP",
+      "button": "ARP",
+      "knobs": [
+        "retune",
+        "flex",
+        "humanize",
+        "vibrato"
+      ],
+      "status": "NOT_IMPLEMENTED",
+      "note": "UI explicitly displays NOT IMPLEMENTED YET."
+    },
+    {
+      "id": "SEQ",
+      "label": "SEQ",
+      "button": "SEQ",
+      "knobs": [
+        "seqBpm",
+        "seqSwing",
+        "seqLength",
+        "seqLoop"
+      ],
+      "status": "PARTIAL",
+      "note": "Fixed in-source step array; FX punch markers are metadata only."
+    }
+  ],
+  "parameters": [
+    {
+      "id": "root",
+      "label": "Key root",
+      "unit": "semitone class",
+      "min": 0,
+      "max": 11,
+      "default": 0,
+      "ui_route": "SCALE",
+      "webplayer_status": "HOST_ONLY",
+      "portable_firmware_status": "PORTABLE_CORE_API_PRESENT",
+      "physical_fm1_status": "HARDWARE_PENDING",
+      "validation": "Not yet F1-frozen; exact feature tests and physical mapping remain required."
+    },
+    {
+      "id": "scale",
+      "label": "Scale selection",
+      "unit": "enum",
+      "min": 0,
+      "max": 2,
+      "default": 0,
+      "ui_route": "SCALE",
+      "webplayer_status": "PARTIAL",
+      "portable_firmware_status": "PORTABLE_CORE_API_PRESENT",
+      "physical_fm1_status": "HARDWARE_PENDING",
+      "validation": "Not yet F1-frozen; exact feature tests and physical mapping remain required."
+    },
+    {
+      "id": "retune",
+      "label": "Retune amount/speed",
+      "unit": "0–127",
+      "min": 0,
+      "max": 127,
+      "default": 24,
+      "ui_route": "HOME/PITCH/SCALE/FX/ECHO/MIDI/ARP",
+      "webplayer_status": "PARTIAL",
+      "portable_firmware_status": "PORTABLE_CORE_API_PRESENT",
+      "physical_fm1_status": "HARDWARE_PENDING",
+      "validation": "Not yet F1-frozen; exact feature tests and physical mapping remain required."
+    },
+    {
+      "id": "flex",
+      "label": "Flex/deadband",
+      "unit": "0–127",
+      "min": 0,
+      "max": 127,
+      "default": 48,
+      "ui_route": "HOME/PITCH/SCALE/ARP",
+      "webplayer_status": "PARTIAL",
+      "portable_firmware_status": "PORTABLE_CORE_API_PRESENT",
+      "physical_fm1_status": "HARDWARE_PENDING",
+      "validation": "Not yet F1-frozen; exact feature tests and physical mapping remain required."
+    },
+    {
+      "id": "humanize",
+      "label": "Humanize",
+      "unit": "0–127",
+      "min": 0,
+      "max": 127,
+      "default": 12,
+      "ui_route": "PITCH/FX/ECHO/ARP",
+      "webplayer_status": "HOST_ONLY",
+      "portable_firmware_status": "NOT_ESTABLISHED",
+      "physical_fm1_status": "HARDWARE_PENDING",
+      "validation": "Not yet F1-frozen; exact feature tests and physical mapping remain required."
+    },
+    {
+      "id": "vibrato",
+      "label": "Vibrato",
+      "unit": "0–127",
+      "min": 0,
+      "max": 127,
+      "default": 0,
+      "ui_route": "PITCH/FX/ECHO/MIDI/ARP",
+      "webplayer_status": "HOST_ONLY",
+      "portable_firmware_status": "NOT_ESTABLISHED",
+      "physical_fm1_status": "HARDWARE_PENDING",
+      "validation": "Not yet F1-frozen; exact feature tests and physical mapping remain required."
+    },
+    {
+      "id": "inputGain",
+      "label": "Input gain",
+      "unit": "0–127",
+      "min": 0,
+      "max": 127,
+      "default": 96,
+      "ui_route": "HOME/INPUT/MIDI",
+      "webplayer_status": "PARTIAL",
+      "portable_firmware_status": "PORTABLE_CORE_API_PRESENT",
+      "physical_fm1_status": "HARDWARE_PENDING",
+      "validation": "Not yet F1-frozen; exact feature tests and physical mapping remain required."
+    },
+    {
+      "id": "outputLevel",
+      "label": "Output level",
+      "unit": "0–127",
+      "min": 0,
+      "max": 127,
+      "default": 100,
+      "ui_route": "HOME/INPUT/FX/ECHO/MIDI",
+      "webplayer_status": "PARTIAL",
+      "portable_firmware_status": "NOT_ESTABLISHED",
+      "physical_fm1_status": "HARDWARE_PENDING",
+      "validation": "Not yet F1-frozen; exact feature tests and physical mapping remain required."
+    },
+    {
+      "id": "gateThreshold",
+      "label": "Gate threshold",
+      "unit": "0–127",
+      "min": 0,
+      "max": 127,
+      "default": 24,
+      "ui_route": "ENV",
+      "webplayer_status": "PARTIAL",
+      "portable_firmware_status": "PORTABLE_CORE_API_PRESENT",
+      "physical_fm1_status": "HARDWARE_PENDING",
+      "validation": "Not yet F1-frozen; exact feature tests and physical mapping remain required."
+    },
+    {
+      "id": "compThreshold",
+      "label": "Compressor threshold",
+      "unit": "0–127",
+      "min": 0,
+      "max": 127,
+      "default": 76,
+      "ui_route": "ENV",
+      "webplayer_status": "PARTIAL",
+      "portable_firmware_status": "PORTABLE_CORE_API_PRESENT",
+      "physical_fm1_status": "HARDWARE_PENDING",
+      "validation": "Not yet F1-frozen; exact feature tests and physical mapping remain required."
+    },
+    {
+      "id": "compRatio",
+      "label": "Compressor ratio",
+      "unit": "0–127",
+      "min": 0,
+      "max": 127,
+      "default": 24,
+      "ui_route": "ENV",
+      "webplayer_status": "PARTIAL",
+      "portable_firmware_status": "PORTABLE_CORE_API_PRESENT",
+      "physical_fm1_status": "HARDWARE_PENDING",
+      "validation": "Not yet F1-frozen; exact feature tests and physical mapping remain required."
+    },
+    {
+      "id": "compMakeup",
+      "label": "Compressor makeup",
+      "unit": "0–127",
+      "min": 0,
+      "max": 127,
+      "default": 0,
+      "ui_route": "ENV",
+      "webplayer_status": "PARTIAL",
+      "portable_firmware_status": "PORTABLE_CORE_API_PRESENT",
+      "physical_fm1_status": "HARDWARE_PENDING",
+      "validation": "Not yet F1-frozen; exact feature tests and physical mapping remain required."
+    },
+    {
+      "id": "eqHighpass",
+      "label": "EQ high-pass",
+      "unit": "0–127",
+      "min": 0,
+      "max": 127,
+      "default": 24,
+      "ui_route": "EQ",
+      "webplayer_status": "PARTIAL",
+      "portable_firmware_status": "PORTABLE_CORE_API_PRESENT",
+      "physical_fm1_status": "HARDWARE_PENDING",
+      "validation": "Not yet F1-frozen; exact feature tests and physical mapping remain required."
+    },
+    {
+      "id": "eqLowMid",
+      "label": "EQ low-mid",
+      "unit": "0–127",
+      "min": 0,
+      "max": 127,
+      "default": 64,
+      "ui_route": "EQ",
+      "webplayer_status": "PARTIAL",
+      "portable_firmware_status": "PORTABLE_CORE_API_PRESENT",
+      "physical_fm1_status": "HARDWARE_PENDING",
+      "validation": "Not yet F1-frozen; exact feature tests and physical mapping remain required."
+    },
+    {
+      "id": "eqPresence",
+      "label": "EQ presence",
+      "unit": "0–127",
+      "min": 0,
+      "max": 127,
+      "default": 64,
+      "ui_route": "EQ",
+      "webplayer_status": "PARTIAL",
+      "portable_firmware_status": "PORTABLE_CORE_API_PRESENT",
+      "physical_fm1_status": "HARDWARE_PENDING",
+      "validation": "Not yet F1-frozen; exact feature tests and physical mapping remain required."
+    },
+    {
+      "id": "eqAir",
+      "label": "EQ air shelf",
+      "unit": "0–127",
+      "min": 0,
+      "max": 127,
+      "default": 0,
+      "ui_route": "EQ",
+      "webplayer_status": "PARTIAL",
+      "portable_firmware_status": "PORTABLE_CORE_API_PRESENT",
+      "physical_fm1_status": "HARDWARE_PENDING",
+      "validation": "Not yet F1-frozen; exact feature tests and physical mapping remain required."
+    },
+    {
+      "id": "seqBpm",
+      "label": "Sequence tempo",
+      "unit": "UI 0–127; mapped 40–240 BPM",
+      "min": 0,
+      "max": 127,
+      "default": 50,
+      "ui_route": "SEQ",
+      "webplayer_status": "PARTIAL",
+      "portable_firmware_status": "NOT_ESTABLISHED",
+      "physical_fm1_status": "HARDWARE_PENDING",
+      "validation": "Not yet F1-frozen; exact feature tests and physical mapping remain required."
+    },
+    {
+      "id": "seqSwing",
+      "label": "Sequence swing",
+      "unit": "UI 0–127; mapped 0–0.75",
+      "min": 0,
+      "max": 127,
+      "default": 14,
+      "ui_route": "SEQ",
+      "webplayer_status": "PARTIAL",
+      "portable_firmware_status": "NOT_ESTABLISHED",
+      "physical_fm1_status": "HARDWARE_PENDING",
+      "validation": "Not yet F1-frozen; exact feature tests and physical mapping remain required."
+    },
+    {
+      "id": "seqLength",
+      "label": "Sequence length",
+      "unit": "UI 0–127; mapped 1–16 steps",
+      "min": 0,
+      "max": 127,
+      "default": 127,
+      "ui_route": "SEQ",
+      "webplayer_status": "PARTIAL",
+      "portable_firmware_status": "NOT_ESTABLISHED",
+      "physical_fm1_status": "HARDWARE_PENDING",
+      "validation": "Not yet F1-frozen; exact feature tests and physical mapping remain required."
+    },
+    {
+      "id": "seqLoop",
+      "label": "Sequence loop",
+      "unit": "UI 0–127; threshold 64",
+      "min": 0,
+      "max": 127,
+      "default": 127,
+      "ui_route": "SEQ",
+      "webplayer_status": "PARTIAL",
+      "portable_firmware_status": "NOT_ESTABLISHED",
+      "physical_fm1_status": "HARDWARE_PENDING",
+      "validation": "Not yet F1-frozen; exact feature tests and physical mapping remain required."
+    },
+    {
+      "id": "bypass",
+      "label": "DSP bypass",
+      "unit": "boolean",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "ui_route": "MEDIA STRIP",
+      "webplayer_status": "PARTIAL",
+      "portable_firmware_status": "NOT_ESTABLISHED",
+      "physical_fm1_status": "HARDWARE_PENDING",
+      "validation": "Not yet F1-frozen; exact feature tests and physical mapping remain required."
+    },
+    {
+      "id": "monitorEnabled",
+      "label": "Monitor gate",
+      "unit": "boolean",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "ui_route": "MEDIA STRIP",
+      "webplayer_status": "HOST_ONLY",
+      "portable_firmware_status": "NOT_ESTABLISHED",
+      "physical_fm1_status": "HARDWARE_PENDING",
+      "validation": "Not yet F1-frozen; exact feature tests and physical mapping remain required."
+    },
+    {
+      "id": "feedbackEnabled",
+      "label": "Feedback effect enable",
+      "unit": "boolean",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "ui_route": "MEDIA STRIP",
+      "webplayer_status": "HOST_ONLY",
+      "portable_firmware_status": "NOT_ESTABLISHED",
+      "physical_fm1_status": "HARDWARE_PENDING",
+      "validation": "Not yet F1-frozen; exact feature tests and physical mapping remain required."
+    },
+    {
+      "id": "algorithm",
+      "label": "Character algorithm",
+      "unit": "enum: clean/robot/telephone",
+      "min": 0,
+      "max": 2,
+      "default": 0,
+      "ui_route": "ALGORITHM encoder",
+      "webplayer_status": "HOST_ONLY",
+      "portable_firmware_status": "NOT_ESTABLISHED",
+      "physical_fm1_status": "HARDWARE_PENDING",
+      "validation": "Not yet F1-frozen; exact feature tests and physical mapping remain required."
+    }
+  ],
+  "controls": [
+    {
+      "id": "encoder.master",
+      "label": "MASTER encoder",
+      "browser_mapping": "outputLevel",
+      "physical_mapping": "HARDWARE_PENDING",
+      "status": "PARTIAL"
+    },
+    {
+      "id": "encoder.select",
+      "label": "SELECT encoder",
+      "browser_mapping": "Selects one of four page parameters; click increments selected parameter",
+      "physical_mapping": "HARDWARE_PENDING",
+      "status": "PARTIAL"
+    },
+    {
+      "id": "encoder.presets",
+      "label": "PRESETS encoder",
+      "browser_mapping": "Cycles 16 preset indices; click reloads selected preset",
+      "physical_mapping": "HARDWARE_PENDING",
+      "status": "PARTIAL"
+    },
+    {
+      "id": "encoder.algorithm",
+      "label": "ALGORITHM encoder",
+      "browser_mapping": "Cycles clean/robot/telephone; click refreshes status/parameters",
+      "physical_mapping": "HARDWARE_PENDING",
+      "status": "PARTIAL"
+    },
+    {
+      "id": "button.oct_down",
+      "label": "OCT−",
+      "browser_mapping": "Decrements octave shift, bounded −2",
+      "physical_mapping": "HARDWARE_PENDING",
+      "status": "PARTIAL"
+    },
+    {
+      "id": "button.oct_up",
+      "label": "OCT+",
+      "browser_mapping": "Increments octave shift, bounded +2",
+      "physical_mapping": "HARDWARE_PENDING",
+      "status": "PARTIAL"
+    },
+    {
+      "id": "button.page.fx",
+      "label": "FX",
+      "browser_mapping": "FX",
+      "physical_mapping": "HARDWARE_PENDING",
+      "status": "PARTIAL"
+    },
+    {
+      "id": "button.page.sel",
+      "label": "SEL",
+      "browser_mapping": "PITCH",
+      "physical_mapping": "HARDWARE_PENDING",
+      "status": "PARTIAL"
+    },
+    {
+      "id": "button.page.env",
+      "label": "ENV",
+      "browser_mapping": "ENV",
+      "physical_mapping": "HARDWARE_PENDING",
+      "status": "PARTIAL"
+    },
+    {
+      "id": "button.page.lfo",
+      "label": "LFO",
+      "browser_mapping": "ECHO",
+      "physical_mapping": "HARDWARE_PENDING",
+      "status": "PARTIAL"
+    },
+    {
+      "id": "button.page.edit",
+      "label": "EDIT",
+      "browser_mapping": "EQ",
+      "physical_mapping": "HARDWARE_PENDING",
+      "status": "PARTIAL"
+    },
+    {
+      "id": "button.page.glo",
+      "label": "GLO",
+      "browser_mapping": "MIDI",
+      "physical_mapping": "HARDWARE_PENDING",
+      "status": "PARTIAL"
+    },
+    {
+      "id": "button.page.home",
+      "label": "HOME",
+      "browser_mapping": "HOME",
+      "physical_mapping": "HARDWARE_PENDING",
+      "status": "PARTIAL"
+    },
+    {
+      "id": "button.page.arp",
+      "label": "ARP",
+      "browser_mapping": "ARP",
+      "physical_mapping": "HARDWARE_PENDING",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "button.page.seq",
+      "label": "SEQ",
+      "browser_mapping": "SEQ",
+      "physical_mapping": "HARDWARE_PENDING",
+      "status": "PARTIAL"
+    },
+    {
+      "id": "button.save",
+      "label": "SAVE",
+      "browser_mapping": "Writes selected user slot in localStorage; factory selection falls back to U1",
+      "physical_mapping": "HARDWARE_PENDING",
+      "status": "PARTIAL"
+    },
+    {
+      "id": "button.play_stop",
+      "label": "PLAY/STOP",
+      "browser_mapping": "Starts/stops audio; on SEQ page toggles sequence transport",
+      "physical_mapping": "HARDWARE_PENDING",
+      "status": "PARTIAL"
+    },
+    {
+      "id": "button.rec",
+      "label": "REC",
+      "browser_mapping": "Starts/stops MediaRecorder capture bus",
+      "physical_mapping": "HARDWARE_PENDING",
+      "status": "HOST_ONLY"
+    },
+    {
+      "id": "button.midi",
+      "label": "MIDI",
+      "browser_mapping": "Requests Web MIDI access",
+      "physical_mapping": "HARDWARE_PENDING",
+      "status": "HOST_ONLY"
+    },
+    {
+      "id": "button.bypass",
+      "label": "BYPASS",
+      "browser_mapping": "Toggles Worklet bypass and sends CC 29",
+      "physical_mapping": "HARDWARE_PENDING",
+      "status": "PARTIAL"
+    },
+    {
+      "id": "button.monitor",
+      "label": "MONITOR",
+      "browser_mapping": "Gates speaker monitor output independently from record bus",
+      "physical_mapping": "HARDWARE_PENDING",
+      "status": "HOST_ONLY"
+    },
+    {
+      "id": "button.feedback",
+      "label": "FB",
+      "browser_mapping": "Toggles Worklet feedback path",
+      "physical_mapping": "HARDWARE_PENDING",
+      "status": "HOST_ONLY"
+    },
+    {
+      "id": "keys.27",
+      "label": "27-key keyboard (16 white + 11 black)",
+      "browser_mapping": "Pointer Note On/Off, octave shifted, channel 1 velocity 100",
+      "physical_mapping": "HARDWARE_PENDING",
+      "status": "PARTIAL"
+    }
+  ],
+  "midi": {
+    "status": "PARTIAL",
+    "api": "Web MIDI requestMIDIAccess sysex:false",
+    "input": "All enumerated input ports; channel 1 only",
+    "output": "First enumerated output selected automatically; no output selector",
+    "sysex": false,
+    "cc": {
+      "root": 20,
+      "scale": 21,
+      "retune": 22,
+      "flex": 23,
+      "humanize": 24,
+      "vibrato": 25,
+      "inputGain": 27,
+      "outputLevel": 28,
+      "bypass": 29,
+      "eqHighpass": 30,
+      "eqLowMid": 31,
+      "eqPresence": 32,
+      "eqAir": 33,
+      "seqBpm": 34,
+      "seqSwing": 35,
+      "seqLength": 36,
+      "seqLoop": 37
+    },
+    "physical_usb_ble": "HARDWARE_PENDING",
+    "native_ios_coremidi": "NOT_ESTABLISHED"
+  },
+  "audio": {
+    "microphone_input": "HOST_ONLY",
+    "file_input": "HOST_ONLY",
+    "monitor": "HOST_ONLY",
+    "recording": "HOST_ONLY",
+    "output_route_selector": "NOT_IMPLEMENTED — selection updates status text only; no sink routing call",
+    "hardware_audio": "HARDWARE_PENDING"
+  },
+  "presets": {
+    "factory_slots": 12,
+    "user_slots": 4,
+    "user_storage": "browser localStorage fm1une.userPresets.v1",
+    "fm1_internal_storage": "HARDWARE_PENDING",
+    "save_confirmation": "NOT_IMPLEMENTED"
+  },
+  "verification": {
+    "source_inventory": "SOURCE_INSPECTED",
+    "native_wasm_parity": "Existing test claims require exact-HEAD run; not independently re-run in this action",
+    "physical_control_coverage": "HARDWARE_PENDING",
+    "F0": "NOT_RUN",
+    "F1": "IN_PROGRESS_NOT_PASSED",
+    "F2": "BLOCKED_BY_F0_F1"
+  },
+  "governance": {
+    "documentation_only": true,
+    "source_code_changed": false,
+    "firmware_changed": false,
+    "merge": false,
+    "flash": false,
+    "deployment": false
+  }
+}
