@@ -941,6 +941,22 @@ A CI run is **CI-PROVEN only for the exact commit and named workflow/test set ac
 | Recovery can be click-free on FM-1 | HARDWARE-PENDING | No target/hardware measurement |
 | Complete portable firmware recovery orchestration exists | UNVERIFIED / not found in inspected sources | No callsite/API found; vendor target remains absent |
 
+
+### 14.15 Minimal future implementation and verification sequence
+
+**Planning only — no implementation is authorized by this audit.** The smallest safe sequence is:
+
+1. **Resolve owner decisions first.** Approve drop-to-generation semantics, safe-output transition, shifter reset/prime behavior, dynamics/EQ gap policy, sequence behavior, realtime state ownership and the required WebPlayer/firmware equivalence level. Freeze the selected detector profile for each implementation target; do not silently replace direct Option B with PR #54 decimation.
+2. **Specify the session boundary.** Define the immutable block descriptor and generation transition, including block sequence, gap/drop representation, sample rate, channel policy and ownership. Keep control-plane mutation outside the realtime callback.
+3. **Add selective state operations.** Introduce narrowly scoped reset/re-prime operations for analysis window, guard, slew, shifter, dynamics and EQ as approved. Preserve user parameters, scale and sequence configuration unless an owner decision explicitly says otherwise. Do not use whole-runtime initialization as a shortcut.
+4. **Implement one recovery coordinator.** It must detect discontinuity before append, invalidate all pre-generation history, apply the approved safe-output transition, reset/re-prime component state and reject correction until a complete fresh frame is accepted.
+5. **Prove host behavior before target integration.** Add deterministic REC-01..REC-14 and REC-16 coverage, including REC-12 poisoned pre-generation state. Assert state fields, accepted frame generation, emitted ratio and output samples. Add REC-08..REC-10 transient metrics. Run the existing suite unchanged alongside the new tests.
+6. **Integrate only after the hardware contract exists.** Establish exact board revision, vendor SDK/ABI, audio callback and DMA ownership, memory placement and timing budget. Add target build, linker-map, stack/RAM and WCET evidence. The current portable scaffold does not establish this layer.
+7. **Run separate physical validation.** Under an owner-approved pre-flash/rollback procedure, validate real input loss, source/rate change, stop/start, recovery audio, sequence behavior and transient limits on the physical FM-1. Hardware evidence must identify the exact firmware image and board revision.
+
+**Stop gates:** do not proceed from step 1 without owner decisions; do not claim portable end-to-end integration before step 4 and its host tests; do not claim target readiness before step 6; do not claim hardware behavior before step 7. These steps do not authorize a merge, firmware flash, release, license change or modification of another project.
+
+
 ### 14.14 Guardrails
 
 - No production code, existing tests, firmware, PR metadata or hardware changed.
