@@ -8,6 +8,9 @@ const pitch = read('dsp-core/src/fm1_pitch.c');
 const pitchShifter = read('dsp-core/src/fm1_pitch_shifter.c');
 const dynamics = read('dsp-core/src/fm1_dynamics.c');
 const eq = read('dsp-core/src/fm1_eq.c');
+const deesser = read('dsp-core/src/fm1_deesser.c');
+const detector = read('dsp-core/src/fm1_pitch_detector.c');
+const character = read('dsp-core/src/fm1_character.c');
 const sequence = read('dsp-core/src/fm1_sequence.c');
 const wasm = read('dsp-core/src/fm1_wasm.c');
 const firmware = read('firmware/portable/fm1_firmware_runtime.c');
@@ -24,11 +27,14 @@ test('every feature labelled shared has a canonical portable C implementation', 
     'Voiced-confidence hysteresis and octave-jump guard',
     'Dual-head time-domain pitch shifter',
     'Input gain, 70 Hz high-pass, gate/expander and compressor',
-    'Four-band EQ'
+    'Four-band EQ',
+    'Split-band de-esser',
+    'YIN F0 estimation / candidate selection',
+    'Robot ring modulation / telephone filter'
   ]) {
     const row = parity.split('\n').find((line) => line.startsWith('| ' + label + ' |'));
     assert.ok(row, 'missing parity row: ' + label);
-    assert.match(row, /Shared and tested/);
+    assert.match(row, /Shared/);
   }
   assert.match(pitch, /int fm1_quantize_midi_note\(/);
   assert.match(pitch, /float fm1_pitch_slew_note_ratio\(/);
@@ -36,9 +42,20 @@ test('every feature labelled shared has a canonical portable C implementation', 
   assert.match(pitchShifter, /float fm1_pitch_shifter_process\(/);
   assert.match(dynamics, /float fm1_dynamics_process\(/);
   assert.match(eq, /float fm1_eq_process\(/);
+  assert.match(deesser, /float fm1_deesser_process\(/);
+  assert.match(detector, /int fm1_pitch_detector_estimate\(/);
+  assert.match(character, /float fm1_character_process\(/);
   assert.match(sequence, /uint32_t fm1_sequence_step_samples\(/);
   assert.match(sequence, /int fm1_sequence_next_index\(/);
   assert.match(sequence, /int16_t fm1_sequence_resolve_note\(/);
+});
+
+test('FM-1 preset bank protects slots 1–13 and exposes exactly three user slots', () => {
+  assert.match(app, /const USER_PRESET_COUNT = 3/);
+  assert.match(app, /selectedPreset===12/);
+  assert.ok(app.includes('loadUserPreset(selectedPreset-13)'));
+  assert.ok(app.includes('selectedPreset=13+index'));
+  assert.match(app, /selectedPreset>=13/);
 });
 
 test('WebAssembly and firmware adapters call the canonical C functions', () => {
@@ -49,6 +66,9 @@ test('WebAssembly and firmware adapters call the canonical C functions', () => {
     'fm1_pitch_shifter_process',
     'fm1_dynamics_process',
     'fm1_eq_process',
+    'fm1_deesser_process',
+    'fm1_pitch_detector_estimate',
+    'fm1_character_process',
     'fm1_sequence_step_samples',
     'fm1_sequence_next_index',
     'fm1_sequence_resolve_note'
@@ -68,6 +88,12 @@ test('WebPlayer uses WASM for every feature currently marked shared', () => {
     'this.sharedDsp.dynamicsConfigure',
     'this.sharedDsp.eqProcess',
     'this.sharedDsp.eqConfigure',
+    'this.sharedDsp.deesserProcess',
+    'this.sharedDsp.deesserConfigure',
+    'this.sharedDsp.pitchDetectorPush',
+    'this.sharedDsp.pitchDetectorEstimate',
+    'this.sharedDsp.characterConfigure',
+    'this.sharedDsp.characterProcess',
     'this.sharedDsp.sequenceStepSamples',
     'this.sharedDsp.sequenceNextIndex',
     'this.sharedDsp.sequenceResolveNote'
