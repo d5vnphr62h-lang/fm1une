@@ -33,8 +33,8 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#11151a;col
 .screen-caption{font-size:8px;color:#c1a37c;letter-spacing:.2em}
 .button-matrix{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;background:#1a1416;border:1px solid #64464a;border-radius:8px;padding:10px;margin-top:12px}
 .right-bank .knob-row{padding:0 5px}
-.media-strip{height:52px;display:grid;grid-template-columns:160px 1fr 190px 86px 120px 112px;gap:8px;align-items:center;padding:6px 9px;border:1px solid #604448;border-radius:8px;background:linear-gradient(180deg,#382629,#211719);box-shadow:inset 0 1px #765457}
-.media-field{min-width:0;display:flex;align-items:center;gap:7px;color:#d7c3a9;font-size:8px;letter-spacing:.08em}.media-field span{white-space:nowrap}.media-field select,.media-field input{min-width:0;width:100%;padding:5px 6px;border:1px solid #76595a;border-radius:4px;background:#171214;color:var(--ivory);font-size:9px}.media-field input{padding:3px;font-size:8px}.media-field.compact{gap:5px}
+.media-strip{height:68px;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:5px 8px;align-items:center;padding:6px 9px;border:1px solid #604448;border-radius:8px;background:linear-gradient(180deg,#382629,#211719);box-shadow:inset 0 1px #765457}
+.media-field{min-width:0;display:flex;align-items:center;gap:7px;color:#d7c3a9;font-size:8px;letter-spacing:.08em}.media-field span{white-space:nowrap}.media-field select,.media-field input{min-width:0;width:100%;padding:5px 6px;border:1px solid #76595a;border-radius:4px;background:#171214;color:var(--ivory);font-size:9px}.media-field input{padding:3px;font-size:8px}.media-field.compact{gap:5px}.media-field.midi-field{gap:4px}.media-field.midi-field select{padding:4px 5px;font-size:8px}.media-field.midi-field select:disabled{opacity:.55}
 .keybed-well{height:178px;padding:9px 11px 11px;border:2px solid #68494c;border-radius:10px;background:linear-gradient(180deg,#171c22,#303945);box-shadow:inset 0 2px 7px #000}
 .keybed-heading{height:17px;display:flex;align-items:center;justify-content:space-between;color:#c6a67d;font-size:8px;letter-spacing:.14em;padding:0 3px 6px}
 .keybed-inner{position:relative;width:100%;height:139px}
@@ -239,3 +239,22 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .keybed-inner .white-key.active{background:linear-gradient(180deg,#e2a36f,#c47a42 85%,#8c5734);transform:translateY(2px)}
 .keybed-inner .black-key.active{background:linear-gradient(180deg,#e2a36f,#c47a42 85%,#8c5734);transform:translateX(-50%) translateY(2px)}
 .keybed-inner .key-dot{position:absolute;top:104px;width:5px;height:5px;border-radius:50%;background:#c6ccd4;transform:translateX(-50%);pointer-events:none}
+
+/* PR #22: keep MIDI selection and capability feedback visible in the compact media strip. */
+.media-strip{
+  height:48px;min-height:48px;flex:0 0 48px;
+  display:grid;grid-template-columns:1.45fr 1.05fr 1.25fr 1.2fr .55fr .65fr .7fr .9fr;
+  grid-template-rows:repeat(2,minmax(18px,1fr));
+  gap:3px 7px;align-items:center;padding:4px 8px;overflow:hidden;
+}
+.media-strip>*{min-width:0}
+.media-strip .fm1u-mark{grid-column:1;grid-row:1}
+.media-strip .top-status{grid-column:8;grid-row:1 / span 2;white-space:normal;overflow-wrap:anywhere;line-height:1.25}
+.media-strip .midi-field select{font-size:8px;min-width:0}
+.media-strip #midi-connect{min-width:0;white-space:normal;line-height:1.05}
+.media-strip .hardware-button{height:20px;min-height:20px}
+@media(max-width:700px){
+  .media-strip{grid-template-columns:repeat(7,minmax(0,1fr));gap:2px 4px}
+  .media-strip .top-status{font-size:6px;gap:2px}
+  .media-strip .media-field{font-size:7px}
+}

@@ -27,7 +27,7 @@ jobs:
         run: |
           node --check web-player/app.js
           node --check web-player/worklet/fm1-media-processor.js
-      - name: Install JSON Schema validator
+      - name: Test Web MIDI port collection compatibility\n        run: node --test web-player/tests/midi-port-collection.test.mjs\n      - name: Install JSON Schema validator
         run: python -m pip install --disable-pip-version-check jsonschema==4.23.0
       - name: Validate preset banks against JSON Schema
         run: python scripts/validate_preset_banks.py
