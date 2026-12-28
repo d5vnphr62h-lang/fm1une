@@ -1088,3 +1088,50 @@ For every run, record:
 A host pass establishes only the tested host implementation and the observed state domains. It does not prove target DMA ownership, interrupt/concurrency safety, callback WCET, physical codec/DAC behavior, audible click-free recovery or FM-1 hardware integration. Those require a verified vendor target and separate hardware evidence. The current portable scaffold has no vendor FM-1 target/HAL/flashable image, so those layers remain blocked.
 
 REC-12 must not be used to select PR #54 decimation over direct Option B, to alter the owner-approved detector baseline, or to authorize implementation, merge, release or firmware flash.
+
+### 14.18 REC-12 implementation feasibility against the inspected candidate
+
+**Status: SOURCE-OBSERVED feasibility note, pinned to PR #54 HEAD `314686c12b51a46fef72e20b38cf05e47268963f`.** This section identifies what a host harness can inspect today and what is still absent. It does not assert that REC-12 has been implemented or run.
+
+#### Portable C: state is directly inspectable
+
+The public headers expose the state needed for direct host assertions:
+
+| Domain | Public type / fields | Source blob |
+|---|---|---|
+| Guard | `Fm1PitchGuard`: `voiced`, `jump_confirmations`, `last_hz`, `candidate_hz`, confidence and jump thresholds | `dsp-core/include/fm1_pitch.h` — `7c4939d06b7b093835270a0c7925e106cc730720` |
+| Slew | `Fm1PitchSlew`: `current_semitones`, `target_semitones`, `initialized` | same `fm1_pitch.h` blob |
+| Shifter | `Fm1PitchShifter`: full fixed delay buffer, sample rate/geometry, write index, phase and initialized flag | `dsp-core/include/fm1_pitch_shifter.h` — `a0a4825c2bbb5a555eba04bb6915b6db68da7e52` |
+| Dynamics | `Fm1DynamicsState`: high-pass history, gate/compressor envelopes and gains, parameters and lifecycle fields | `dsp-core/include/fm1_dynamics.h` — `49c0c85ab578fcec01ae9bf5dbbfa79e98863bc3` |
+| EQ | `Fm1EqState` / `Fm1Biquad`: coefficients and each band's x1/x2/y1/y2 histories | `dsp-core/include/fm1_eq.h` — `86eae732b667996ebd8c95eadeaa298e080df4d9` |
+| Aggregate | `Fm1FirmwareRuntime` embeds sequence, scale, slew, guard, shifter, dynamics and EQ | `firmware/portable/fm1_firmware_runtime.h` — `73d3007da0ec62e0981c408ff58b8890609ad5e3` |
+| Detector workspace | Caller-owned decimated[2048], difference[1024], cmnd[1024] | same runtime header blob |
+
+This means a native C test can snapshot these public structs and compare the recovered instance against a fresh control without adding a production introspection API. The runtime aggregate does **not** embed the detector workspace; the caller owns it separately. The workspace is scratch, not long-lived session history: test that each detector call fully initializes every element it subsequently reads, and poison-fill it before the call to expose incomplete writes. Do not describe scratch-array contents as persistent DSP state.
+
+The current `firmware/tests/test_fm1_firmware_runtime.c` (blob `76662401d097d14d6a862a92885a4313b9c2b1d0`) already instantiates the public aggregate and drives the detector, guard, shifter and dynamics wrappers. It has no generation transition, recovery coordinator or clean-versus-recovered differential oracle. Existing public state visibility makes REC-12 host assertions feasible, but it does not supply the missing orchestration.
+
+#### WebPlayer: analysis state is instance-owned and test-observable
+
+At the same candidate, `web-player/worklet/fm1-media-processor.js` (blob `bea250ff3fcafedff7de97210c93851e7e79e5da`) allocates instance fields for `analysisBuffer`, `writeIndex`, `samplesSinceAnalysis`, `analysisSamples`, `analysisFrame`, `decimatedFrame`, `difference` and `cmnd`. The active processing method fills the difference/CMND ranges before reading them. The worklet's early missing-input path outputs silence and returns without clearing the ring/window counters or resetting the correction state.
+
+A Node/Worklet harness can therefore inspect the instantiated processor's own fields and compare clean/recovered instances. Keep this inspection in test code; do not make a new runtime UI or public diagnostics surface solely for the test. The shared WASM DSP state is separate from the JavaScript analysis arrays and must be observed through the existing exports or through output/state effects. A worklet-only ring reset assertion does not prove that WASM guard, slew or shifter state was invalidated.
+
+#### Specific test-design corrections
+
+1. **Do not poison state by writing arbitrary invalid values into live production structs.** First drive each component into a valid, non-neutral state through its normal configure/process API. Snapshot it. Then invoke the candidate recovery operation and assert the documented postcondition.
+2. **Use sentinel prefill for scratch buffers only as a completeness check.** The active detector writes the used difference/CMND ranges before consuming them; verify all consumed indices are overwritten for each supported rate/profile.
+3. **Treat dynamics and EQ policy as unresolved.** Their state is publicly inspectable, but the owner has not yet selected whether a short gap resets or preserves each component. The test can verify the selected policy only after that decision is explicit.
+4. **Treat shifter reset and output re-entry separately.** The C reset clears the delay buffer, write index and phase while preserving configured geometry. That is state-reset evidence, not proof that resetting during active correction is click-free.
+5. **Do not call whole-runtime initialization as a recovery shortcut.** The aggregate also contains sequence and user/session configuration. A test that passes only after full `fm1_fw_runtime_init()` would not prove selective recovery or preservation of unrelated state.
+6. **Keep the missing integration boundary explicit.** The audio-input abstraction is not connected in the inspected source to a PCM window assembler and the runtime aggregate's detector/guard/slew/shifter calls. REC-12 cannot pass as an end-to-end portable pipeline test until that coordinator/call path exists.
+
+#### Feasibility conclusion
+
+- **REC-12 state oracle:** feasible on host without new public production introspection APIs; not yet implemented.
+- **WebPlayer ring/window oracle:** feasible in a processor-instance harness; not yet implemented.
+- **Portable C component oracle:** feasible through public state structs and the existing runtime aggregate; no cross-generation coordinator exists.
+- **End-to-end output oracle:** blocked until output transition and reset policies are owner-decided and implemented.
+- **Target/hardware oracle:** blocked by the absence of a vendor FM-1 target/HAL/flashable image in the inspected scaffold.
+
+No source code, tests, PR metadata, firmware or hardware was modified by this feasibility inspection.
