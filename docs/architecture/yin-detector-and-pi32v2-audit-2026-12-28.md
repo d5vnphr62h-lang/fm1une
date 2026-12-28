@@ -1359,3 +1359,96 @@ REC-12A/12B in §14.17 remain the state-isolation/output-equivalence definitions
 **Conclusion:** the source supports a clear coordinator boundary and testable host contract, but not a final API signature. The coordinator must own generation admission, window invalidation, stale-target invalidation, policy-selected component resets and fresh-frame re-entry. Output behavior, effect continuity, sequence semantics and target callback budget remain unresolved owner/hardware decisions.
 
 No production code, tests, PR metadata, firmware, hardware or licenses were changed by this proposal.
+
+
+### 14.21 Recovery coordinator API contract matrix — proposal
+
+**Status: PROPOSAL / API-shaping only.** This matrix identifies the minimum operations, ownership, inputs, postconditions and verification needed to implement §14.20. It deliberately does not freeze C function names, struct layouts, queue implementation, reset policy or output semantics. Source baseline: PR #54 HEAD `314686c12b51a46fef72e20b38cf05e47268963f`.
+
+#### Operation matrix
+
+| Logical operation | Proposed owner / caller | Inputs | Required postcondition | Existing source/API status | Minimum proof |
+|---|---|---|---|---|---|
+| Publish session configuration | Serialized control plane; consumed by callback | Source, rate, channel policy, format, selected detector profile, generation | Immutable snapshot is internally consistent and remains valid for its documented lifetime | Audio-input control object and snapshot API exist; snapshot currently does not carry all block/gap metadata | Snapshot immutability and concurrent handoff test |
+| Report discontinuity | Audio adapter/control plane; consumed by coordinator | Generation or gap epoch, reason, affected block sequence/range | DSP receives an unambiguous gap before any later PCM can be accepted | `mark_discontinuity()` exists; `mark_drop()` only increments dropped count in inspected source | One-block drop, multiple-drop and missing-input tests |
+| Admit PCM block | Callback / Worklet process turn | Immutable block descriptor and owned PCM span | Block is either accepted wholly under active generation/format or rejected wholly; no partial silent coercion | No complete portable assembler/admission coordinator found | Generation mismatch, invalid format, short/oversized block and ownership tests |
+| Invalidate analysis window | Coordinator, executed by callback owner | Gap event and current window state | No old or partial frame can be emitted; fill/hop metadata is reset; next accepted estimate requires a complete fresh profile frame | Worklet ring fields exist but missing-input path does not invalidate them; portable assembler not found | Poisoned pre-gap ring and REC-12A |
+| Invalidate estimate/target | Coordinator / pitch-control owner | Current generation and estimate-valid flag | No estimate, pending target or jump candidate from old generation remains eligible | Guard reset primitive exists; Worklet has local ratio/target fields; no single runtime operation joins them | Stale-target differential and guard-state assertions |
+| Reset pitch guard | Pitch-control owner, invoked by coordinator | Existing guard state | Guard returns to documented initial tracking state and configured thresholds | `fm1_pitch_guard_init()` exists; no recovery callsite found | Guard primed before gap, then post-reset field assertions |
+| Reset pitch slew | Pitch-control owner, invoked by coordinator | Existing slew state | Current and target semitones are neutral and initialized flag is cleared, without changing scale/sequence configuration | WASM reset clears three fields; dedicated portable C reset helper absent | C/WASM field-level reset parity test |
+| Apply safe output | Output owner, invoked by coordinator | Approved gap class, current ratio/shift state, selected output policy | Output follows approved mute/unity/ramp behavior and does not reuse stale correction | No approved policy or complete recovery API found | REC-12B with predeclared numeric limits |
+| Reset/prime shifter | Shifter owner, invoked at approved output boundary | Existing shifter state and output-transition phase | Old delay history cannot affect post-recovery output; configured geometry is preserved or reinitialized by explicit policy | `fm1_pitch_shifter_reset()` exists; runtime selective wrapper and click-free boundary are not established | State reset test plus output transient/settling test |
+| Reset dynamics | Dynamics owner, invoked according to gap policy | Gap class and current dynamics state | HP/gate/compressor history follows the approved reset-or-preserve policy; parameters remain intact | `fm1_dynamics_reset()` exists; policy unresolved | Reset and preserve-policy tests per gap class |
+| Reset EQ | EQ owner, invoked according to gap policy | Gap class and current EQ state | Biquad history follows approved policy; coefficients/rate remain intact | `fm1_eq_reset()` exists; policy unresolved | History and coefficient-preservation assertions |
+| Reset Worklet effects | Worklet effect owner, invoked by coordinator | Gap class and effect enable/state | Feedback/robot/telephone histories cannot leak across a gap when policy requires reset | No common effect-recovery operation identified | Effect-specific poison/history isolation tests |
+| Advance/re-prime | Window owner, invoked by coordinator | New-generation PCM blocks and selected profile | No detector invocation before a complete valid frame; frame contains one generation only | Worklet has its own ring/hop logic; portable equivalent not found | Exact frame identity and fresh-frame threshold tests |
+| Resume tracking | Coordinator after all gates pass | New-generation valid estimate and reset-completion state | Correction becomes eligible only for the active generation and approved output re-entry | No central coordinator exists | REC-12A/12B and RC-12 |
+| Sequence disposition | Separate sequencer owner | Gap class and sequence clock policy | Pause/continue/stop behavior matches owner decision; stale sequence targets cannot bypass generation gate | Sequence API exists independently; recovery interaction unresolved | RC-15 and target timing test |
+| Emit bounded diagnostics | Coordinator / telemetry owner | Transition reason, generations, sequence and reset mask | Diagnostics are bounded, non-blocking and attributable to one recovery event | Telemetry exists elsewhere; no recovery event schema established here | Queue saturation and diagnostic-overflow tests |
+
+#### Suggested portable API layers — no signatures frozen
+
+Keep the public surface small and separate policy from mechanics:
+
+1. **Session/block metadata layer:** immutable session snapshot plus a block descriptor carrying generation, sequence, source, rate, channel/format and gap indication.
+2. **Window assembler layer:** append/admit, invalidate and query-ready operations. It owns frame assembly and profile-specific priming; it does not own DSP correction state.
+3. **Component reset layer:** narrowly named operations for guard, slew, shifter, dynamics and EQ. Existing component primitives should be reused where their semantics match.
+4. **Recovery coordinator layer:** consumes metadata/events, owns transition state and reset mask, gates block admission and estimate eligibility, and reports completion/error.
+5. **Output policy layer:** owns safe-output and re-entry behavior. It must remain replaceable/configurable until the owner selects a policy.
+6. **Sequencer integration layer:** handles sequence clock and target arbitration independently from generic DSP reset.
+
+The coordinator should not expose raw pointers to mutable control-plane objects. If a queue is used, it must be bounded and have an explicit overflow-to-discontinuity rule. A single-producer/single-consumer queue is a candidate only if the real producer/consumer topology proves that ownership model; do not assume it from the current host scaffold.
+
+#### Worklet mapping
+
+The Worklet should implement the same observable contract, not necessarily mirror C struct names:
+
+- session/gap epoch and block sequence identify continuity;
+- analysis ring/write/fill/hop fields belong to the window assembler;
+- `pitchRatio`, `pitchRatioTarget`, `unvoicedFrames` and WASM guard/slew belong to pitch-control recovery;
+- WASM shifter reset belongs to the output/shifter boundary;
+- dynamics/EQ reset exports are policy-selected;
+- feedback buffer/index, robot phase and telephone filter histories belong to effect-state policy;
+- meters and telemetry counters are diagnostics, not pitch-control state, unless an explicit product requirement says otherwise.
+
+The current missing-input early return must not remain the only discontinuity behavior. The exact Worklet event path must guarantee one invalidation transition per gap edge and fresh-frame priming before tracking resumes.
+
+#### Required invariants across all API layers
+
+- **Single-generation frame:** every sample in an accepted analysis frame belongs to the same active generation.
+- **No stale estimate:** estimate, guard candidate and target carry or are checked against active generation.
+- **No stale output history:** shifter/effect histories are reset or logically invalidated according to approved policy before they can be read.
+- **Configuration preservation:** recovery does not erase scale, user parameters, selected profile or unrelated configuration.
+- **Bounded callback:** all callback-side work has a declared maximum and no blocking/allocating operation.
+- **Explicit failure:** queue overflow, unsupported metadata or incomplete reset prevents tracking and is observable.
+- **Profile isolation:** direct Option B and PR #54 decimated frame/guard contracts cannot be mixed.
+- **Testable ownership:** each mutable state domain has one writer at a time and a documented lifetime.
+
+#### API freeze checklist
+
+Do not freeze signatures until these are resolved:
+
+1. Whether generation alone represents every gap, or whether a separate discontinuity epoch is required.
+2. Whether block sequence is assigned by the hardware adapter, audio-input layer or callback ingress.
+3. Exact block descriptor representation, ownership and lifetime.
+4. Channel policy and conversion location (including stereo-to-mono behavior).
+5. Gap-class reset masks for dynamics, EQ and effects.
+6. Safe output and shifter reset/prime boundary.
+7. Sequence clock and target ownership during audio loss.
+8. Callback WCET budget and which reset work may be deferred.
+9. Queue topology, overflow behavior and memory placement on the eventual vendor target.
+10. Required cross-platform equality/tolerance contract.
+
+#### Implementation order after owner approval
+
+1. Add host-only tests for metadata admission, generation mismatch and window invalidation using current public types where possible.
+2. Add the smallest missing portable window assembler and explicit pitch-slew reset primitive; avoid changing detector selection.
+3. Add coordinator state transitions and recovery-mask tests, retaining clean-control and negative-control cases.
+4. Mirror the observable contract in the Worklet and test missing-input, repeated-gap and effect-history behavior.
+5. Add output-policy implementation only after owner approval; prove REC-12B separately.
+6. Integrate with a verified vendor adapter only after board/SDK/audio/DMA ownership is established.
+7. Measure target WCET/RAM and physical recovery behavior; do not infer them from host CI.
+
+**Conclusion:** most low-level reset primitives already exist, but there is no end-to-end admission, window invalidation, selective recovery or re-entry API. The primary implementation gap is orchestration and state ownership, not a need to rewrite every DSP component. This conclusion is source-observed at the pinned candidate and remains subject to a fresh audit before implementation.
+
+No production code, tests, PR metadata, firmware, hardware or licenses were changed by this proposal.
