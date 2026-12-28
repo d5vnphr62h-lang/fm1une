@@ -351,3 +351,170 @@ Do not report the adapter API or native test as target firmware integration.
 7. Validate the complete hardware input → analysis window → detector → pitch guard/correction path under separate owner-approved hardware procedure.
 
 No production code, existing tests, PR metadata, firmware, hardware or license was changed by this audit.
+
+
+## 12. End-to-end audio contract audit — channel policy, windowing, discontinuities and correction orchestration
+
+This section is pinned to PR #54 HEAD `314686c12b51a46fef72e20b38cf05e47268963f`. It documents the current WebPlayer implementation separately from the portable firmware scaffold. It does not promote PR #54's detector architecture over the owner-approved direct Option B baseline.
+
+### Exact additional source inspected
+
+- `web-player/worklet/fm1-media-processor.js`, blob `bea250ff3fcafedff7de97210c93851e7e79e5da`.
+- `dsp-core/src/fm1_pitch.c`, blob `798ed1ad02eb21075a0ea4d67212ff779e149a98`.
+- `firmware/portable/fm1_audio_input.c`, blob `262d1539d277624c9abbf3becbcb7dfe3d1cf705`.
+- `firmware/portable/fm1_audio_input.h`, blob `b853931ef2873a81948632320ad73237e785affe`.
+- `firmware/tests/test_fm1_audio_input.c`, blob `60fcac9cd7a55889e02d683c09b8a9ffdf79037e`.
+- `firmware/portable/fm1_firmware_runtime.c`, blob `a2e4c6b4d5bffa1e899be44f0280f1a28a52a53d`.
+- `firmware/portable/fm1_firmware_runtime.h`, blob `73d3007da0ec62e0981c408ff58b8890609ad5e3`.
+- `firmware/README.md`, blob `0fef29a0231b9d82a842581d732a1cdfb87f4cf7`.
+
+### A. Input format and channel policy
+
+**SOURCE-OBSERVED — portable input control plane**
+
+`Fm1AudioFormat` accepts:
+- nonzero sample rate;
+- one or two channels;
+- nonzero frames per block;
+- Float32 interleaved format.
+
+The input abstraction validates and snapshots metadata; it does not consume PCM, deinterleave channels, downmix, normalize amplitude or feed the detector. Its host test confirms that a stereo format is accepted as metadata, but does not test any stereo sample processing.
+
+**SOURCE-OBSERVED — current WebPlayer Worklet**
+
+The Worklet reads `inputs[0]?.[0]` and processes that one channel array. It does not average or otherwise combine the other input channels in the inspected `process()` path.
+
+**Conclusion**
+
+There is no established shared firmware/WebPlayer channel-normalization contract. The current WebPlayer behavior is first-channel selection, not mono downmix. A firmware implementation must not silently assume that accepting `channels == 2` means that stereo has been converted to mono.
+
+**PROPOSAL — contract to owner-review**
+
+Choose and specify one deterministic policy for stereo sources:
+1. select channel 0 (matching current Worklet behavior); or
+2. arithmetic downmix with a defined gain/headroom rule; or
+3. a source-specific channel map, explicitly identified in the session format.
+
+The policy must define behavior for mono, stereo, invalid channel counts, non-finite samples and channel imbalance. Add identical deterministic vectors for the selected policy in host C and Worklet tests. Until then, stereo-to-mono semantics are **UNVERIFIED** for firmware and not equivalent across the two layers.
+
+### B. Window assembler and hop scheduling
+
+**SOURCE-OBSERVED — current WebPlayer**
+
+- The Worklet allocates an 8192-sample circular analysis buffer.
+- Each analysis frame is the latest 4096 processed mono samples.
+- The configured hop is 2048 samples.
+- The first analysis attempt occurs only after at least 4096 samples have accumulated; later attempts occur every 2048 samples.
+- The detector frame is copied from the circular buffer in chronological order before decimation/YIN.
+- The analysis signal is written after the Worklet's input dynamics stage. It is therefore not the raw device input; it is the dynamics-processed mono signal.
+- The 4096/2048 cadence belongs to the active PR #54 decimated candidate, not the direct Option B 2048-sample architecture.
+
+**SOURCE-OBSERVED — portable firmware**
+
+No corresponding firmware-side PCM window assembler, ring buffer, overlap manager or hop scheduler was found in the inspected portable input/runtime modules. The runtime adapter accepts a caller-supplied pointer and count; the decimated entry point expects the complete 4096-sample frame. The audio-input abstraction stores negotiated block metadata but does not assemble detector frames.
+
+**Conclusion**
+
+The Worklet's frame assembler is browser-side behavior. It is not evidence that the portable firmware has a matching assembler. A firmware caller still has to turn negotiated input blocks into a continuous mono frame with explicit ownership and overlap semantics.
+
+**PROPOSAL — contract to owner-review**
+
+Specify:
+- accepted source block sizes and whether they may vary during a session;
+- sample continuity and ordering across blocks;
+- exact initial-fill rule;
+- exact 4096-frame / 2048-hop behavior for the decimated candidate;
+- separate 2048-frame behavior for direct Option B;
+- frame ownership and when the detector may read it;
+- what happens when a block is short, oversized, duplicated, reordered or absent.
+
+Do not reuse the 4096/2048 assembler as an implicit implementation of Option B. They are separate frame contracts.
+
+### C. Dropped blocks, source changes and discontinuity reset
+
+**SOURCE-OBSERVED — input-session abstraction**
+
+- Configure of a changed source or format increments both `generation` and `discontinuities`.
+- Stop from STREAMING increments both.
+- `fm1_audio_input_mark_discontinuity()` increments both.
+- `fm1_audio_input_mark_drop()` increments only `dropped_blocks`; it does not increment generation or discontinuities.
+- A session snapshot contains source, state, format and generation, but not the cumulative dropped/discontinuity counters.
+- The header requires serialized control-plane mutation and an immutable snapshot for the realtime callback.
+
+The host test checks these counters and state transitions. It does not connect a discontinuity or dropped-block event to detector, pitch-guard, pitch-slew or window-buffer reset.
+
+**SOURCE-OBSERVED — detector/correction state**
+
+- The portable runtime initializes `Fm1PitchGuard` in `fm1_fw_runtime_init()`.
+- The inspected runtime API exposes `fm1_fw_runtime_filter_pitch()`, but no dedicated pitch-guard reset or discontinuity handler.
+- The pitch-slew state is also part of the runtime aggregate and is initialized by runtime initialization; no explicit session-reset API was found in the inspected runtime interface.
+- The Worklet resets shared pitch/guard state at processor initialization and on selected bypass/unvoiced transitions. In the inspected missing-input branch, it writes silence and returns without explicitly resetting the analysis ring, guard or pitch-slew state.
+
+**Conclusion**
+
+The input abstraction can record a discontinuity, but there is no demonstrated end-to-end event path from that record to clearing stale analysis samples and resetting detector/guard/correction state. A drop counter alone is telemetry; it does not guarantee that the next detector frame is valid or that stale pitch state cannot survive a gap.
+
+**PROPOSAL — contract to owner-review**
+
+Define a single session-generation transition contract:
+1. The input adapter publishes a new immutable generation at a block boundary.
+2. The realtime owner detects a generation change before consuming the next PCM block.
+3. The window assembler discards partial pre-change history and restarts its fill count.
+4. Detector-local state and pitch guard are reset according to an explicit API.
+5. Pitch-slew/correction state returns to the agreed safe state (normally unity ratio) or follows a separately specified recovery ramp.
+6. A dropped block must either be represented as a discontinuity or be covered by an explicitly bounded gap policy. It must not be silently counted while the old window remains contiguous.
+
+The exact response to one lost block versus a source/format change remains a design decision. Do not claim reset correctness from the current counters.
+
+### D. Pitch estimate → guard → target → correction chain
+
+**SOURCE-OBSERVED — Worklet sequencing**
+
+The active Worklet:
+1. processes the incoming mono sample through input dynamics;
+2. writes that post-dynamics sample into the analysis ring;
+3. at each analysis hop, runs the active PR #54 decimated YIN estimator;
+4. sends the estimate through the shared WASM pitch guard;
+5. converts accepted frequency to MIDI and selects an explicit target, sequence target or scale-quantized target;
+6. computes a smoothed pitch ratio through the shared WASM pitch-ratio/slew state, using the analysis hop duration as its time step;
+7. applies that ratio through the shared pitch shifter on subsequent audio samples;
+8. applies EQ and the remaining output/effect/capture stages.
+
+The detector itself is JavaScript in the Worklet. The guard, ratio/slew, pitch shifter, dynamics and EQ are shared WASM DSP exports in this path.
+
+**SOURCE-OBSERVED — portable firmware API**
+
+The portable runtime exposes separate calls for:
+- input dynamics configuration/process;
+- direct or decimated pitch detection;
+- pitch-guard filtering;
+- MIDI quantization;
+- pitch-ratio/slew calculation;
+- pitch-shifter sample processing;
+- EQ configuration/process.
+
+These APIs establish reusable components, not an orchestrated audio callback. No inspected firmware callsite wires input blocks through all of those stages in the Worklet's order. In particular, the audio-input session abstraction has no detector or correction callsite.
+
+**Conclusion**
+
+The current WebPlayer has a connected browser audio path. The portable firmware repository has host-testable DSP/runtime components and an input-session model, but the inspected sources do not establish an equivalent end-to-end firmware pipeline. Component presence and individual host tests are not proof of integration.
+
+### E. Risk register update
+
+| ID | Finding | Evidence class | Remaining proof |
+|---|---|---|---|
+| AUDIO-CHAN-001 | Portable format accepts mono/stereo metadata; Worklet consumes channel 0 only | SOURCE-OBSERVED | Owner-approved stereo policy and matching C/JS vectors |
+| AUDIO-WIN-001 | Worklet assembles 4096-sample frames with 2048-sample hop; no portable firmware assembler found | SOURCE-OBSERVED | Firmware assembler contract, ownership and tests |
+| AUDIO-DROP-001 | Drop counter does not itself advance generation/discontinuity | SOURCE-OBSERVED | Define drop-to-gap semantics and tests |
+| AUDIO-RESET-001 | No inspected firmware callsite resets window, guard and slew state on input discontinuity | SOURCE-OBSERVED / UNVERIFIED | Explicit reset API and integration test |
+| AUDIO-PIPE-001 | Firmware exposes separate input/DSP/runtime components; no end-to-end caller established | SOURCE-OBSERVED | Target callback integration and host orchestration test |
+| AUDIO-HW-001 | No vendor target/HAL/flashable image exists in the inspected scaffold | SOURCE-OBSERVED | F0 hardware fact sheet, vendor build and hardware validation |
+
+### F. Evidence boundary and guardrails
+
+- **SOURCE-OBSERVED:** statements above describe the named files at PR #54 HEAD.
+- **DERIVED:** timing, memory or behavior inferred from those source values must be labelled separately.
+- **UNVERIFIED:** stereo processing parity, portable window assembly, gap recovery and end-to-end firmware orchestration.
+- **HARDWARE-PENDING:** actual board audio capture, DMA callback, target memory/stack/WCET, physical FM-1 correction path.
+- This section is a project-specific design/audit record. It does not change the shared Option B baseline or promote PR #54.
+- Documentation-only: no production code, existing tests, PR metadata, firmware, hardware or license changed.
