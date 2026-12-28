@@ -3,7 +3,7 @@
 Date: 2026-12-28
 Status: **DRAFT / PROJECT-SPECIFIC CONCLUSIONS / DOCUMENTATION ONLY**.
 
-Shared coordination plan: [fm1-interop-specs cross-project reconciliation plan](https://github.com/d5vnphr62h-lang/fm1-interop-specs/blob/ad5be9affab9a6b6a17f2c54b6a130fadde02dde/docs/cross-project-reconciliation-plan-2026-12-28.md).
+Shared coordination plan: [fm1-interop-specs cross-project reconciliation plan](https://github.com/d5vnphr62h-lang/fm1-interop-specs/blob/docs/fm1-firmware-research-cross-project-2026-12-27/docs/cross-project-reconciliation-plan-2026-12-28.md).
 
 ## 1. Own conclusions first
 
