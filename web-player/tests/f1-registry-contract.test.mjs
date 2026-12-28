@@ -143,3 +143,53 @@ test('known host-only and incomplete behaviors remain explicit in source and reg
   assert.equal(registry.verification.F1, 'IN_PROGRESS_NOT_PASSED');
   assert.equal(registry.verification.F2, 'BLOCKED_BY_F0_F1');
 });
+
+test('INPUT page explicitly documents its duplicated two-parameter mapping', () => {
+  const page = registry.pages.find((entry) => entry.id === 'INPUT');
+  assert.ok(page, 'missing INPUT page');
+  assert.equal(page.unique_knob_parameters, 2);
+  assert.deepEqual([...new Set(page.knobs)], ['inputGain', 'outputLevel']);
+  assert.match(page.knob_mapping_note, /Four physical\/browser knob positions repeat two parameter bindings/);
+  assert.match(page.knob_mapping_note, /not four independent parameters/);
+});
+
+test('registered browser controls resolve to concrete DOM bindings and handlers', () => {
+  const ids = [
+    ['button.oct_down', 'oct-down'],
+    ['button.oct_up', 'oct-up'],
+    ['button.save', 'save-button'],
+    ['button.play_stop', 'start-button'],
+    ['button.rec', 'record-button'],
+    ['button.midi', 'midi-connect'],
+    ['button.bypass', 'bypass-button'],
+    ['button.monitor', 'monitor-button'],
+    ['button.feedback', 'feedback-button']
+  ];
+  for (const [controlId, domId] of ids) {
+    assert.ok(registry.controls.some((control) => control.id === controlId), `missing registry control ${controlId}`);
+    assert.match(html, new RegExp(`\\bid="${domId}"`), `missing DOM element ${domId}`);
+    assert.match(app, new RegExp(`\\$\\('${domId}'\\)\\.addEventListener\\('`), `missing event handler for ${domId}`);
+  }
+  for (const [button, page] of [['FX','FX'],['SEL','PITCH'],['ENV','ENV'],['LFO','ECHO'],['EDIT','EQ'],['GLO','MIDI'],['HOME','HOME'],['ARP','ARP'],['SEQ','SEQ']]) {
+    assert.match(html, new RegExp(`data-page="${page}"`), `missing page button ${button}`);
+    assert.match(app, /document\.querySelectorAll\('\[data-page\]'\)\.forEach/);
+  }
+  assert.match(app, /function bindUtilityKnobs\(\)/);
+  assert.match(app, /if\(id==='presets'\)loadPreset\(selectedPreset\+d\)/);
+  assert.match(app, /else if\(id==='select'\)\{selectedParameter=/);
+  assert.match(app, /else if\(id==='algorithm'\)\{algorithmIndex=/);
+  assert.match(app, /else if\(id==='master'\)adjustControl\('outputLevel',d\)/);
+  assert.match(app, /function bindKnobs\(\)/);
+  assert.match(app, /knob\.dataset\.control\|\|knob\.dataset\.knob/);
+});
+
+test('27-key browser keyboard has explicit Note On and all pointer-release paths', () => {
+  assert.match(app, /WHITE\.forEach\(note=>/);
+  assert.match(app, /BLACK\.forEach\(\[note,pos,label\]=>/);
+  assert.match(app, /holdNote\('ui:'\+e\.pointerId,baseNote\+state\.octaveShift\*12,'ui'\)/);
+  assert.match(app, /button\.addEventListener\('pointerup',end\)/);
+  assert.match(app, /button\.addEventListener\('pointercancel',end\)/);
+  assert.match(app, /button\.addEventListener\('lostpointercapture',end\)/);
+  assert.match(app, /if\(entry\.source==='ui'&&midiOutput\)midiOutput\.send\(\[0x80\|MIDI_CHANNEL,entry\.note,0\]\)/);
+  assert.match(app, /window\.addEventListener\('blur',releaseAllNotes\)/);
+});
