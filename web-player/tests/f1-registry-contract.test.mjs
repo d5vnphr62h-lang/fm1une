@@ -81,7 +81,10 @@ test('all numeric parameter ranges and defaults match hidden UI controls and run
       assert.equal(Math.min(...values), parameter.min, `${parameter.id} minimum`);
       assert.equal(Math.max(...values), parameter.max, `${parameter.id} maximum`);
       assert.equal(values[0], parameter.default, `${parameter.id} default`);
-    } else if (parameter.id === 'algorithm') {\n      assert.match(app, /let algorithmIndex=0/);\n      assert.equal(0, parameter.default);\n    } else if (parameter.id === 'bypass' || parameter.id === 'monitorEnabled' || parameter.id === 'feedbackEnabled') {
+    } else if (parameter.id === 'algorithm') {
+      assert.match(app, /let algorithmIndex=0/);
+      assert.equal(0, parameter.default);
+    } else if (parameter.id === 'bypass' || parameter.id === 'monitorEnabled' || parameter.id === 'feedbackEnabled') {
       const stateMatch = app.match(new RegExp(`(?:^|[,\\n])\\s*${parameter.id}:(\\d+|false|true)`));
       assert.ok(stateMatch, `missing runtime default for ${parameter.id}`);
       assert.equal(Number(stateMatch[1] === 'true' ? 1 : stateMatch[1] === 'false' ? 0 : stateMatch[1]), parameter.default);
