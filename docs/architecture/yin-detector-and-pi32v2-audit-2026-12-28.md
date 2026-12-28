@@ -217,3 +217,69 @@ The earlier Option B design input (2048 samples at original rate, 2.75 cycles) r
 6. Test FIR frame-edge behavior and continuity across overlapping analysis windows. Exact C/JS parity does not establish that frame-edge transients are harmless.
 
 No production code, project tests, PR metadata, firmware or hardware was changed during this audit.
+
+
+## 10. PR #54 follow-up source audit — memory, cadence, FIR boundary and sample-rate behavior
+
+This follow-up is pinned to the same candidate SHA and does not supersede the direct Option B owner-approved baseline.
+
+### Exact source files
+
+Candidate HEAD: `314686c12b51a46fef72e20b38cf05e47268963f`.
+
+- Worklet: `web-player/worklet/fm1-media-processor.js`, blob `bea250ff3fcafedff7de97210c93851e7e79e5da`.
+- C implementation: `dsp-core/src/fm1_pitch_detect.c`, blob `849749ff12c75ae6fedffe21d5028c4f10d3f8e1`.
+- C header: `dsp-core/include/fm1_pitch_detect.h`, blob `3694d460e29eb4c83eed52fe783355f15167bf20`.
+- Active parity test: `web-player/tests/yin-decimated-active-parity.test.mjs`, blob `7e9045a31cc00fcdcb465c34d91a25f0fd9df376`.
+
+### Worklet memory accounting — SOURCE-OBSERVED / DERIVED
+
+The constructor allocates the following five pitch-analysis Float32Arrays:
+
+| Buffer | Elements | Bytes |
+|---|---:|---:|
+| Circular analysis buffer | 8192 | 32,768 |
+| Analysis frame | 4096 | 16,384 |
+| Decimated frame | 2048 | 8,192 |
+| Difference scratch | 1024 | 4,096 |
+| CMND scratch | 1024 | 4,096 |
+| **Subtotal** | **16,384** | **65,536 bytes (64 KiB)** |
+
+This subtotal excludes the separate feedback buffer, WASM linear memory, other processor state, browser/runtime overhead and audio-system buffers. It is not a total memory measurement.
+
+The portable C API performs no allocation. Its header requires caller-owned 2048-float decimated storage and two scratch arrays of at least 1024 floats each (16 KiB total workspace). A separate 4096-float input frame adds 16 KiB if it is not already owned/reused by the caller. This is an API-level accounting, not an FM-1 linker-map or runtime RAM measurement.
+
+### Window duration and hop cadence — DERIVED
+
+The worklet uses a 4096-sample raw analysis window and a 2048-sample hop:
+
+| Input rate | Window duration | Hop interval |
+|---:|---:|---:|
+| 44,100 Hz | 92.88 ms | 46.44 ms |
+| 48,000 Hz | 85.33 ms | 42.67 ms |
+
+The hop is the configured interval between analysis attempts after the window fills. It is not end-to-end pitch latency. Window duration is not WCET. No target or iPhone timing measurement was performed in this audit.
+
+### FIR boundary rule — SOURCE-OBSERVED
+
+The C and JavaScript decimators skip taps whose source positions fall outside the current frame. They do not renormalize the remaining coefficients. This is zero-extension/truncated-filter behavior at both frame edges, affecting up to 31 raw input positions per side (up to 16 decimated output positions per side).
+
+The active parity test establishes C/JS agreement for its deterministic frames, not that this edge response is harmless. No dedicated onset/offset-at-boundary, impulse-at-boundary or consecutive-overlapping-frame continuity matrix was found in the inspected active parity test. Add such tests before treating edge behavior as accepted.
+
+### Sample-rate contract asymmetry — SOURCE-OBSERVED
+
+The C decimated API rejects rates other than exactly 44,100 and 48,000 Hz. The active JavaScript `estimatePitch()` path uses `sampleRate / 2` without the same explicit whitelist. The parity matrix covers only 44,100 and 48,000 Hz.
+
+This means the portable C contract and the active JS guard behavior are not explicitly identical outside the tested rates. Other rates remain UNVERIFIED; do not infer C/JS parity or product support there. Define one shared supported-rate contract or add an explicitly scoped JS fallback and tests.
+
+### Updated risk register
+
+| ID | Finding | Evidence class | Remaining proof |
+|---|---|---|---|
+| YIN-MEM-001 | Worklet pitch-analysis arrays total 64 KiB | SOURCE-OBSERVED / DERIVED | Total process and target memory; firmware caller/linker map |
+| YIN-MEM-002 | C decimator requires 16 KiB caller workspace, excluding input frame | SOURCE-OBSERVED / DERIVED | Actual target allocation, alignment, reuse and peak RAM |
+| YIN-CADENCE-001 | 4096-sample window / 2048-sample hop yields 85.33–92.88 ms window and 42.67–46.44 ms hop | SOURCE-OBSERVED / DERIVED | End-to-end latency and target WCET |
+| YIN-FIR-EDGE-001 | FIR uses truncated taps at frame edges without renormalization | SOURCE-OBSERVED | Edge transient and consecutive-frame stability fixtures |
+| YIN-RATE-001 | C whitelist and JS runtime guard are not explicitly symmetrical outside 44.1/48 kHz | SOURCE-OBSERVED | Shared contract and tests for every supported rate |
+
+No product code, existing tests, PR metadata, firmware, hardware or licenses were changed. This remains a documentation-only audit.
