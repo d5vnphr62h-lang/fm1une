@@ -9,7 +9,7 @@ const html = read('web-player/index.html');
 const app = read('web-player/app.js');
 
 function gitBlobSha(content) {
-  return createHash('sha1').update(`blob ${Buffer.byteLength(content)}\\0`).update(content).digest('hex');
+  return createHash('sha1').update(`blob ${Buffer.byteLength(content)}\0`).update(content).digest('hex');
 }
 function objectLiteral(source, name) {
   const marker = `const ${name} = {`;
