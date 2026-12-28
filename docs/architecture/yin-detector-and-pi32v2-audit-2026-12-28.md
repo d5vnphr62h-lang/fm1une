@@ -1207,3 +1207,155 @@ The coordinator should be callable by the portable firmware path and mirrored by
 - Is cross-platform recovery required to be bit-identical or behaviorally equivalent?
 
 Until those decisions are made, the operations above are a source-grounded gap inventory, not an instruction to implement one fixed reset sequence.
+
+
+### 14.20 Recovery coordinator — proposed ownership and transition contract
+
+**Status: PROPOSAL only.** This section turns the source-observed gaps in §14.19 into a candidate orchestration contract. It is not owner-approved behavior, not an implementation plan authorization and not evidence that a recovery path currently exists. Candidate source baseline remains PR #54 HEAD `314686c12b51a46fef72e20b38cf05e47268963f`.
+
+#### Design objective
+
+A recovery coordinator must ensure that no PCM, detector result, pitch-control state or effect history from an invalidated input generation can influence accepted tracking or output in a later generation. It must do so while preserving unrelated configuration and sequence state according to separately approved policies.
+
+The coordinator is an orchestration boundary, not a new DSP algorithm. It must not choose between direct Option B and PR #54 decimated YIN. The selected profile is supplied by the session/configuration owner and remains fixed for the lifetime of a generation unless a profile change itself creates a new generation.
+
+#### Proposed ownership split
+
+| Owner | Owns | Must not do |
+|---|---|---|
+| Control plane | Source/format configuration, session generation, start/stop requests, policy selection | Mutate live DSP state concurrently with the audio callback |
+| Audio callback / Worklet process turn | Current generation observed by DSP, PCM assembly, analysis window, detector invocation, guard/slew/shifter state and per-sample output state | Lock, allocate, wait for control-plane work or read a mutable control object |
+| Recovery coordinator | Transition state, invalidation ordering, selected reset operations, re-prime gate and recovery diagnostics | Own or silently reset unrelated user configuration or sequence state |
+| Test harness | Clean-control instance, fault injection, snapshots, frame/output capture and deterministic fixtures | Add test-only state mutation to production paths |
+| Hardware/board adapter (future) | DMA block ownership, physical source identity, actual sample format/rate and discontinuity reporting | Claim support for an unverified source such as FM1 USB host |
+
+The control plane remains serialized as required by the existing audio-input header. The realtime side consumes immutable session/block metadata. No callback should dereference the mutable audio-input control object.
+
+#### Proposed block/session identity
+
+Every PCM block admitted to the pipeline should carry, directly or through an immutable descriptor:
+
+- session generation;
+- monotonically advancing block sequence within that generation;
+- source identity;
+- sample rate and channel policy;
+- PCM representation/interleaving and frame count;
+- explicit discontinuity/drop indication;
+- buffer ownership/lifetime sufficient to prevent reuse while consumed.
+
+Generation comparison should use equality to detect a change; do not rely on ordinary greater-than ordering across integer wrap. Sequence-gap detection must be defined within a generation and must not silently infer that a missing sequence is harmless.
+
+A generation change, explicit discontinuity, unsupported format, or detected sequence gap invalidates the current partial window. The policy for whether a single dropped block increments generation or emits a separate gap event remains an owner decision; regardless of representation, the DSP must receive an unambiguous invalidation event before it can accept later PCM.
+
+For the WebPlayer missing-input case, the present early return is not sufficient. A proposed implementation should detect the transition into missing input once, invalidate the current window and stale correction state, and require a fresh complete frame after input resumes. It should not repeatedly perform full reset work on every silent callback. Whether the Worklet creates a local generation token or uses a separate gap epoch is an implementation choice, provided the observable contract is satisfied.
+
+#### Proposed logical states
+
+These are coordinator states, not replacements for the existing `Fm1AudioState` enum:
+
+1. **TRACKING** — blocks match the active generation and format; the selected window can accept samples.
+2. **INVALIDATING** — a gap, generation change, stop or invalid block has been detected; no further old-generation samples may be appended.
+3. **SAFE_OUTPUT** — output is placed into the owner-approved safe state. Exact policy is unresolved; candidates such as unity, ramp-to-unity or mute must not be selected implicitly.
+4. **RESETTING** — selected detector/control/effect histories are invalidated according to the approved gap-class policy.
+5. **PRIMING** — only new-generation PCM is accepted; no estimate is eligible until a complete fresh frame for the selected detector profile exists.
+6. **TRACKING** — re-entry is permitted only after the first valid new-generation estimate passes the approved detector/guard rules.
+7. **ERROR** — invalid or contradictory metadata, unsupported format, queue overflow or failed reset prevents tracking until an explicit recovery action.
+
+The transition must be monotonic within one recovery event. A second gap during PRIMING restarts invalidation and priming; it must not allow a partially accumulated frame to survive.
+
+#### Proposed transition ordering
+
+At the first callback boundary where a discontinuity is observed:
+
+1. **Close admission:** stop appending samples from the old generation and reject any queued block whose generation does not match the active session.
+2. **Invalidate the analysis window:** clear validity/fill/hop metadata and ensure old ring contents cannot be included in a future accepted frame. A full memory clear is not inherently required if indices and validity prevent every old sample from being read; prove this with poisoned-ring tests.
+3. **Invalidate stale pitch decisions:** clear current estimate validity, pending target and unvoiced/jump confirmation state. Reset guard and slew through explicit component operations; do not reset scale or sequence configuration.
+4. **Enter safe output:** apply only the owner-approved output transition. Until approved, output policy and REC-12B remain blocked.
+5. **Reset dependent histories:** reset shifter, dynamics, EQ and Worklet effects only according to the selected gap class and their separately approved policies.
+6. **Record transition evidence:** record old/new generation, trigger, sequence gap, selected profile, reset mask and recovery outcome using bounded diagnostics.
+7. **Prime from new input:** accept only blocks with the new generation and valid metadata. Require the complete profile-specific frame before running the detector.
+8. **Re-enable correction:** accept the first new-generation estimate, then resume the approved output ramp/transition. Do not reuse the previous generation's target as a starting estimate.
+
+This order is a proposed dependency order, not a mandate to execute every operation synchronously in one callback. The implementation may split bounded work across callbacks or perform non-realtime preparation outside the callback, provided the output remains safe and the admission gate remains closed until all required resets are complete.
+
+#### Realtime budget and large-buffer handling
+
+The callback must have a documented upper bound for every recovery action. In particular:
+
+- The existing pitch-shifter reset clears its fixed delay buffer. The operation is finite, but its worst-case cost must be measured on the actual target and must not be assumed negligible.
+- The Worklet feedback buffer can be substantially larger than the pitch-analysis arrays. Clearing it in one callback may create a deadline spike. A reset policy may instead invalidate it logically, clear it in bounded chunks while feedback is disabled, or use another proven method that guarantees stale samples cannot be read after re-entry.
+- Robot phase and telephone filter histories are small but still require an explicit continuity/reset policy.
+- Detector scratch does not need blanket clearing if all consumed elements are overwritten before read; prove this with poison-prefill tests.
+- No allocation, blocking lock, unbounded loop, logging I/O or wait for control-plane completion is permitted in the realtime callback.
+
+A bounded chunked clear is not automatically safe: the coordinator must prevent reads from uncleared regions until the clear is complete. A logical generation tag is also not automatically safe unless every read checks it. These mechanisms require tests for wraparound, partial clear, repeated gaps and re-entry.
+
+#### Sequence and configuration preservation
+
+Recovery must not call whole-runtime initialization as a shortcut. It must preserve scale, user parameters, selected source/configuration intent and unrelated state unless the owner explicitly defines otherwise. Sequence behavior is a separate owner decision: pause, continue on an independent clock or stop. The recovery coordinator must not choose one by accident, and it must prevent stale sequence-generated pitch targets from bypassing the generation gate if sequence and audio tracking share correction state.
+
+#### Failure handling
+
+The coordinator should fail closed:
+
+- unsupported rate/channel/format: reject the block and remain out of TRACKING;
+- generation mismatch: discard the block, do not append it;
+- queue overflow or unreported block loss: mark a discontinuity and invalidate the window;
+- second gap during priming: discard partial new-generation frame and restart priming;
+- reset operation not completed within its declared bounded schedule: keep correction disabled and report ERROR;
+- missing/invalid detector result: do not promote a stale estimate or target.
+
+The exact output on ERROR remains subject to the owner-approved safe-output policy.
+
+#### Minimum coordinator observability
+
+A host test harness should be able to observe, without adding a production UI:
+
+- coordinator state and active generation;
+- accepted/discarded block generation and sequence;
+- window fill count and first/last contributing sequence;
+- profile identity and frame sample count;
+- current estimate validity and generation;
+- guard/slew/shifter reset completion flags or directly inspectable state;
+- output-policy phase;
+- reset mask and bounded recovery-work count.
+
+Diagnostics must be bounded and must not introduce callback blocking. Test-only introspection is preferred where possible over permanent public runtime API expansion.
+
+#### Proposed acceptance tests
+
+| Test | Required observable pass condition |
+|---|---|
+| RC-01 generation mismatch | No mismatched block contributes to an accepted frame |
+| RC-02 sequence gap | Gap invalidates the partial window before later PCM is admitted |
+| RC-03 repeated missing input | One transition is recorded per gap edge; no repeated unbounded reset loop |
+| RC-04 gap during priming | Partial frame is discarded; a complete fresh frame is required |
+| RC-05 repeated generation changes | No old or intermediate generation contributes to the first accepted frame |
+| RC-06 profile isolation | Direct Option B and PR #54 decimated frame sizes/guards are never mixed |
+| RC-07 stale target isolation | Old estimate, guard candidate and slew target cannot affect G+1 correction |
+| RC-08 reset mask | Only components selected by the approved gap policy are reset; preserved configuration remains unchanged |
+| RC-09 feedback/effect isolation | No pre-gap feedback or effect history is audible/read after re-entry when policy requires reset |
+| RC-10 bounded recovery work | Per-callback recovery work stays within a predeclared budget on target |
+| RC-11 queue overflow | Overflow becomes an explicit discontinuity; no silent sample concatenation |
+| RC-12 clean/recovery differential | First accepted new-generation frame and defined post-recovery output match the clean control within predeclared tolerances |
+| RC-13 negative controls | Deliberately retaining old ring or stale guard/slew state makes the corresponding test fail |
+| RC-14 configuration preservation | Scale, user parameters and other explicitly preserved state survive recovery |
+| RC-15 sequence policy | Observed behavior matches the separately owner-approved sequence policy |
+
+REC-12A/12B in §14.17 remain the state-isolation/output-equivalence definitions; RC-12 is the coordinator-level integration test and must not be used to weaken them.
+
+#### Open decisions before API freeze
+
+1. Gap classes and whether each creates a new generation or a same-generation discontinuity epoch.
+2. Whether a single dropped block is always fatal to the current analysis window.
+3. Safe output behavior and numeric re-entry/ramp criteria.
+4. Dynamics and EQ reset/preserve policy by gap class.
+5. Shifter reset/prime boundary and target WCET budget.
+6. Worklet feedback, robot and telephone state policy.
+7. Sequence behavior and ownership of pitch targets during input loss.
+8. Required cross-platform equivalence: bit-identical state/output or bounded behavioral equivalence.
+9. Exact metadata transport and queue ownership for a future vendor FM-1 target.
+
+**Conclusion:** the source supports a clear coordinator boundary and testable host contract, but not a final API signature. The coordinator must own generation admission, window invalidation, stale-target invalidation, policy-selected component resets and fresh-frame re-entry. Output behavior, effect continuity, sequence semantics and target callback budget remain unresolved owner/hardware decisions.
+
+No production code, tests, PR metadata, firmware, hardware or licenses were changed by this proposal.
