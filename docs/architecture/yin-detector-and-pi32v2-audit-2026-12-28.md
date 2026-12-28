@@ -518,3 +518,174 @@ The current WebPlayer has a connected browser audio path. The portable firmware 
 - **HARDWARE-PENDING:** actual board audio capture, DMA callback, target memory/stack/WCET, physical FM-1 correction path.
 - This section is a project-specific design/audit record. It does not change the shared Option B baseline or promote PR #54.
 - Documentation-only: no production code, existing tests, PR metadata, firmware, hardware or license changed.
+
+
+## 13. Audio Pipeline Integration Contract — proposed state machine and ownership rules
+
+Status: **PROPOSAL — owner review required.** This section translates the source findings in §11–12 into a testable integration contract. It is not an implementation instruction to modify production code, and it does not select between direct Option B and the PR #54 decimated candidate.
+
+### 13.1 Scope and invariants
+
+The contract covers the path from a negotiated audio session to a valid pitch-correction ratio:
+
+`source/session → immutable format snapshot → PCM block validation → channel policy → window assembler → detector → pitch guard → target selection → pitch slew → pitch shifter`
+
+Normative invariants proposed for either detector profile:
+
+1. **One session generation:** every accepted PCM block is associated with exactly one immutable session generation.
+2. **No cross-generation windows:** a detector frame must contain samples from one generation only.
+3. **No silent gaps:** a missing, duplicated, reordered or malformed block cannot be treated as contiguous audio.
+4. **No stale correction:** after a declared discontinuity, the old pitch estimate/guard candidate cannot authorize a new correction frame.
+5. **Bounded callback:** no allocation, locks, logging, filesystem, network or UI work in the realtime callback.
+6. **Single ownership:** each mutable DSP state and scratch buffer has one realtime owner; control/UI code communicates through immutable snapshots or bounded queues.
+7. **Profile identity:** frame size, hop, sample-rate support, RMS policy and cycle guard are selected as one named detector profile. Values from different profiles must not be mixed.
+8. **Fail-safe output:** invalid input or invalid session state produces a defined safe correction behavior; it must not reuse an unqualified previous estimate indefinitely.
+
+### 13.2 Proposed lifecycle state machine
+
+The following states are logical pipeline states. They are not a claim that the current `Fm1AudioState` enum already implements them.
+
+| Pipeline state | Entry condition | Permitted action | Exit condition |
+|---|---|---|---|
+| STOPPED | No active capture session | No input consumption; output path follows explicit stopped policy | Valid source/format configured |
+| CONFIGURED | Valid immutable session snapshot published | Allocate/assign owned buffers outside callback; initialize selected detector profile | Start accepted |
+| PRIMING | First block of current generation accepted | Validate blocks, normalize channels, fill a fresh analysis window | One complete valid frame exists |
+| TRACKING | Complete frame and contiguous current-generation stream | Run detector, guard, target and correction stages | Invalid block, gap, generation change, stop or fatal error |
+| DISCONTINUITY | Gap, drop, format/source change, sequence error or explicit discontinuity | Reject partial window; invalidate current estimate; move correction toward safe state | Reset completed and new generation confirmed |
+| RECOVERY | New generation is valid and reset is complete | Re-prime from new-generation samples; do not use old frame history | Fresh complete frame passes detector/guard |
+| ERROR | Unsupported format/profile, buffer invariant failure or unrecoverable adapter error | Stop consuming invalid stream; publish diagnostic; use safe output policy | Explicit reconfigure/restart |
+
+**Transition rule:** TRACKING must not transition directly to a new TRACKING generation. Every generation change passes through DISCONTINUITY and RECOVERY (or CONFIGURED/PRIMING after a full stop/reconfigure). This prevents old and new samples or state from being combined.
+
+### 13.3 Session generation and block descriptor
+
+**PROPOSAL — block descriptor**
+
+Every block delivered to the realtime pipeline should carry, directly or through an immutable queue/session envelope:
+
+- session generation;
+- source identity;
+- sample rate;
+- channel count and channel-layout policy identifier;
+- sample representation and interleaving;
+- frame count actually delivered;
+- monotonic block sequence number;
+- discontinuity/drop indication;
+- pointer/ownership lifetime contract.
+
+The current `Fm1AudioInputSnapshot` contains source, state, format and generation, but not a block sequence number, per-block frame count, channel-policy ID or discontinuity token. Those additions are proposals, not existing fields.
+
+**Generation rules proposed:**
+
+- A source or format change creates a new generation.
+- Stop/restart creates a new generation.
+- Any lost, duplicated, reordered or malformed block invalidates continuity. The adapter must publish a discontinuity before any later block is admitted to the current analysis window.
+- A drop counter is diagnostic only; it is not a substitute for a continuity event.
+- Counter wrap must be handled explicitly. Equality alone is not sufficient if a consumer can retain a snapshot across a full wrap interval; use bounded queue ownership and a documented wrap policy.
+
+The current implementation increments `generation` and `discontinuities` on configure changes, stop from STREAMING and explicit `mark_discontinuity()`. `mark_drop()` increments only `dropped_blocks`. This is the source-observed gap that the proposed block contract must resolve.
+
+### 13.4 Buffer and state ownership
+
+| Resource | Proposed owner | Lifetime / rule |
+|---|---|---|
+| Mutable `Fm1AudioInput` control object | Serialized control-plane owner | Never read or mutated directly by realtime callback |
+| Immutable session snapshot | Realtime session consumer | Published atomically/at a defined block boundary; stable for that generation |
+| Incoming DMA/driver block | Platform audio adapter | Must remain valid until copied or consumed; ownership and deadline explicit |
+| Channel-normalized PCM | Realtime pipeline | One defined mono representation before detector windowing |
+| Analysis ring/window | Window assembler | Realtime-owned; cleared logically on generation change |
+| Detector scratch workspace | One detector invocation owner | Preallocated; no stack allocation on a constrained callback; no concurrent reuse |
+| Pitch guard and pitch-slew state | One correction-pipeline owner | Reset/invalidated as part of discontinuity transition |
+| Pitch-shifter state | Audio-output owner | Reset or transitioned according to a click-safe recovery policy |
+| Telemetry snapshot | Producer/consumer boundary | Copy/read without blocking or exposing mutable DSP state |
+
+The portable runtime currently places pitch guard, pitch slew, pitch shifter, dynamics and EQ in one `Fm1FirmwareRuntime` aggregate. The decimated YIN workspace is caller-owned and separate. The proposed ownership model must explicitly decide whether the entire runtime aggregate is callback-owned or whether any stages are split across tasks; concurrent mutation is prohibited unless a synchronization contract is separately proven.
+
+### 13.5 Discontinuity handling sequence
+
+**PROPOSAL — required order before accepting another detector frame:**
+
+1. Detect a generation mismatch, sequence gap, block drop, invalid block metadata or explicit discontinuity before appending that block to the current analysis window.
+2. Stop appending samples from the old generation.
+3. Invalidate the partially assembled window and reset its fill/hop counters; old ring memory may remain physically allocated but must be logically unreachable.
+4. Invalidate the last detector estimate and any pending target derived from it.
+5. Reset pitch-guard history, including voiced state, last frequency, candidate frequency and jump-confirmation count.
+6. Reset pitch-slew history and define the ratio transition to unity (or another explicitly approved safe ratio). Do not assume that merely changing a target ratio resets internal slew state.
+7. Reset or safely transition pitch-shifter history. The exact click-safe behavior requires DSP review and audio tests.
+8. Reset any profile-specific filter/decimator history. For the current PR #54 FIR implementation, each frame is filtered independently with truncated edge taps; a future streaming FIR implementation would have additional history that must also be invalidated.
+9. Publish a discontinuity diagnostic with old/new generation, cause and affected block sequence.
+10. Enter RECOVERY and collect only samples from the new generation. No correction update is authorized until a complete new frame passes the selected detector and guard contract.
+
+The current portable runtime header exposes no dedicated session-discontinuity reset API for pitch guard and pitch slew. Reinitializing the whole runtime would also reset unrelated state (for example dynamics/EQ/sequence), so it must not be assumed to be the correct selective reset without an explicit design decision. The current input-session counters do not perform these resets.
+
+### 13.6 Detector profile binding
+
+The assembler must be parameterized by one immutable profile selected before streaming.
+
+| Profile ID | Input frame | Hop | Detector rate | Cycle rule | Status |
+|---|---:|---:|---:|---:|---|
+| DIRECT_OPTION_B | 2048 mono samples | To be specified by owner-approved timing contract | Original rate | 2.75 minimum cycles | Owner-approved design baseline |
+| DECIMATED_PR54 | 4096 mono samples | 2048 samples | Original rate / 2 after FIR decimation | 3.5 minimum cycles in decimated domain | Separate candidate; not promoted |
+
+For either profile, the implementation must reject or explicitly route unsupported sample rates. PR #54 C accepts exactly 44.1/48 kHz while the active JS path does not apply the same explicit whitelist. A profile cannot be considered portable until C and JS/target sample-rate behavior is identical or the allowed divergence is documented and tested.
+
+The RMS gate and voiced/unvoiced oracle remain separately owner-controlled. PR #54 fixture outcomes at 0.0020/0.0025/0.0030 are candidate test expectations, not a normative change to the acceptance contract.
+
+### 13.7 Required verification matrix
+
+These tests are proposed contract tests. Passing them on a host does not establish hardware behavior.
+
+| ID | Scenario | Required assertion |
+|---|---|---|
+| AP-01 | Mono contiguous blocks | Correct frame assembly, exact sample order and expected frame/hop boundaries |
+| AP-02 | Stereo input | Selected channel policy is deterministic and identical in host C and Worklet tests |
+| AP-03 | Source change between blocks | Old-generation samples never appear in a new-generation frame |
+| AP-04 | Sample-rate or channel-format change | Old profile/window is invalidated before new-format samples are consumed |
+| AP-05 | One dropped block | A continuity event occurs; no frame spans the missing interval |
+| AP-06 | Duplicate block sequence | Duplicate is rejected and current window invalidated |
+| AP-07 | Reordered block sequence | Reordered block is rejected; no false contiguous frame is emitted |
+| AP-08 | Short/oversized block | Explicit reject/fragment policy; no out-of-bounds read or implicit zero padding |
+| AP-09 | Stop during partial window | Partial history is invalidated; restart begins from a fresh generation |
+| AP-10 | Discontinuity while voiced | Guard and correction state are invalidated according to the approved recovery policy |
+| AP-11 | Recovery with insufficient samples | No detector result or stale correction is emitted before a full valid frame |
+| AP-12 | Recovery with fresh voiced signal | New estimate is accepted only from new-generation samples |
+| AP-13 | Unsupported rate/profile | Deterministic rejection or explicitly specified fallback; no C/JS silent divergence |
+| AP-14 | Buffer ownership stress | No concurrent workspace use, mutation-after-publish or callback-stack workspace |
+| AP-15 | Invalid/non-finite PCM | Deterministic reject/sanitize behavior and diagnostic; no NaN/Inf propagation |
+| AP-16 | Sustained streaming | Bounded callback execution and no allocation/lock/logging in realtime path |
+
+For AP-01 through AP-15, record exact source SHA, compiler/runtime, fixture identity and expected outputs. AP-16 requires target WCET and callback-deadline evidence; host timing is insufficient.
+
+### 13.8 Acceptance gates and evidence ladder
+
+1. **DESIGN PROPOSAL:** state machine, block contract, ownership and reset semantics reviewed and owner-approved.
+2. **SOURCE-OBSERVED:** implementation callsites and state transitions inspected at exact commit.
+3. **CI-PROVEN:** deterministic host tests pass on the exact candidate SHA; test names and run IDs retained.
+4. **TARGET-BUILD-PROVEN:** vendor target compiles and links with exact SDK/ABI; linker map and memory placement retained.
+5. **HARDWARE-PROVEN:** verified board revision runs capture-to-correction tests with measured RAM, stack, WCET, latency, dropout recovery and audio quality.
+
+No lower evidence class substitutes for a higher one. In particular, host tests do not establish target integration or hardware timing.
+
+### 13.9 Open owner decisions — no implicit defaults
+
+The following require explicit owner review before implementation:
+
+1. Stereo policy: channel 0, defined downmix or source-specific mapping.
+2. Whether block drops always force a new generation or whether a narrowly bounded gap policy is allowed.
+3. Exact safe correction behavior during DISCONTINUITY/RECOVERY: immediate unity, bounded ramp to unity or mute/bypass.
+4. Whether detector profile is selected at build time or session configuration time; no automatic switch between DIRECT_OPTION_B and DECIMATED_PR54.
+5. Exact analysis hop for DIRECT_OPTION_B.
+6. Whether dynamics state is preserved or reset across an input discontinuity.
+7. Whether the sequence engine continues, pauses or resets when audio capture is interrupted.
+8. Which task owns pitch shifter state and how reset avoids clicks.
+
+Until these decisions are approved, the table above is a proposed test contract, not production acceptance criteria.
+
+### 13.10 Guardrails
+
+- No production code or existing test changed.
+- No PR was created or merged.
+- No firmware was built for or flashed to physical FM-1 hardware.
+- No hardware, license or release state changed.
+- The owner-approved direct Option B baseline remains unchanged.
+- PR #54 remains a separate decimated candidate.
