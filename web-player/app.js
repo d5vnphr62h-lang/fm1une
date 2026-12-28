@@ -118,14 +118,18 @@ const state = {
   status:'STOPPED',page:'HOME',master:100
 };
 let audioContext=null,workletNode=null,sourceNode=null,mediaStream=null,fileAudio=null,fileObjectUrl=null,recordDestination=null,mediaRecorder=null,recordChunks=[];
-let midiAccess=null,midiOutput=null,midiInputs=[],meterFrame=0,startGeneration=0;
+let midiAccess=null,midiOutput=null,midiInputs=[],midiConnectionError=null,meterFrame=0,startGeneration=0;
 const keyElements=new Map();
 const heldNotes=new Map();
 
 function fit(){
-  const w=innerWidth,h=innerHeight,portrait=h>w,aw=portrait?h:w,ah=portrait?w:h;
+  const w=innerWidth,h=innerHeight,portrait=h>w;
+  const diagOpen=document.documentElement.classList.contains('fm1-diag-open');
+  const rail=!diagOpen?0:(portrait?Math.min(260,Math.max(210,h*0.32)):Math.min(280,Math.max(190,w*0.26)));
+  const aw=portrait?h-rail:w-rail,ah=portrait?w:h;
   const scale=Math.min(aw/1200,ah/675);
-  $('stage').style.transform=(portrait?'rotate(90deg) ':'')+'scale('+scale+')';
+  const x=portrait?0:-rail/2,y=portrait?-rail/2:0;
+  $('stage').style.transform='translate('+x+'px,'+y+'px) '+(portrait?'rotate(90deg) ':'')+'scale('+scale+')';
   $('stage').style.marginTop='-337.5px';
 }
 function drawTft(){
@@ -379,11 +383,36 @@ function setBypass(on,transmit=true){
   $('bypass-button').textContent=on?'BYPASS ON':'BYPASS';if(transmit)sendCc('bypass',on?1:0);syncWorkletParams();drawTft();
 }
 async function connectMidi(){
-  if(!navigator.requestMIDIAccess){$('midi-status').textContent='WEB MIDI UNAVAILABLE';return;}
+  if(!navigator.requestMIDIAccess){
+    midiConnectionError='NotSupportedError';
+    $('midi-status').textContent='WEB MIDI UNAVAILABLE';
+    return getMidiSnapshot();
+  }
   try{
-    midiAccess=await navigator.requestMIDIAccess({sysex:false});refreshMidi();
+    midiAccess=await navigator.requestMIDIAccess({sysex:false});
+    midiConnectionError=null;
+    refreshMidi();
     midiAccess.onstatechange=refreshMidi;
-  }catch(e){$('midi-status').textContent=e.name==='NotAllowedError'?'MIDI PERMISSION DENIED':'MIDI ERROR';}
+  }catch(e){
+    midiConnectionError=e?.name||'MIDIError';
+    $('midi-status').textContent=e.name==='NotAllowedError'?'MIDI PERMISSION DENIED':'MIDI ERROR';
+  }
+  return getMidiSnapshot();
+}
+function getMidiSnapshot(){
+  const describe=(ports)=>[...ports.values()].map(port=>({
+    name:port.name||port.manufacturer||'Unnamed MIDI port',
+    manufacturer:port.manufacturer||'',
+    state:port.state||'unknown',
+    connection:port.connection||'unknown'
+  }));
+  return {
+    supported:typeof navigator.requestMIDIAccess==='function',
+    state:midiAccess?'connected':midiConnectionError?'error':'disconnected',
+    error:midiConnectionError,
+    inputs:midiAccess?describe(midiAccess.inputs):[],
+    outputs:midiAccess?describe(midiAccess.outputs):[]
+  };
 }
 function refreshMidi(){
   if(!midiAccess)return;
@@ -395,6 +424,7 @@ function refreshMidi(){
   $('midi-connect').textContent=outputs.length?'MIDI CONNECTED':'NO MIDI OUTPUT';
 }
 function onMidiMessage(event){
+  try{window.fm1DiagConsole?.observeMidiMessage(event);}catch(error){console.warn('FM1UNE MIDI diagnostic observer failed',error);}
   const [status,data1,data2]=event.data,kind=status&0xF0,channel=status&0x0F;
   if(channel!==MIDI_CHANNEL)return;
   if(kind===0x90&&data2>0){holdNote('midi:'+channel+':'+data1,data1,'midi');return;}
@@ -453,6 +483,9 @@ if(new URLSearchParams(window.location.search).has('diag')){
   import('./fm1-diag-console.js').then(({Fm1DiagnosticConsole})=>{
     const diag=new Fm1DiagnosticConsole({
       controller:{
+        connectMidi:()=>connectMidi(),
+        getMidiSnapshot:()=>getMidiSnapshot(),
+        refreshAudioDevices:()=>refreshInputDevices(),
         getSnapshot:()=>({
           running:state.running,
           audioContextState:audioContext?.state||'none',
@@ -461,6 +494,8 @@ if(new URLSearchParams(window.location.search).has('diag')){
           outputLatency:audioContext?.outputLatency??null,
           workletConnected:Boolean(workletNode),
           sourceMode:state.sourceMode,
+          inputDeviceId:state.deviceId,
+          inputDeviceLabel:$('mic-device')?.selectedOptions?.[0]?.textContent||'SYSTEM DEFAULT',
           monitorEnabled:state.monitorEnabled,
           bypass:state.bypass,
           rms:state.rms,
