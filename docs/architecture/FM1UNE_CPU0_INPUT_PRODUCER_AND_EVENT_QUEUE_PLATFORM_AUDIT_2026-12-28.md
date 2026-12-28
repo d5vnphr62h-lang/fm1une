@@ -17,7 +17,7 @@ Exact source identities:
 - fm1-base `lib/touch.h`: `5ef3532bbb4ed9a67b836532047d04475c42b76a`
 - fm1-base `lib/touch.c`: `964333a9b633c076d8902f4bd894f2a48f3d4c19`
 - fm1-base `lib/sense.c`: `311d19e8239eaba9a6f8e70eacccf90a1f7e644c`
-- felucca-bsp `chip/usb.c`: `25ddc18761f143848af31d7531d394b024d7e31c`
+- fm1-base `device/unity.c`: `8498bfc4e2e579e646e2c3396b5751df9db1de03`\n- felucca-bsp `boards/fm1/fm1_input.h`: `8e85f39e7cb52d1fe9d9b74d4daee7ae412fbf8d`\n- felucca-bsp `chip/usb.c`: `25ddc18761f143848af31d7531d394b024d7e31c`
 
 These are source facts for the pinned revision. They do not prove that the current FM1UNE candidate enables every feature flag or that the user's physical unit runs this exact platform build.
 
@@ -60,27 +60,45 @@ This is a material source-level limitation: the platform's 20-key event queue is
 
 The documented event mode also permits a key bounce to appear as a retriggered press without an intervening release. A consumer must define how that retrigger affects note ownership; it must not assume a perfectly alternating edge stream.
 
-### 3.2 Seven top-row digital keys
+### 3.2 Seven top-row digital keys and the internal press-edge latch
 
-The top seven keys have no analog converter. They are exposed through `plat_keys()` as a held-state bitmask. The touch header documents that `touch_take()` covers sensed-key events; it does not provide equivalent per-edge events for the top row.
+The top seven keys have no analog converter. They are exposed through `plat_keys()` as a held-state bitmask. The pinned BSP's `boards/fm1/fm1_input.h` also maintains an internal `fm1_in.notes_pressed` bitmask and provides the IRQ-safe helper `fm1_input_note_edges()`, which returns and clears press-edge bits.
 
-Therefore the platform's combined 27-key interface is asymmetric:
-- 20 analog keys: event stream available, but its 16-entry queue can silently overflow;
-- 7 top-row keys: current held state is available, but the inspected API does not expose a matching key-down/key-up event queue.
+Important scope qualification:
+- `fm1_input_note_edges()` is a `static` BSP helper, not a public function declared in `plat.h`.
+- fm1-base's pinned `device/unity.c` includes `fm1_input.h` before the application source is included in the unity translation unit. This makes the helper visible to the app source in that specific amalgamated build, but it is an internal, source-coupled dependency rather than a stable public app API.
+- the latch records press bits only, not an ordered stream of press and release records;
+- it is a bitmask, so repeated presses of the same key between reads coalesce into one bit;
+- release state still has to be derived from the current `plat_keys()` held-state bitmap and the application's prior held-state model.
 
-Polling `plat_keys()` can detect state changes only between reads. It cannot prove capture of a press/release pulse that begins and ends between reads. The top-row velocity probe is a separate reading and does not, by itself, establish a queued edge event.
+This internal latch can potentially preserve evidence of a short press that begins and ends between main-loop reads: a press bit may be set while the current held-state bit has already returned to zero. A future adapter could then synthesize a bounded short Note On/Off pair. This is not yet a verified application contract and cannot preserve multiple same-key retriggers between reads.
+
+The 27-key interface therefore has three distinct input mechanisms:
+- 20 analog keys: ordered edge events via `touch_take()`, backed by a 16-entry queue that silently drops when full;
+- all 27 note keys: internal press-edge bitmask via `fm1_input_note_edges()`, but this is not a public `plat.h` API and coalesces repeated same-key presses;
+- all 27 note keys: current held-state bitmap via `plat_keys()`.
+
+The top-row velocity probe remains a separate velocity measurement, not an ordered edge queue.
 
 ### 3.3 Consequence for FM1UNE
 
-Do not use `touch_poll()` as the sole musical input path if exact edge/velocity ownership is required: it consumes the 20-key events internally and exposes only the resulting state to the app. A future adapter should evaluate direct `touch_take()` consumption for the 20 analog keys, while separately defining the seven digital-key edge strategy.
+Do not use `touch_poll()` as the sole musical input path if exact edge/velocity ownership is required: it consumes the 20 analog-key events internally and exposes only the resulting state to the app.
+
+Candidate paths requiring explicit design review:
+- consume `touch_take()` directly for the 20 analog keys, retaining velocity and press/release order;
+- evaluate whether the internal `fm1_input_note_edges()` helper can be accepted as a pinned, source-coupled dependency or whether fm1-base should expose a supported public wrapper;
+- reconcile the press-edge bitmask with `plat_keys()` to detect a single press that ended between reads;
+- define how repeated same-key presses coalesced by the bitmask are handled;
+- define overflow recovery for the 20-key event queue.
 
 Before implementation, determine:
-- whether the physical top-row scanner has any additional event/latch API not used by `plat_keys()`;
+- whether using the static BSP helper from app source is permitted by the exact build/link layout and project governance;
+- whether a supported public API can expose note press edges and release state without taking ownership away from the platform;
 - whether the 20-key sensor queue can be instrumented or safely recovered after overflow;
 - how a dropped edge is detected or reconciled;
-- the maximum main-loop service gap and the worst-case number of queued events during that gap.
+- the maximum main-loop service gap and worst-case number of queued events during that gap.
 
-No change to the platform's sensor queue is authorized by this audit.
+No change to the platform's sensor queue or public API is authorized by this audit.
 
 ## 4. Buttons and encoders
 
