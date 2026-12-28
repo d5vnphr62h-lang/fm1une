@@ -153,3 +153,67 @@ The failed build artifact did not retain the failing object files or their symbo
 - No claim of target integration, numerical parity, target timing, hardware operation or flashable firmware.
 - Any follow-up implementation requires a separate owner decision and exact-candidate evidence.
 
+
+
+## 9. Later candidate review — PR #54 (2026-12-28)
+
+A newer open candidate was inspected after the historical source review above. This addendum does not change the provenance of sections 1–8.
+
+### Candidate identity and workflow evidence
+
+- PR: [#54 — Integration candidate: lag-bounded YIN C/JS parity](https://github.com/d5vnphr62h-lang/fm1une/pull/54)
+- Branch: `integration/pr51-pr53-2026-12-25`
+- Exact head: `314686c12b51a46fef72e20b38cf05e47268963f`
+- Base: `feat/yin-lag-bounded-third-path` at `46e006ef471ea56dad2251ad722cc595c92d09c2`
+- WebPlayer CI run #868 / ID `51705649120`: SUCCESS on exact head.
+- Decimated YIN O2 benchmark run #28 / ID `51705649103`: SUCCESS on exact head.
+- CodeQL run #296 / ID `51705649093`: SUCCESS on exact head.
+
+PR #54 remains Draft/open in the inspected snapshot. These workflow results are host/CI evidence; they do not prove a vendor target build, physical FM-1 operation, iPhone real-time performance or firmware flashability.
+
+### Active detector path: 4096 raw samples, factor-2 decimation
+
+The candidate's active detector is not the literal direct-2048 Option B path:
+
+1. It accepts exactly 4096 mono float samples at 44.1 or 48 kHz.
+2. It applies a 63-tap Blackman-windowed low-pass FIR.
+3. It decimates by two to 2048 samples.
+4. It runs the fixed-overlap YIN core at 22.05 or 24 kHz.
+5. The 3.5-cycle guard is evaluated in that decimated domain.
+
+At 65 Hz the 2048-sample detector frame contains approximately 6.0372 cycles at 22.05 kHz or 5.5467 cycles at 24 kHz. Thus 3.5 cycles is compatible with this candidate. This is different from a direct 2048-sample input frame at 44.1/48 kHz, which contains only 3.0180/2.7733 cycles and requires the previously approved 2.75-cycle rule.
+
+The 4096 raw frame spans approximately 92.88 ms at 44.1 kHz or 85.33 ms at 48 kHz. This is analysis-window duration, not measured end-to-end latency or callback execution time.
+
+### Active C/JS parity details
+
+The C API `fm1_pitch_detect_yin_decimated()` performs the FIR and calls the portable YIN core. The portable runtime adapter exposes a decimated detection entry point.
+
+The active AudioWorklet independently performs the same FIR and YIN steps in JavaScript. The active YIN calculation is not a WASM detector call; WASM continues to provide shared pitch guard/ratio and other DSP functions.
+
+The PR #54 active parity test feeds identical deterministic 4096-sample frames to the active Worklet method and a native C vector tool. It compares decimated samples, difference and CMND arrays, input/decimated RMS, voiced state, frequency and confidence. Fixtures include 65 Hz, dominant-harmonic 110 Hz, noisy 220 Hz, 1000 Hz, RMS 0.0020/0.0025/0.0030 and a 15 kHz stop-band case at both 44.1 and 48 kHz. This is substantive host-side parity evidence for those fixtures, not a proof over all possible input signals.
+
+### Separate lag-bounded reference implementation
+
+PR #54 also includes a separate full-overlap `fm1_pitch_detect_yin_lag_bounded()` reference/benchmark path and a standalone JavaScript mirror from PR #53. That JavaScript helper is explicitly not called by active `estimatePitch()`. Its C/JS parity tests and benchmark results must not be reported as though they are tests of the active decimated detector. PR #54 has both paths; the active path remains the fixed-overlap decimated implementation.
+
+### RMS behavior in the candidate
+
+The active parity fixture expects:
+- RMS 0.0020: unvoiced;
+- RMS 0.0025 and 0.0030: voiced for the specified 220 Hz sine fixtures.
+
+These expectations are encoded in PR #54 tests and pass its CI. They are candidate test-oracle values, not yet a separately signed owner revision of the normative RMS contract. The implementation checks raw input RMS and then the decimated YIN core checks the decimated frame RMS. Both gates and their ordering must remain explicit.
+
+### Reconciliation and remaining decisions
+
+The earlier Option B design input (2048 samples at original rate, 2.75 cycles) remains recorded as owner-approved. PR #54's active 4096-input decimated design is a different architecture, not a literal implementation of that choice. Before promoting either as the product contract, the owner must decide:
+
+1. Keep direct Option B, adopt the 4096-input decimated architecture, or retain both as selectable quality/latency profiles.
+2. Confirm whether the 0.0025 RMS floor and the PR #54 fixture labels are normative.
+3. Choose the active canonical algorithm: fixed-overlap decimated YIN or the separate full-overlap lag-bounded reference.
+4. Measure target RAM/WCET and confirm real FM-1 application/HAL integration.
+5. Measure iPhone Safari real-time performance and test recorded human vocals.
+6. Test FIR frame-edge behavior and continuity across overlapping analysis windows. Exact C/JS parity does not establish that frame-edge transients are harmless.
+
+No production code, project tests, PR metadata, firmware or hardware was changed during this audit.
