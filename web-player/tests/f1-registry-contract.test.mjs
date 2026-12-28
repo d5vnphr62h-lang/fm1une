@@ -185,7 +185,7 @@ test('registered browser controls resolve to concrete DOM bindings and handlers'
 
 test('27-key browser keyboard has explicit Note On and all pointer-release paths', () => {
   assert.match(app, /WHITE\.forEach\(note=>/);
-  assert.match(app, /BLACK\.forEach\(\[note,pos,label\]=>/);
+  assert.match(app, /BLACK\.forEach\(\(\[note,pos,label\]\)=>/);
   assert.match(app, /holdNote\('ui:'\+e\.pointerId,baseNote\+state\.octaveShift\*12,'ui'\)/);
   assert.match(app, /button\.addEventListener\('pointerup',end\)/);
   assert.match(app, /button\.addEventListener\('pointercancel',end\)/);
