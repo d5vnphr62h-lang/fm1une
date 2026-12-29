@@ -1,6 +1,6 @@
 # FM Tune F1 — feature and control matrix
 
-Candidate: `d5vnphr62h-lang/fm1une` PR #61, HEAD `1f56d2be730931fbf9705902afa5e2cde8feecd7`  
+Candidate: `d5vnphr62h-lang/fm1une` PR #61; source-inspection commit `1f56d2be730931fbf9705902afa5e2cde8feecd7`  
 Registry: [`fm1-f1-feature-registry-2026-12-28.json`](./fm1-f1-feature-registry-2026-12-28.json)  
 Status: DRAFT BASELINE — F1 NOT PASSED
 
@@ -27,6 +27,8 @@ Status: DRAFT BASELINE — F1 NOT PASSED
 | SEQ | SEQ | BPM | Swing | Length | Loop | PARTIAL; fixed step array, FX markers are metadata |
 
 ## Physical control coverage
+
+**Owner-confirmed chassis layout reference:** the four left encoders form a 2×2 cluster: MASTER upper-left, SELECT upper-right, PRESETS lower-left, ALGORITHM lower-right. OCT− is directly below PRESETS and OCT+ is directly below ALGORITHM; neither octave button is under the display. This is a placement reference only. Physical event IDs, event delivery and functional mappings remain HARDWARE-PENDING.
 
 | Physical control group | Browser-side semantics | Physical FM-1 evidence |
 |---|---|---|
