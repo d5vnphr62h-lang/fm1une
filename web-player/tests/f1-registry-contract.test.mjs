@@ -110,6 +110,15 @@ test('MIDI CC map matches registry and runtime implementation', () => {
   assert.match(app, /midiOutput=outputs\[0\]\|\|null/);
 });
 
+test('physical layout reference preserves the owner-confirmed encoder and octave-button positions', () => {
+  assert.deepEqual(registry.physical_layout, {
+    source: 'Owner-confirmed FM-1 chassis layout reference',
+    left_encoder_cluster: '2x2: MASTER upper-left, SELECT upper-right, PRESETS lower-left, ALGORITHM lower-right',
+    octave_buttons: 'OCT− is directly below PRESETS; OCT+ is directly below ALGORITHM. Neither octave button is under the display.',
+    evidence_boundary: 'This records physical control placement only. Event IDs, event delivery, and functional mapping on the physical FM-1 remain HARDWARE_PENDING.'
+  });
+});
+
 test('physical control registry covers every visible hardware control and all 27 keys', () => {
   const controls = new Map(registry.controls.map((control) => [control.id, control]));
   assert.equal(controls.size, registry.controls.length, 'duplicate control IDs');
