@@ -694,5 +694,11 @@
     "merge": false,
     "flash": false,
     "deployment": false
+  },
+  "physical_layout": {
+    "source": "Owner-confirmed FM-1 chassis layout reference",
+    "left_encoder_cluster": "2x2: MASTER upper-left, SELECT upper-right, PRESETS lower-left, ALGORITHM lower-right",
+    "octave_buttons": "OCT− is directly below PRESETS; OCT+ is directly below ALGORITHM. Neither octave button is under the display.",
+    "evidence_boundary": "This records physical control placement only. Event IDs, event delivery, and functional mapping on the physical FM-1 remain HARDWARE_PENDING."
   }
 }
