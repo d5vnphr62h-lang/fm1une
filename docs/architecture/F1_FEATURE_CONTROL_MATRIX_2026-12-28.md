@@ -43,6 +43,40 @@ Status: DRAFT BASELINE — F1 NOT PASSED
 
 **Scope correction:** MIDI, BYPASS, MONITOR and FB are browser media-strip controls, not physical FM-1 chassis controls. They remain part of the WebPlayer feature inventory but are excluded from the physical-control coverage count. Their browser handlers do not establish physical FM-1 controls.
 
+## Browser-action evidence by chassis control
+
+This table is source inspection of the WebPlayer candidate, not runtime interaction testing and not physical FM-1 validation.
+
+| Chassis control | Browser action path found | Source-level assessment | Remaining limitation |
+|---|---|---|---|
+| MASTER encoder | `bindKnobs()` reads `data-control || data-knob`; pointer movement changes `outputLevel`, syncs controls and sends CC 28 when MIDI output exists | ACTION PATH PRESENT | No physical encoder event proof; depends on WebPlayer pointer events |
+| SELECT encoder | Utility knob drag cycles selected parameter 0–3; click increments the selected parameter on the current page | ACTION PATH PRESENT | Selection is browser state; no physical event proof |
+| PRESETS encoder | Drag cycles 16 preset indices; click reloads selected preset | ACTION PATH PRESENT | User slots are browser localStorage, not FM-1 internal storage |
+| ALGORITHM encoder | Drag cycles Clean/Robot/Telephone and syncs Worklet params; click refreshes status/params | ACTION PATH PRESENT | Browser Worklet behavior only; portable/physical parity not established |
+| OCT− | Click decrements octave shift, bounded at −2, then updates held-note target | ACTION PATH PRESENT | Click path only in this source; no physical event proof |
+| OCT+ | Click increments octave shift, bounded at +2, then updates held-note target | ACTION PATH PRESENT | Click path only in this source; no physical event proof |
+| FX | Page button calls `setPage('FX')`; right knobs reuse outputLevel/retune/vibrato/humanize | NAVIGATION ONLY / PARTIAL | No dedicated full FX parameter bank |
+| SEL | Page button calls `setPage('PITCH')`; assigns retune/flex/humanize/vibrato | NAVIGATION + PARAMETER CONTEXT | Complete audible semantics for all assigned parameters not established here |
+| ENV | Page button calls `setPage('ENV')`; assigns gate/compressor controls | NAVIGATION + PARAMETER CONTEXT | Physical event path and firmware parity unverified |
+| LFO | Page button calls `setPage('ECHO')`; assigns reused outputLevel/vibrato/humanize/retune | NAVIGATION ONLY / PARTIAL | No dedicated delay/echo parameter bank established |
+| EDIT | Page button calls `setPage('EQ')`; assigns four EQ controls | NAVIGATION + PARAMETER CONTEXT | Physical event path and firmware parity unverified |
+| GLO | Page button calls `setPage('MIDI')`; assigns inputGain/outputLevel/retune/vibrato | NAVIGATION ONLY / PARTIAL | No endpoint selection or dedicated MIDI parameter bank |
+| HOME | Page button calls `setPage('HOME')`; assigns inputGain/outputLevel/retune/flex | NAVIGATION + PARAMETER CONTEXT | Physical event path unverified |
+| ARP | Page button calls `setPage('ARP')` and displays NOT IMPLEMENTED YET | NAVIGATION ONLY / NOT IMPLEMENTED | No arpeggiator function |
+| SEQ | Page button calls `setPage('SEQ')`; maps BPM/swing/length/loop; PLAY/STOP starts/stops sequence | NAVIGATION + PARTIAL SEQUENCER | Fixed in-source steps; no complete step editor |
+| SAVE | Calls `saveUserPreset()`; writes selected user slot to `localStorage`, factory selection falls back to selected user slot (initial U1) | ACTION PATH PRESENT / SAFETY-DISCOVERABILITY GAP | No confirmation; not FM-1 persistent storage |
+| PLAY/STOP | Starts/stops audio except on SEQ page, where it toggles sequence transport | ACTION PATH PRESENT | Browser audio transport; target audio/HAL path unverified |
+| REC | Starts/stops MediaRecorder capture from Worklet capture bus | HOST-ONLY ACTION | Browser recording API; not a demonstrated firmware function |
+| 27 keys | Pointer down sends Note On; pointer up/cancel/lost capture sends Note Off; blur/pagehide/hidden visibility release held notes | ACTION PATH PRESENT | Browser keyboard input only; physical FM-1 keys remain unverified |
+
+### Test strength and evidence boundary
+
+The registry contract tests are static source-contract tests. They check source patterns, mappings and presence of event handlers; they do not execute pointer/click events in a browser, validate audio output, exercise actual MIDI devices, or observe FM-1 hardware events. Therefore:
+- **SOURCE-INSPECTED:** browser action paths listed above are visible in the pinned source.
+- **CI-PROVEN:** static registry/source assertions pass on the exact PR head.
+- **NOT PROVEN:** real browser interaction, audible behavior, MIDI device interoperability, firmware integration and physical FM-1 control delivery.
+- **HARDWARE-PENDING:** all 19 chassis control groups.
+
 ## Host capability boundaries
 
 | Capability | Current candidate | Firmware/physical disposition |
