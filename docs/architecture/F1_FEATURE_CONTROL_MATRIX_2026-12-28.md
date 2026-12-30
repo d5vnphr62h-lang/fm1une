@@ -38,8 +38,10 @@ Status: DRAFT BASELINE — F1 NOT PASSED
 | SAVE | Browser localStorage user-slot write; no confirmation | HARDWARE-PENDING |
 | PLAY/STOP | Browser audio and sequence transport | HARDWARE-PENDING |
 | REC | Browser MediaRecorder capture | HARDWARE-PENDING |
-| MIDI / BYPASS / MONITOR / FB | Browser controls only | HARDWARE-PENDING |
+| MIDI / BYPASS / MONITOR / FB | WebPlayer media-strip host controls; not physical FM-1 controls | NOT APPLICABLE — excluded from physical coverage |
 | 27 keys | Browser Note On/Off; 16 white + 11 black | HARDWARE-PENDING; all keys remain musical input, never menu shortcuts |
+
+**Scope correction:** MIDI, BYPASS, MONITOR and FB are browser media-strip controls, not physical FM-1 chassis controls. They remain part of the WebPlayer feature inventory but are excluded from the physical-control coverage count. Their browser handlers do not establish physical FM-1 controls.
 
 ## Host capability boundaries
 
