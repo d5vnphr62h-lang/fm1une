@@ -287,4 +287,15 @@ test('registry IDs are unique and physical versus host control counts remain exp
   assert.ok(media.every((item) => item.physical_mapping === 'NOT_A_PHYSICAL_FM1_CONTROL'));
   assert.equal(registry.verification.physical_control_count, physical.length);
   assert.equal(registry.verification.webplayer_media_control_count, media.length);
+  const expectedPhysicalIds = [
+    'encoder.master', 'encoder.select', 'encoder.presets', 'encoder.algorithm',
+    'button.oct_down', 'button.oct_up',
+    'button.page.fx', 'button.page.sel', 'button.page.env', 'button.page.lfo',
+    'button.page.edit', 'button.page.glo', 'button.page.home', 'button.page.arp',
+    'button.page.seq', 'button.save', 'button.play_stop', 'button.rec', 'keys.27'
+  ].sort();
+  const actualPhysicalIds = physical.map((item) => item.id).sort();
+  assert.deepEqual(actualPhysicalIds, expectedPhysicalIds, 'physical control group inventory changed; require explicit review');
+  const expectedMediaIds = ['button.midi', 'button.bypass', 'button.monitor', 'button.feedback'].sort();
+  assert.deepEqual(media.map((item) => item.id).sort(), expectedMediaIds, 'media-strip inventory changed; require explicit review');
 });
