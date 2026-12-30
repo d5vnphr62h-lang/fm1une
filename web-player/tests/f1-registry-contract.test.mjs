@@ -264,3 +264,27 @@ test('source inventory is pinned to the source-inspection commit and separates m
   assert.match(sourceInventory, /MIDI, BYPASS, MONITOR and FB buttons in the WebPlayer media strip are separate browser host controls/);
   assert.match(sourceInventory, /19 chassis control groups from four media-strip controls/);
 });
+
+test('registry IDs are unique and physical versus host control counts remain explicit', () => {
+  for (const [kind, items] of Object.entries({
+    pages: registry.pages,
+    parameters: registry.parameters,
+    controls: registry.controls
+  })) {
+    const ids = items.map((item) => item.id);
+    assert.ok(ids.every((id) => typeof id === 'string' && id.length > 0), `${kind} entries require stable IDs`);
+    assert.equal(new Set(ids).size, ids.length, `${kind} IDs must be unique`);
+  }
+
+  const physical = registry.controls.filter((item) => item.control_origin === 'FM1_CHASSIS_SURFACE');
+  const media = registry.controls.filter((item) => item.control_origin === 'WEBPLAYER_MEDIA_STRIP');
+  assert.equal(registry.pages.length, 11);
+  assert.equal(registry.parameters.length, 24);
+  assert.equal(registry.controls.length, 23);
+  assert.equal(physical.length, 19);
+  assert.equal(media.length, 4);
+  assert.ok(physical.every((item) => item.physical_mapping === 'HARDWARE_PENDING'));
+  assert.ok(media.every((item) => item.physical_mapping === 'NOT_A_PHYSICAL_FM1_CONTROL'));
+  assert.equal(registry.verification.physical_control_count, physical.length);
+  assert.equal(registry.verification.webplayer_media_control_count, media.length);
+});
