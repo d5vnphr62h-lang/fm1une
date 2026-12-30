@@ -136,8 +136,15 @@ test('physical control registry covers every visible hardware control and all 27
   assert.equal([...app.match(/const BLACK = \[(.*?)\];/s)[1].matchAll(/\[\d+,/g)].length, 11);
   for (const control of controls.values()) {
     assert.ok(control.status, `${control.id} has no status`);
-    assert.equal(control.physical_mapping, 'HARDWARE_PENDING', `${control.id} physical evidence must remain pending`);
+    assert.ok(['FM1_CHASSIS_SURFACE', 'WEBPLAYER_MEDIA_STRIP'].includes(control.control_origin), `${control.id} has no control origin`);
+    if (control.control_origin === 'FM1_CHASSIS_SURFACE') {
+      assert.equal(control.physical_mapping, 'HARDWARE_PENDING', `${control.id} physical evidence must remain pending`);
+    } else {
+      assert.equal(control.physical_mapping, 'NOT_A_PHYSICAL_FM1_CONTROL', `${control.id} must not count as a physical FM-1 control`);
+    }
   }
+  assert.equal(registry.verification.physical_control_count, 19);
+  assert.equal(registry.verification.webplayer_media_control_count, 4);
 });
 
 test('known host-only and incomplete behaviors remain explicit in source and registry', () => {
@@ -160,6 +167,20 @@ test('INPUT page explicitly documents its duplicated two-parameter mapping', () 
   assert.deepEqual([...new Set(page.knobs)], ['inputGain', 'outputLevel']);
   assert.match(page.knob_mapping_note, /Four physical\/browser knob positions repeat two parameter bindings/);
   assert.match(page.knob_mapping_note, /not four independent parameters/);
+});
+
+test('media-strip controls are excluded from physical FM-1 control coverage', () => {
+  for (const id of ['button.midi','button.bypass','button.monitor','button.feedback']) {
+    const control = registry.controls.find((entry) => entry.id === id);
+    assert.ok(control, `missing media-strip control ${id}`);
+    assert.equal(control.control_origin, 'WEBPLAYER_MEDIA_STRIP');
+    assert.equal(control.physical_mapping, 'NOT_A_PHYSICAL_FM1_CONTROL');
+  }
+  for (const id of ['encoder.master','encoder.select','encoder.presets','encoder.algorithm','button.oct_down','button.oct_up','keys.27']) {
+    const control = registry.controls.find((entry) => entry.id === id);
+    assert.ok(control, `missing chassis control ${id}`);
+    assert.equal(control.control_origin, 'FM1_CHASSIS_SURFACE');
+  }
 });
 
 test('registered browser controls resolve to concrete DOM bindings and handlers', () => {
