@@ -223,3 +223,37 @@ test('27-key browser keyboard has explicit Note On and all pointer-release paths
   assert.match(app, /if\(entry\.source==='ui'&&midiOutput\)midiOutput\.send\(\[0x80\|MIDI_CHANNEL,entry\.note,0\]\)/);
   assert.match(app, /window\.addEventListener\('blur',releaseAllNotes\)/);
 });
+
+
+test('chassis control actions have source-backed behavior beyond handler presence', () => {
+  // Encoders: pointer gestures have distinct semantic paths.
+  assert.match(app, /if\(id==='presets'\)loadPreset\(selectedPreset\+d\)/);
+  assert.match(app, /adjustControl\(ids\[selectedParameter\],1\)/);
+  assert.match(app, /algorithmIndex=\(algorithmIndex\+d\+ALGORITHM_LABELS\.length\)%ALGORITHM_LABELS\.length/);
+  assert.match(app, /adjustControl\('outputLevel',d\)/);
+  assert.match(app, /dataset\.control=id/);
+
+  // OCT buttons change octave state within the documented bounds.
+  assert.match(app, /octaveShift=Math\.max\(-2,state\.octaveShift-1\)/);
+  assert.match(app, /octaveShift=Math\.min\(2,state\.octaveShift\+1\)/);
+
+  // Page controls navigate, but ARP remains explicitly unavailable.
+  assert.match(app, /setPage\(b\.dataset\.page\)/);
+  assert.match(app, /page==='ARP'\?'ARP · NOT IMPLEMENTED YET'/);
+
+  // SAVE is browser-local and has no explicit confirmation path.
+  assert.match(app, /localStorage\.setItem\('fm1une\.userPresets\.v1'/);
+  assert.match(app, /selectedPreset>=12\?selectedPreset-12:selectedSlot/);
+
+  // PLAY/STOP has audio and sequence branches; REC uses MediaRecorder path.
+  assert.match(app, /if\(state\.page==='SEQ'\)\{toggleSequence\(\);return;\}/);
+  assert.match(app, /state\.running\?stopAudio\(\):startAudio\(\)/);
+  assert.match(app, /record-button'\)\.addEventListener\('click',\(\)=>state\.recording\?stopRecording\(\):startRecording\(\)/);
+  assert.match(app, /new MediaRecorder\(/);
+
+  // Keys release notes on every explicit pointer cancellation path and blur.
+  assert.match(app, /button\.addEventListener\('pointerup',end\)/);
+  assert.match(app, /button\.addEventListener\('pointercancel',end\)/);
+  assert.match(app, /button\.addEventListener\('lostpointercapture',end\)/);
+  assert.match(app, /window\.addEventListener\('blur',releaseAllNotes\)/);
+});
