@@ -86,4 +86,17 @@ F1 passes only when every currently visible WebPlayer feature and every physical
 - F1: existing parity contract defines the intended structure, but a complete frozen inventory and full physical-control mapping must be produced and reviewed before F1 can pass.
 - F2 portable core and DSP integration remain gated by F0/F1; do not infer authorization to integrate or alter product DSP from this roadmap.
 
-Next execution order: complete source-backed WebPlayer inventory and control mapping as F1 preparation; separately collect non-writing F0 hardware/recovery facts when the physical unit and evidence are available. F0 is a prerequisite gate and must not be bypassed because F1 can be documented sooner.
+### PI32v2 probe toolchain incident — 2026-12-30
+
+Evidence is tied to FM1UNE PR #61 HEAD `7af1da9e45de1021e97985fd10d5aba101ff41d3`, workflow run `52771675014`, job `163343150472`, and the exact `fm1-base` checkout `ef33f45cd9ed0b999e897378cb549922cf6f0176`.
+
+- The registry-contract PR and push checks passed on that exact FM1UNE HEAD.
+- The PI32v2 probe job failed during `Install pinned JieLi toolchain and AC79 SDK`. The app staging, PI32v2 build and ELF/report generation steps were skipped. No target ELF or retained build evidence was produced.
+- The lock remains pinned to Gitee tag `AC79NN_SDK_V1.2.1_2023-12-13` and commit `d179b4484759423312073f5fbb232501aa491047`. Public Gitee ref evidence and independent FM-1 tooling documentation corroborate that the annotated tag peels to this commit. Do not change the SDK tag, commit or lock hash on the basis of this CI failure.
+- Source inspection of `fm1-base/tools/setup_toolchain.sh` at the pinned checkout shows that its generic `checkout()` helper uses `git clone --depth 50 --no-checkout --filter=blob:none --branch "$ref"` for sparse Git checkouts, then attempts to check out the pinned commit. The CI log reports the annotated tag object as “not a commit” and then says the tag does not reach the pinned commit.
+- Current diagnosis: SDK identity is corroborated; the failure is in the tag-resolution/shallow partial-clone path or its interaction with the Gitee server. This is a tooling-fetch failure, not evidence of an FM Tune source/compiler defect. The exact Git transport failure mechanism still requires a controlled reproduction.
+- The affected script belongs to the separately pinned `tidelands/fm1-base` repository, not FM1UNE. A durable fix should be made and reviewed in that repository, preserving the existing commit pin and verifying the three SDK payload hashes. Do not patch around it by silently changing the SDK pin.
+- Evidence status: SDK tag/commit relationship SOURCE-CORROBORATED; registry checks CI-PROVEN; PI32v2 target build NOT-RUN; no ELF/package evidence; F0 NOT-RUN; F1 IN PROGRESS / NOT PASSED; F2 BLOCKED BY F0/F1.
+- No firmware was flashed, no release/package was produced, and no default branch was changed.
+
+Next execution order: complete source-backed WebPlayer inventory and control mapping as F1 preparation; separately collect non-writing F0 hardware/recovery facts when the physical unit and evidence are available. Resolve the pinned fm1-base SDK-fetch failure without changing the SDK identity, then rerun the target probe on a new exact, recorded commit. F0 is a prerequisite gate and must not be bypassed because F1 can be documented sooner.
