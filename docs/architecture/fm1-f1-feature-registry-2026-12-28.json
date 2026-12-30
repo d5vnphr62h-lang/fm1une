@@ -479,161 +479,184 @@
       "label": "MASTER encoder",
       "browser_mapping": "outputLevel",
       "physical_mapping": "HARDWARE_PENDING",
-      "status": "PARTIAL"
+      "status": "PARTIAL",
+      "control_origin": "FM1_CHASSIS_SURFACE"
     },
     {
       "id": "encoder.select",
       "label": "SELECT encoder",
       "browser_mapping": "Selects one of four page parameters; click increments selected parameter",
       "physical_mapping": "HARDWARE_PENDING",
-      "status": "PARTIAL"
+      "status": "PARTIAL",
+      "control_origin": "FM1_CHASSIS_SURFACE"
     },
     {
       "id": "encoder.presets",
       "label": "PRESETS encoder",
       "browser_mapping": "Cycles 16 preset indices; click reloads selected preset",
       "physical_mapping": "HARDWARE_PENDING",
-      "status": "PARTIAL"
+      "status": "PARTIAL",
+      "control_origin": "FM1_CHASSIS_SURFACE"
     },
     {
       "id": "encoder.algorithm",
       "label": "ALGORITHM encoder",
       "browser_mapping": "Cycles clean/robot/telephone; click refreshes status/parameters",
       "physical_mapping": "HARDWARE_PENDING",
-      "status": "PARTIAL"
+      "status": "PARTIAL",
+      "control_origin": "FM1_CHASSIS_SURFACE"
     },
     {
       "id": "button.oct_down",
       "label": "OCT−",
       "browser_mapping": "Decrements octave shift, bounded −2",
       "physical_mapping": "HARDWARE_PENDING",
-      "status": "PARTIAL"
+      "status": "PARTIAL",
+      "control_origin": "FM1_CHASSIS_SURFACE"
     },
     {
       "id": "button.oct_up",
       "label": "OCT+",
       "browser_mapping": "Increments octave shift, bounded +2",
       "physical_mapping": "HARDWARE_PENDING",
-      "status": "PARTIAL"
+      "status": "PARTIAL",
+      "control_origin": "FM1_CHASSIS_SURFACE"
     },
     {
       "id": "button.page.fx",
       "label": "FX",
       "browser_mapping": "FX",
       "physical_mapping": "HARDWARE_PENDING",
-      "status": "PARTIAL"
+      "status": "PARTIAL",
+      "control_origin": "FM1_CHASSIS_SURFACE"
     },
     {
       "id": "button.page.sel",
       "label": "SEL",
       "browser_mapping": "PITCH",
       "physical_mapping": "HARDWARE_PENDING",
-      "status": "PARTIAL"
+      "status": "PARTIAL",
+      "control_origin": "FM1_CHASSIS_SURFACE"
     },
     {
       "id": "button.page.env",
       "label": "ENV",
       "browser_mapping": "ENV",
       "physical_mapping": "HARDWARE_PENDING",
-      "status": "PARTIAL"
+      "status": "PARTIAL",
+      "control_origin": "FM1_CHASSIS_SURFACE"
     },
     {
       "id": "button.page.lfo",
       "label": "LFO",
       "browser_mapping": "ECHO",
       "physical_mapping": "HARDWARE_PENDING",
-      "status": "PARTIAL"
+      "status": "PARTIAL",
+      "control_origin": "FM1_CHASSIS_SURFACE"
     },
     {
       "id": "button.page.edit",
       "label": "EDIT",
       "browser_mapping": "EQ",
       "physical_mapping": "HARDWARE_PENDING",
-      "status": "PARTIAL"
+      "status": "PARTIAL",
+      "control_origin": "FM1_CHASSIS_SURFACE"
     },
     {
       "id": "button.page.glo",
       "label": "GLO",
       "browser_mapping": "MIDI",
       "physical_mapping": "HARDWARE_PENDING",
-      "status": "PARTIAL"
+      "status": "PARTIAL",
+      "control_origin": "FM1_CHASSIS_SURFACE"
     },
     {
       "id": "button.page.home",
       "label": "HOME",
       "browser_mapping": "HOME",
       "physical_mapping": "HARDWARE_PENDING",
-      "status": "PARTIAL"
+      "status": "PARTIAL",
+      "control_origin": "FM1_CHASSIS_SURFACE"
     },
     {
       "id": "button.page.arp",
       "label": "ARP",
       "browser_mapping": "ARP",
       "physical_mapping": "HARDWARE_PENDING",
-      "status": "NOT_IMPLEMENTED"
+      "status": "NOT_IMPLEMENTED",
+      "control_origin": "FM1_CHASSIS_SURFACE"
     },
     {
       "id": "button.page.seq",
       "label": "SEQ",
       "browser_mapping": "SEQ",
       "physical_mapping": "HARDWARE_PENDING",
-      "status": "PARTIAL"
+      "status": "PARTIAL",
+      "control_origin": "FM1_CHASSIS_SURFACE"
     },
     {
       "id": "button.save",
       "label": "SAVE",
       "browser_mapping": "Writes selected user slot in localStorage; factory selection falls back to U1",
       "physical_mapping": "HARDWARE_PENDING",
-      "status": "PARTIAL"
+      "status": "PARTIAL",
+      "control_origin": "FM1_CHASSIS_SURFACE"
     },
     {
       "id": "button.play_stop",
       "label": "PLAY/STOP",
       "browser_mapping": "Starts/stops audio; on SEQ page toggles sequence transport",
       "physical_mapping": "HARDWARE_PENDING",
-      "status": "PARTIAL"
+      "status": "PARTIAL",
+      "control_origin": "FM1_CHASSIS_SURFACE"
     },
     {
       "id": "button.rec",
       "label": "REC",
       "browser_mapping": "Starts/stops MediaRecorder capture bus",
       "physical_mapping": "HARDWARE_PENDING",
-      "status": "HOST_ONLY"
+      "status": "HOST_ONLY",
+      "control_origin": "FM1_CHASSIS_SURFACE"
     },
     {
       "id": "button.midi",
       "label": "MIDI",
       "browser_mapping": "Requests Web MIDI access",
-      "physical_mapping": "HARDWARE_PENDING",
-      "status": "HOST_ONLY"
+      "physical_mapping": "NOT_A_PHYSICAL_FM1_CONTROL",
+      "status": "HOST_ONLY",
+      "control_origin": "WEBPLAYER_MEDIA_STRIP"
     },
     {
       "id": "button.bypass",
       "label": "BYPASS",
       "browser_mapping": "Toggles Worklet bypass and sends CC 29",
-      "physical_mapping": "HARDWARE_PENDING",
-      "status": "PARTIAL"
+      "physical_mapping": "NOT_A_PHYSICAL_FM1_CONTROL",
+      "status": "PARTIAL",
+      "control_origin": "WEBPLAYER_MEDIA_STRIP"
     },
     {
       "id": "button.monitor",
       "label": "MONITOR",
       "browser_mapping": "Gates speaker monitor output independently from record bus",
-      "physical_mapping": "HARDWARE_PENDING",
-      "status": "HOST_ONLY"
+      "physical_mapping": "NOT_A_PHYSICAL_FM1_CONTROL",
+      "status": "HOST_ONLY",
+      "control_origin": "WEBPLAYER_MEDIA_STRIP"
     },
     {
       "id": "button.feedback",
       "label": "FB",
       "browser_mapping": "Toggles Worklet feedback path",
-      "physical_mapping": "HARDWARE_PENDING",
-      "status": "HOST_ONLY"
+      "physical_mapping": "NOT_A_PHYSICAL_FM1_CONTROL",
+      "status": "HOST_ONLY",
+      "control_origin": "WEBPLAYER_MEDIA_STRIP"
     },
     {
       "id": "keys.27",
       "label": "27-key keyboard (16 white + 11 black)",
       "browser_mapping": "Pointer Note On/Off, octave shifted, channel 1 velocity 100",
       "physical_mapping": "HARDWARE_PENDING",
-      "status": "PARTIAL"
+      "status": "PARTIAL",
+      "control_origin": "FM1_CHASSIS_SURFACE"
     }
   ],
   "midi": {
@@ -685,7 +708,9 @@
     "physical_control_coverage": "HARDWARE_PENDING",
     "F0": "NOT_RUN",
     "F1": "IN_PROGRESS_NOT_PASSED",
-    "F2": "BLOCKED_BY_F0_F1"
+    "F2": "BLOCKED_BY_F0_F1",
+    "physical_control_count": 19,
+    "webplayer_media_control_count": 4
   },
   "governance": {
     "documentation_only": true,
@@ -700,5 +725,9 @@
     "left_encoder_cluster": "2x2: MASTER upper-left, SELECT upper-right, PRESETS lower-left, ALGORITHM lower-right",
     "octave_buttons": "OCT− is directly below PRESETS; OCT+ is directly below ALGORITHM. Neither octave button is under the display.",
     "evidence_boundary": "This records physical control placement only. Event IDs, event delivery, and functional mapping on the physical FM-1 remain HARDWARE_PENDING."
+  },
+  "control_origin_policy": {
+    "FM1_CHASSIS_SURFACE": "Part of the FM-1 chassis control surface represented by the WebPlayer top-deck/keybed. Browser event handling does not prove physical event delivery.",
+    "WEBPLAYER_MEDIA_STRIP": "Browser-only host control outside the physical FM-1 control surface; must not count toward physical control coverage."
   }
 }
