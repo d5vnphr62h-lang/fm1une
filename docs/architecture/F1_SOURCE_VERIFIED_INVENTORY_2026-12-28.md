@@ -8,7 +8,7 @@ Status: SOURCE-INSPECTED / DOCUMENTATION-ONLY / F1 PREPARATION — NOT AN F1 PAS
 
 ## 1. Scope and evidence rule
 
-This is a fresh source check of the exact PR #61 HEAD. It records what the checked-in WebPlayer and portable firmware adapter actually expose. It does not infer physical FM-1 behavior from browser controls, UI labels, design specifications, or simulated builds.
+This is the source-verified snapshot pinned to inspection commit `1f56d2be730931fbf9705902afa5e2cde8feecd7`, recorded separately from the moving documentation-only PR #61 HEAD. It records what the WebPlayer and portable firmware adapter source at that commit actually expose. Later PR commits update inventory, tests and documentation; they do not change this source snapshot unless the source-inspection commit is explicitly advanced. It does not infer physical FM-1 behavior from browser controls, UI labels, design specifications, or simulated builds.
 
 Inspected source files and blob identities:
 
@@ -84,7 +84,9 @@ The HTML mock surface contains:
 - Twelve labelled buttons: FX, SEL, ENV, LFO, EDIT, GLO, HOME, SAVE, ARP, SEQ, PLAY/STOP, REC.
 - 27 on-screen musical keys (16 white + 11 black).
 
-The WebPlayer gives these controls browser-side semantics, but this does not prove that the physical FM-1 emits the corresponding events or that a target firmware HAL can receive them. The 27-key rule remains: all 27 keys are musical input, never menu shortcuts. The physical mapping must remain HARDWARE-PENDING until observed on the unit.
+The WebPlayer gives these chassis controls browser-side semantics, but this does not prove that the physical FM-1 emits the corresponding events or that a target firmware HAL can receive them. The 27-key rule remains: all 27 keys are musical input, never menu shortcuts. The physical mapping must remain HARDWARE-PENDING until observed on the unit.
+
+The MIDI, BYPASS, MONITOR and FB buttons in the WebPlayer media strip are separate browser host controls, not physical FM-1 chassis controls. They remain in the WebPlayer feature inventory but are excluded from the physical-control count. The current registry therefore distinguishes 19 chassis control groups from four media-strip controls.
 
 The current candidate does not provide a complete physical-control test matrix or evidence for every physical button/encoder/key. F1 cannot pass on this source inspection alone.
 
