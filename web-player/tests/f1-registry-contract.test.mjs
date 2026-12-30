@@ -7,6 +7,7 @@ const read = (path) => readFileSync(new URL('../../' + path, import.meta.url), '
 const registry = JSON.parse(read('docs/architecture/fm1-f1-feature-registry-2026-12-28.json'));
 const html = read('web-player/index.html');
 const app = read('web-player/app.js');
+const sourceInventory = read('docs/architecture/F1_SOURCE_VERIFIED_INVENTORY_2026-12-28.md');
 
 function gitBlobSha(content) {
   return createHash('sha1').update(`blob ${Buffer.byteLength(content)}\0`).update(content).digest('hex');
@@ -256,4 +257,10 @@ test('chassis control actions have source-backed behavior beyond handler presenc
   assert.match(app, /button\.addEventListener\('pointercancel',end\)/);
   assert.match(app, /button\.addEventListener\('lostpointercapture',end\)/);
   assert.match(app, /window\.addEventListener\('blur',releaseAllNotes\)/);
+});
+
+test('source inventory is pinned to the source-inspection commit and separates media-strip controls', () => {
+  assert.match(sourceInventory, /source-verified snapshot pinned to inspection commit `1f56d2be730931fbf9705902afa5e2cde8feecd7`/);
+  assert.match(sourceInventory, /MIDI, BYPASS, MONITOR and FB buttons in the WebPlayer media strip are separate browser host controls/);
+  assert.match(sourceInventory, /19 chassis control groups from four media-strip controls/);
 });
