@@ -29,3 +29,13 @@ test('outgoing MIDI uses router echo suppression', () => {
   assert.match(app, /midiRouter\?midiRouter\.send\(midiOutput,data\)/);
   assert.match(app, /sendMidiMessage\(\[0xB0\|MIDI_CHANNEL,CC\[id\],v\]\)/);
 });
+
+
+test('audio output is honestly labelled OS-managed rather than a fake speaker selector', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /OUTPUT · OS ROUTE/);
+  assert.match(html, /aria-label="Audio output is managed by iOS or the browser"/);
+  assert.doesNotMatch(html, /<option value="speaker">|<option value="bluetooth">/);
+  assert.match(app, /outputRoute:'system-managed'/);
+  assert.doesNotMatch(app, /\$\('output-route'\)\.addEventListener/);
+});
