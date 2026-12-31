@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createMidiAccess } from '../midi-bridge.js';
+import { createMidiAccess, selectMidiOutput } from '../midi-bridge.js';
 
 function nativeWindow() {
   const messages = [];
@@ -98,4 +98,26 @@ test('native access request times out when the host never responds', async () =>
   const { ref } = nativeWindow();
   const midi = createMidiAccess({ navigatorRef: {}, windowRef: ref, timeoutMs: 1 });
   await assert.rejects(midi.requestAccess(), { name: 'TimeoutError' });
+});
+
+
+test('selects the uniquely paired output when multiple MIDI outputs exist', () => {
+  const inputs = [{ id: 'fm-in', groupId: 'fm-pair', state: 'connected' }];
+  const unrelated = { id: 'synth-out', groupId: 'synth-pair', state: 'connected' };
+  const fm1 = { id: 'fm-out', groupId: 'fm-pair', state: 'connected' };
+  assert.equal(selectMidiOutput(inputs, [unrelated, fm1]), fm1);
+});
+
+test('does not guess between multiple unpaired MIDI outputs', () => {
+  const inputs = [{ id: 'input', groupId: '', state: 'connected' }];
+  const outputs = [
+    { id: 'out-a', groupId: '', state: 'connected' },
+    { id: 'out-b', groupId: '', state: 'connected' }
+  ];
+  assert.equal(selectMidiOutput(inputs, outputs), null);
+});
+
+test('uses a lone MIDI output as an unambiguous fallback', () => {
+  const output = { id: 'only-out', groupId: '', state: 'connected' };
+  assert.equal(selectMidiOutput([], [output]), output);
 });
