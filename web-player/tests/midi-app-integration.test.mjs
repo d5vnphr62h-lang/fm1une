@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 
 test('WebPlayer initializes the native/Web MIDI adapter and source-aware router', () => {
-  assert.match(app, /import \{ createMidiAccess \} from '\.\/midi-bridge\.js'/);
+  assert.match(app, /import \{ createMidiAccess, selectMidiOutput \} from '\.\/midi-bridge\.js'/);
   assert.match(app, /import \{ createMidiRouter \} from '\.\/midi-router\.js'/);
   assert.match(app, /midiBridge=createMidiAccess\(\{navigatorRef:navigator,windowRef:window\}\)/);
   assert.match(app, /midiRouter=createMidiRouter\(\{onEvent:onMidiMessage/);
@@ -14,7 +14,7 @@ test('WebPlayer initializes the native/Web MIDI adapter and source-aware router'
 test('WebPlayer uses the bridge for access and reconciles ports through the router', () => {
   assert.match(app, /midiAccess=await midiBridge\.requestAccess\(\)/);
   assert.match(app, /midiRouter\?\.syncInputs\(midiInputs\)/);
-  assert.match(app, /midiRouter\?\.syncOutputs\(outputs\)/);
+  assert.match(app, /midiRouter\?\.syncOutputs\(outputs\)/);\n  assert.match(app, /midiOutput=selectMidiOutput\(midiInputs,outputs\)/);
 });
 
 test('WebPlayer routes incoming notes by source port and channel', () => {
