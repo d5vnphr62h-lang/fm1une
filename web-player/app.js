@@ -569,7 +569,6 @@ function bindUi(){
     scheduleInputChain({startMic:false}).catch(error=>{$('engine-status').textContent='CHAIN PLAN ERROR · '+error.message;});
   });
   $('feedback-button').addEventListener('click',()=>setFeedback(!state.feedbackEnabled));
-  $('output-route').addEventListener('change',e=>{const route=e.target.value;state.wiredHeadphonesConfirmed=false;if(state.monitorEnabled&&state.sourceMode==='mic')setMonitor(false);$('engine-status').textContent=route==='system'?'OUTPUT ROUTED BY IOS / BROWSER · CONFIRM HEADPHONES AGAIN FOR MONITOR':route==='speaker'?'SPEAKER ROUTE SELECTED · LIVE MIC MONITOR DISABLED':'BLUETOOTH ROUTE SELECTED · CONFIRM A SAFE HEADPHONE ROUTE BEFORE MONITOR';});
   $('bypass-button').addEventListener('click',()=>setBypass(!state.bypass));
   $('midi-connect').addEventListener('click',connectMidi);
   ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup','seqBpm','seqSwing','seqLength','seqLoop'].forEach(id=>$(id).addEventListener('input',()=>{syncControls();sendCc(id,$(id).value);}));
@@ -607,7 +606,7 @@ if(new URLSearchParams(window.location.search).has('diag')){
           monitorEnabled:state.monitorEnabled,
           bypass:state.bypass,
           rms:state.rms,
-          outputRoute:$('output-route')?.value||'system',
+          outputRoute:'system-managed',
           inputTrack:state.inputTrackDiagnostics,
           audioSessionType:navigator.audioSession?.type||'unavailable'
         })
