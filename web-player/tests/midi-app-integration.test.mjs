@@ -14,7 +14,8 @@ test('WebPlayer initializes the native/Web MIDI adapter and source-aware router'
 test('WebPlayer uses the bridge for access and reconciles ports through the router', () => {
   assert.match(app, /midiAccess=await midiBridge\.requestAccess\(\)/);
   assert.match(app, /midiRouter\?\.syncInputs\(midiInputs\)/);
-  assert.match(app, /midiRouter\?\.syncOutputs\(outputs\)/);\n  assert.match(app, /midiOutput=selectMidiOutput\(midiInputs,outputs\)/);
+  assert.match(app, /midiRouter\?\.syncOutputs\(outputs\)/);
+  assert.match(app, /midiOutput=selectMidiOutput\(midiInputs,outputs\)/);
 });
 
 test('WebPlayer routes incoming notes by source port and channel', () => {
