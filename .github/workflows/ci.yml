@@ -2,9 +2,18 @@ name: FM1U WebPlayer CI
 
 on:
   pull_request:
-    branches: [main, feat/live-input-gate-compressor, feat/portable-sequencer-core]
+    branches:
+      - main
+      - feat/live-input-gate-compressor
+      - feat/portable-sequencer-core
+      - firmware/multi-source-live-audio-ingress-2026-12-21
   push:
-    branches: [main, feat/portable-sequencer-core, feat/shared-dsp-web-firmware]
+    branches:
+      - main
+      - feat/portable-sequencer-core
+      - feat/shared-dsp-web-firmware
+      - fix/browser-c-yin-parity-2026-12-21
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -50,3 +59,10 @@ jobs:
         run: node --check web-player/fm1-diag-console.js
       - name: Enforce feature parity contract
         run: node --test web-player/tests/feature-parity.test.mjs
+      - name: Upload verified WebAssembly DSP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fm1une-wasm-${{ github.sha }}
+          path: web-player/fm1-dsp.wasm
+          if-no-files-found: error
+          retention-days: 7

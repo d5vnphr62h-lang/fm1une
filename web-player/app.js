@@ -113,7 +113,7 @@ const state = {
   sourceMode:'mic',deviceId:'',running:false,octaveShift:0,targetNote:null,
   retune:24,flex:48,humanize:12,vibrato:0,inputGain:96,outputLevel:100,
   gateThreshold:24,compThreshold:76,compRatio:24,compMakeup:0,eqHighpass:24,eqLowMid:64,eqPresence:64,eqAir:0,
-  root:0,scale:0,bypass:false,monitorEnabled:false,feedbackEnabled:false,recording:false,rms:0,peak:0,clipped:false,f0Hz:0,detectedMidi:null,pitchConfidence:0,pitchTargetMidi:null,pitchCents:0,correctionRatio:1,
+  root:0,scale:0,bypass:false,monitorEnabled:false,feedbackEnabled:false,recording:false,rms:0,monitorRms:0,recordRms:0,peak:0,clipped:false,f0Hz:0,detectedMidi:null,pitchConfidence:0,pitchTargetMidi:null,pitchCents:0,correctionRatio:1,
   seqBpm:50,seqSwing:14,seqLength:127,seqLoop:127,sequencePlaying:false,
   status:'STOPPED',page:'HOME',master:100
 };
@@ -270,8 +270,8 @@ async function stopAudio(){
   if(fileAudio){fileAudio.pause();fileAudio.removeAttribute('src');fileAudio.load();fileAudio=null;}
   if(fileObjectUrl){URL.revokeObjectURL(fileObjectUrl);fileObjectUrl=null;}
   if(audioContext){const ctx=audioContext;audioContext=null;await ctx.close().catch(()=>{});}
-  state.rms=0;state.peak=0;state.clipped=false;state.f0Hz=0;state.detectedMidi=null;state.pitchConfidence=0;state.pitchTargetMidi=null;state.pitchCents=0;state.monitorEnabled=false;state.feedbackEnabled=false;
-  $('feedback-button').setAttribute('aria-pressed','false');$('feedback-button').textContent='FB OFF';
+  state.rms=0;state.monitorRms=0;state.recordRms=0;state.peak=0;state.clipped=false;state.f0Hz=0;state.detectedMidi=null;state.pitchConfidence=0;state.pitchTargetMidi=null;state.pitchCents=0;state.monitorEnabled=false;state.feedbackEnabled=false;
+  $('feedback-button').setAttribute('aria-pressed','false');$('feedback-button').textContent='DELAY OFF';
   $('monitor-button').setAttribute('aria-pressed','false');$('monitor-button').textContent='MONITOR OFF';
   $('audio-led').classList.remove('on');$('audio-status').textContent='INPUT OFF';
   setStatus('STOPPED');
@@ -298,7 +298,7 @@ async function startAudio(){
     if(generation!==startGeneration)throw new DOMException('Start cancelled','AbortError');
     workletNode=new AudioWorkletNode(audioContext,'fm1-media-processor',{numberOfInputs:1,numberOfOutputs:2,outputChannelCount:[1,1],processorOptions:{dspModule:sharedDspModule}});
     workletNode.port.onmessage=e=>{
-      if(e.data?.type==='meter'){state.rms=e.data.rms;state.peak=e.data.peak;state.clipped=e.data.clipped;drawTft();}
+      if(e.data?.type==='meter'){state.rms=e.data.rms;state.monitorRms=Number.isFinite(e.data.monitorRms)?e.data.monitorRms:0;state.recordRms=Number.isFinite(e.data.recordRms)?e.data.recordRms:0;state.peak=e.data.peak;state.clipped=e.data.clipped;drawTft();}
       if(e.data?.type==='pitch'){
         state.f0Hz=Number.isFinite(e.data.f0Hz)?e.data.f0Hz:0;
         state.detectedMidi=Number.isFinite(e.data.midi)?e.data.midi:null;
@@ -345,7 +345,7 @@ async function startAudio(){
 function setFeedback(on){
   state.feedbackEnabled=Boolean(on);
   $('feedback-button').setAttribute('aria-pressed',String(state.feedbackEnabled));
-  $('feedback-button').textContent=state.feedbackEnabled?'FB ON':'FB OFF';
+  $('feedback-button').textContent=state.feedbackEnabled?'DELAY ON':'DELAY OFF';
   syncWorkletParams();drawTft();
 }
 function startRecording(){
@@ -431,7 +431,6 @@ function bindUi(){
   $('record-button').addEventListener('click',()=>state.recording?stopRecording():startRecording());
   $('monitor-button').addEventListener('click',()=>setMonitor(!state.monitorEnabled));
   $('feedback-button').addEventListener('click',()=>setFeedback(!state.feedbackEnabled));
-  $('output-route').addEventListener('change',e=>{const route=e.target.value;$('engine-status').textContent=route==='system'?'OUTPUT ROUTED BY IOS / BROWSER':route==='speaker'?'SELECT SPEAKER IN IOS OUTPUT ROUTER':'SELECT BLUETOOTH IN IOS OUTPUT ROUTER';});
   $('bypass-button').addEventListener('click',()=>setBypass(!state.bypass));
   $('midi-connect').addEventListener('click',connectMidi);
   ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup','seqBpm','seqSwing','seqLength','seqLoop'].forEach(id=>$(id).addEventListener('input',()=>{syncControls();sendCc(id,$(id).value);}));
@@ -464,7 +463,9 @@ if(new URLSearchParams(window.location.search).has('diag')){
           monitorEnabled:state.monitorEnabled,
           bypass:state.bypass,
           rms:state.rms,
-          outputRoute:$('output-route')?.value||'system'
+          monitorRms:state.monitorRms,
+          recordRms:state.recordRms,
+          outputRoute:'ios-system-managed'
         })
       },
       workletUrl:new URL('./worklet/fm1-media-processor.js',import.meta.url),
