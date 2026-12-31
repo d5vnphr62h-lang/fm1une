@@ -105,7 +105,7 @@ This is source-aware routing, not a full DAW arbitration protocol. It does not y
 - Source-isolated note ownership and disconnect Note Off cleanup.
 - CC120–127 rejection and All Notes Off handling.
 - Exact paired-port echo suppression and failed-send recovery.
-- Existing MIDI Auto Learn behavior remains green.
+- MIDI Auto Learn is not present in the current `main` WebPlayer `app.js`; this bridge/router integration does not add or claim to preserve Auto Learn. If Auto Learn is reintroduced, add dedicated regression tests for learned CC mappings and source/channel filtering before claiming parity.
 
 ### Physical iOS / FM-1 tests
 - Build and run the actual WKWebView/CoreMIDI host on a physical iPhone.
