@@ -38,7 +38,16 @@ final class FM1MidiScriptBridge: NSObject, WKScriptMessageHandlerWithReply {
                     replyHandler(nil, "INVALID_REQUEST")
                     return
                 }
-                let options = body["options"] as? [String: Any] ?? [:]
+                let options: [String: Any]
+                if let rawOptions = body["options"] {
+                    guard let parsedOptions = rawOptions as? [String: Any] else {
+                        replyHandler(nil, "INVALID_REQUEST")
+                        return
+                    }
+                    options = parsedOptions
+                } else {
+                    options = [:]
+                }
                 guard Set(options.keys).isSubset(of: Set(["sysex"])) else {
                     replyHandler(nil, "INVALID_REQUEST")
                     return
