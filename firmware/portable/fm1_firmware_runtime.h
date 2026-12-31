@@ -70,6 +70,7 @@ float fm1_fw_runtime_dynamics_process(Fm1FirmwareRuntime *runtime,
  * blocks up to 2048 samples; the lower-level detector supports larger frames
  * when supplied with correspondingly larger scratch arrays. */
 typedef struct {
+    float decimated[2048];
     float difference[1024];
     float cmnd[1024];
 } Fm1PitchDetectWorkspace;
@@ -80,6 +81,13 @@ int fm1_fw_runtime_detect_pitch(Fm1FirmwareRuntime *runtime,
                                 uint32_t sample_count,
                                 uint32_t sample_rate,
                                 Fm1PitchEstimate *estimate);
+
+int fm1_fw_runtime_detect_pitch_decimated(Fm1FirmwareRuntime *runtime,
+                                           Fm1PitchDetectWorkspace *workspace,
+                                           const float *samples,
+                                           uint32_t sample_count,
+                                           uint32_t sample_rate,
+                                           Fm1PitchEstimate *estimate);
 
 int fm1_fw_runtime_filter_pitch(Fm1FirmwareRuntime *runtime,
                                float hz,
