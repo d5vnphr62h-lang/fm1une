@@ -1,0 +1,483 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fm1une.local/schemas/pitch-quality-report.schema.json",
+  "title": "FM Tune pitch-quality benchmark report",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "generated_at_utc",
+    "git_sha",
+    "compiler",
+    "runs"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string"
+    },
+    "generated_at_utc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "git_sha": {
+      "type": "string",
+      "minLength": 7
+    },
+    "compiler": {
+      "type": "object",
+      "required": [
+        "id",
+        "version",
+        "flags"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "flags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "sanitizers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "runs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "fixture_id",
+          "algorithm",
+          "sample_rate_hz",
+          "window_samples",
+          "hop_samples",
+          "execution_path",
+          "cents_mean",
+          "cents_max",
+          "dropout_pct",
+          "octave_err_pct",
+          "cpu_avg_us",
+          "cpu_p99_us",
+          "window_ms",
+          "hop_ms",
+          "dsp_p99_ms",
+          "latency_ms",
+          "vibrato_retention",
+          "git_sha",
+          "entry_path",
+          "build_profile",
+          "sanitizer",
+          "tolerance_cents",
+          "voiced_ref_source"
+        ],
+        "properties": {
+          "fixture_id": {
+            "type": "string"
+          },
+          "algorithm": {
+            "enum": [
+              "yin_stride1",
+              "yin_decimated_antialias",
+              "yin_lag_bounded"
+            ]
+          },
+          "sample_rate_hz": {
+            "type": "integer",
+            "enum": [
+              44100,
+              48000
+            ]
+          },
+          "window_samples": {
+            "type": "integer",
+            "enum": [
+              1024,
+              2048,
+              4096
+            ]
+          },
+          "hop_samples": {
+            "type": "integer"
+          },
+          "execution_path": {
+            "enum": [
+              "firmware_runtime",
+              "lower_level_detector"
+            ]
+          },
+          "cents_mean": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Mean absolute cents error over valid voiced frames excluding octave/harmonic errors."
+          },
+          "cents_max": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Maximum absolute cents error over valid voiced frames excluding octave/harmonic errors."
+          },
+          "dropout_pct": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Reference-voiced frames for which detector returned unvoiced/no estimate."
+          },
+          "octave_err_pct": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Reference-voiced frames classified as ±1200-cent octave or ±702-cent harmonic errors, divided by reference-voiced frames."
+          },
+          "octave_error_frames": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "harmonic_error_frames": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "cpu_avg_us": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "cpu_p99_us": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "window_ms": {
+            "type": "number",
+            "minimum": 0
+          },
+          "hop_ms": {
+            "type": "number",
+            "minimum": 0
+          },
+          "dsp_p99_ms": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "latency_ms": {
+            "type": "object",
+            "required": [
+              "window_ms",
+              "hop_ms",
+              "dsp_p99_ms"
+            ],
+            "properties": {
+              "window_ms": {
+                "type": "number"
+              },
+              "hop_ms": {
+                "type": "number"
+              },
+              "dsp_p99_ms": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          },
+          "vibrato_retention": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Measured output vibrato depth divided by reference vibrato depth; null when not a vibrato fixture or not measurable."
+          },
+          "git_sha": {
+            "type": "string",
+            "minLength": 7
+          },
+          "notes": {
+            "type": "string"
+          },
+          "entry_path": {
+            "enum": [
+              "runtime_2048",
+              "direct_yin_workspace"
+            ]
+          },
+          "build_profile": {
+            "enum": [
+              "o2_release",
+              "asan",
+              "ubsan"
+            ]
+          },
+          "sanitizer": {
+            "enum": [
+              "none",
+              "address",
+              "undefined"
+            ]
+          },
+          "tolerance_cents": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 200
+          },
+          "voiced_ref_source": {
+            "const": "reference_window"
+          },
+          "cpu_us": {
+            "type": "object",
+            "required": [
+              "avg",
+              "p99"
+            ],
+            "properties": {
+              "avg": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "p99": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false
+          },
+          "sanitizer_timing_excluded": {
+            "type": "boolean",
+            "description": "Must be true for ASan/UBSan runs; sanitizer timings are not O2 performance data."
+          },
+          "metrics_status": {
+            "enum": [
+              "measured",
+              "not_measured",
+              "sanitizer_only"
+            ]
+          },
+          "dropout_pct_voiced_only": {
+            "type": ["number", "null"],
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Dropouts divided by eligible reference-voiced frames; explicitly excludes frames marked expected_guarded_drop."
+          },
+          "eligible_voiced_frames": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unvoiced_ref_frames": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "false_positive_frames": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "false_positive_pct_unvoiced_only": {
+            "type": ["number", "null"],
+            "minimum": 0,
+            "maximum": 100,
+            "description": "False voiced detections divided by reference-unvoiced frames."
+          },
+          "expected_guarded_drop_frames": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "guarded_drop_pct": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": true
+      }
+    },
+    "profile": {
+      "enum": [
+        "asan",
+        "ubsan",
+        "o2_release"
+      ]
+    },
+    "algorithm_coverage": {
+      "type": "object",
+      "required": [
+        "present",
+        "missing",
+        "comparison_ready"
+      ],
+      "properties": {
+        "present": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "yin_stride1",
+              "yin_decimated_antialias",
+              "yin_lag_bounded"
+            ]
+          }
+        },
+        "missing": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "yin_stride1",
+              "yin_decimated_antialias",
+              "yin_lag_bounded"
+            ]
+          }
+        },
+        "comparison_ready": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "profile": {
+            "const": "asan"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "runs": {
+            "items": {
+              "properties": {
+                "build_profile": {
+                  "const": "asan"
+                },
+                "sanitizer": {
+                  "const": "address"
+                },
+                "sanitizer_timing_excluded": {
+                  "const": true
+                },
+                "metrics_status": {
+                  "const": "sanitizer_only"
+                },
+                "cpu_avg_us": {
+                  "type": "null"
+                },
+                "cpu_p99_us": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "profile": {
+            "const": "ubsan"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "runs": {
+            "items": {
+              "properties": {
+                "build_profile": {
+                  "const": "ubsan"
+                },
+                "sanitizer": {
+                  "const": "undefined"
+                },
+                "sanitizer_timing_excluded": {
+                  "const": true
+                },
+                "metrics_status": {
+                  "const": "sanitizer_only"
+                },
+                "cpu_avg_us": {
+                  "type": "null"
+                },
+                "cpu_p99_us": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "profile": {
+            "const": "o2_release"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "runs": {
+            "items": {
+              "if": {
+                "properties": {
+                  "window_samples": {
+                    "maximum": 2048
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "entry_path": {
+                    "const": "runtime_2048"
+                  }
+                }
+              },
+              "else": {
+                "properties": {
+                  "entry_path": {
+                    "const": "direct_yin_workspace"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: MPL-2.0
+# Minimal screen-reader vocabulary for the isolated target probe.
+# url: https://github.com/d5vnphr62h-lang/fm1une/tree/architecture/firmware-first-feature-parity-2026-12-20/ci/fm1-bringup/words/
+FM1UNE PROBE	F M one U N E probe
+ISOLATED TARGET BUILD	isolated target build
+27-KEY INPUT MONITOR	twenty-seven key input monitor
+SILENT AUDIO / INPUT PROBE	silent audio and input probe

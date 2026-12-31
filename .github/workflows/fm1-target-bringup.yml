@@ -1,0 +1,145 @@
+name: FM-1 isolated target bring-up
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fm1-target-bringup-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  target-build:
+    name: PI32v2 probe build and retained evidence
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Checkout FM1UNE
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Checkout pinned fm1-base and BSP
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: tidelands/fm1-base
+          ref: ef33f45cd9ed0b999e897378cb549922cf6f0176
+          path: fm1-base
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Install pinned Python packages
+        working-directory: fm1-base
+        run: uv sync --frozen --group extras
+
+      - name: Cache pinned toolchain downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            fm1-base/.toolchain/downloads
+            fm1-base/.toolchain/zig-cache
+          key: fm1-target-tools-${{ runner.os }}-${{ hashFiles('fm1-base/tools/toolchain.lock') }}
+
+      - name: Install pinned JieLi toolchain and AC79 SDK
+        working-directory: fm1-base
+        run: tools/setup_toolchain.sh --only jieli,ac79-sdk
+
+      - name: Stage isolated silence and tone probe profiles
+        run: |
+          cp -a ci/fm1-bringup fm1-base/fm1une-bringup
+          cp -a ci/fm1-bringup fm1-base/fm1une-bringup-tone
+          printf '\n#define APP_PROBE_TONE\n' >> fm1-base/fm1une-bringup-tone/app.h
+
+      - name: Build PI32v2 silence and tone probes (no BLE, no release/signing)
+        working-directory: fm1-base
+        shell: bash
+        run: |
+          set -euo pipefail
+          for app in fm1une-bringup fm1une-bringup-tone; do
+            mkdir -p "$app/build"
+            .venv/bin/python tools/build.py "$app" --no-ble 2>&1 | tee "$app/build/build.log"
+            if grep -Eq 'warning: SDK .* differs from AC79NN_SDK_V1.2.1' "$app/build/build.log"; then
+              echo "Pinned AC79 SDK payload mismatch in $app; refusing evidence publication." >&2
+              exit 1
+            fi
+          done
+
+      - name: Generate retained ELF, section, symbol and helper reports
+        working-directory: fm1-base
+        shell: bash
+        run: |
+          set -euo pipefail
+          objdump="$(find .toolchain -path '*/common/bin/objdump' -print -quit)"
+          test -n "$objdump"
+          for app in fm1une-bringup fm1une-bringup-tone; do
+            out="$app/build"
+            elf="$(find "$out" -maxdepth 1 -type f -name '*.elf' -print -quit)"
+            test -n "$elf"
+            "$objdump" -h "$elf" > "$out/sections.txt"
+            "$objdump" -t "$elf" > "$out/symbols.txt"
+            "$objdump" -d "$elf" > "$out/full-disassembly.txt"
+            if grep -Eq '(^|[[:space:]])(__divdi3|__udivdi3)(@|$)' "$out/symbols.txt"; then
+              echo "Unexpected 64-bit division helper in linked target symbols ($app)." >&2
+              exit 1
+            fi
+            test -s "$out/sizes.json"
+            python - "$out/sizes.json" <<'PY'
+          import json, sys
+          from pathlib import Path
+          p = Path(sys.argv[1])
+          d = json.loads(p.read_text())
+          required = ("flash", "ram", "pool", "ramtext", "app_slot")
+          missing = [k for k in required if not isinstance(d.get(k), int)]
+          if missing:
+              raise SystemExit(f"invalid {p}; missing integer fields: {missing}")
+          print(p, ":", ", ".join(f"{k}={d[k]}" for k in required))
+          PY
+            {
+              echo "FM1UNE workflow checkout/merge commit: ${{ github.sha }}"
+              echo "FM1UNE PR head commit: ${{ github.event.pull_request.head.sha || github.sha }}"
+              echo "FM1UNE PR base commit: ${{ github.event.pull_request.base.sha || 'not-applicable' }}"
+              echo "fm1-base commit: $(git rev-parse HEAD)"
+              echo "felucca-bsp commit: $(git -C bsp rev-parse HEAD)"
+              echo "toolchain.lock SHA-256: $(sha256sum tools/toolchain.lock | cut -d' ' -f1)"
+              echo "profile: $app"
+              echo "build command: .venv/bin/python tools/build.py $app --no-ble"
+              echo "stack_check: enabled in ci/fm1-bringup/fm1.toml"
+              echo "firmware package, app binary and loader are intentionally excluded from uploaded artifacts"
+            } > "$out/build-manifest.txt"
+            sha256sum "$elf" "$out/sizes.json" "$out/sections.txt" "$out/symbols.txt" "$out/full-disassembly.txt" > "$out/evidence-sha256.txt"
+          done
+
+      - name: Upload non-installable target evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fm1-target-bringup-evidence-${{ github.run_id }}
+          path: |
+            fm1-base/fm1une-bringup/build/*.elf
+            fm1-base/fm1une-bringup/build/*.dis
+            fm1-base/fm1une-bringup/build/sizes.json
+            fm1-base/fm1une-bringup/build/sections.txt
+            fm1-base/fm1une-bringup/build/symbols.txt
+            fm1-base/fm1une-bringup/build/full-disassembly.txt
+            fm1-base/fm1une-bringup/build/build.log
+            fm1-base/fm1une-bringup/build/build-manifest.txt
+            fm1-base/fm1une-bringup/build/evidence-sha256.txt
+            fm1-base/fm1une-bringup-tone/build/*.elf
+            fm1-base/fm1une-bringup-tone/build/*.dis
+            fm1-base/fm1une-bringup-tone/build/sizes.json
+            fm1-base/fm1une-bringup-tone/build/sections.txt
+            fm1-base/fm1une-bringup-tone/build/symbols.txt
+            fm1-base/fm1une-bringup-tone/build/full-disassembly.txt
+            fm1-base/fm1une-bringup-tone/build/build.log
+            fm1-base/fm1une-bringup-tone/build/build-manifest.txt
+            fm1-base/fm1une-bringup-tone/build/evidence-sha256.txt
+          if-no-files-found: warn
+          retention-days: 30
