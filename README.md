@@ -9,7 +9,7 @@ FM1UNE is an original, license-clean voice input, pitch-correction and vocal-pro
 - **FM1UNE Audio Unit:** native iOS AUv3 Voice Processor Effect for GarageBand and other AUv3 hosts. A browser page cannot appear as a native AUv3 plug-in.
 - **Shared DSP:** portable C11 source with WebAssembly, native firmware-adapter and native AU build paths; no UI or platform audio lifecycle in the DSP core.
 
-See [Gemini pack v4 review](docs/GEMINI_PACK_V4_REVIEW.md), [feature parity matrix](docs/FEATURE_PARITY.md), [product architecture](docs/PRODUCT_ARCHITECTURE.md), [future feature roadmap](docs/FUTURE_FEATURE_ROADMAP.md), [firmware engineering scaffold](firmware/README.md), and [AUv3 / GarageBand integration plan](docs/AUV3_GARAGEBAND_INTEGRATION.md).
+See [Gemini pack v4 review](docs/GEMINI_PACK_V4_REVIEW.md), [feature parity matrix](docs/FEATURE_PARITY.md), [product architecture](docs/PRODUCT_ARCHITECTURE.md), [future feature roadmap](docs/FUTURE_FEATURE_ROADMAP.md), [firmware engineering scaffold](firmware/README.md), [AUv3 / GarageBand integration plan](docs/AUV3_GARAGEBAND_INTEGRATION.md), and [MIDI synchronization design](docs/FM1UNE_MIDI_SYNC_DESIGN.md).
 
 ## Project goals
 
@@ -45,7 +45,6 @@ The C core has no dynamic allocation in its per-step function. It is intentional
 Do not flash an experimental image until the exact FM-1 hardware revision, firmware SDK/ABI, audio path, memory map, bootloader behavior, and tested stock-firmware rollback path are documented. Do not assume the FM-1 exposes raw microphone/audio input or enough DSP throughput for a full vocal processor until measured.
 
 See the [feature parity matrix](docs/FEATURE_PARITY.md), [shared DSP parity design](docs/superpowers/specs/2026-12-19-shared-dsp-parity-design.md), [Gemini ZIP v2 technical review](docs/GEMINI_TECHNICAL_REVIEW.md), [architecture](docs/ARCHITECTURE.md), [MIDI protocol](docs/MIDI_PROTOCOL.md), [handover notes](docs/HANDOVER.md), the [FM1U visual design proposal](docs/FM1U_VISUAL_DESIGN.md), and the [standalone HTML visual review brief](docs/FM1U_VISUAL_REVIEW.html).
-
 
 ## Diagnostics and preset metadata
 
