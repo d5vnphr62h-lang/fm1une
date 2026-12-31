@@ -211,6 +211,29 @@ int fm1_fw_runtime_detect_pitch(Fm1FirmwareRuntime *runtime,
                                 workspace->cmnd, 1024u, estimate);
 }
 
+
+int fm1_fw_runtime_detect_pitch_decimated(Fm1FirmwareRuntime *runtime,
+                                           Fm1PitchDetectWorkspace *workspace,
+                                           const float *samples,
+                                           uint32_t sample_count,
+                                           uint32_t sample_rate,
+                                           Fm1PitchEstimate *estimate)
+{
+    if (estimate == NULL) return 0;
+    estimate->frequency_hz = 0.0f;
+    estimate->confidence = 0.0f;
+    estimate->rms = 0.0f;
+    estimate->voiced = 0u;
+    if (runtime == NULL || workspace == NULL) return 0;
+    return fm1_pitch_detect_yin_decimated(samples, sample_count, sample_rate,
+                                           workspace->decimated,
+                                           2048u,
+                                           workspace->difference,
+                                           workspace->cmnd,
+                                           1024u,
+                                           estimate);
+}
+
 int fm1_fw_runtime_filter_pitch(Fm1FirmwareRuntime *runtime,
                                float hz,
                                float confidence,

@@ -107,6 +107,27 @@ test('browser YIN selects the fundamental when the second harmonic dominates', (
     'expected fundamental 110 Hz, received ' + result.f0Hz);
 });
 
+
+test('anti-aliased decimated YIN tracks 65 Hz at 44.1 and 48 kHz', () => {
+  for (const rate of [44100, 48000]) {
+    const processor = createProcessor(rate);
+    const result = feedTone(processor, 65, 8192, rate, 0.25);
+    assert.ok(result && result.f0Hz > 0, 'expected voiced 65 Hz result at ' + rate);
+    assert.ok(Math.abs(result.f0Hz - 65) < 2,
+      'expected 65 Hz at ' + rate + ', received ' + result.f0Hz);
+    assert.ok(result.confidence > 0.8);
+  }
+});
+
+test('worklet uses a 4096-sample input frame and 2048-sample decimated YIN frame', () => {
+  const processor = createProcessor();
+  assert.equal(processor.analysisSize, 4096);
+  assert.equal(processor.analysisHop, 2048);
+  assert.equal(processor.detectorSize, 2048);
+  assert.equal(processor.analysisFrame.length, 4096);
+  assert.equal(processor.decimatedFrame.length, 2048);
+});
+
 test('silence is reported as unvoiced', () => {
   const processor = createProcessor();
   for (let i = 0; i < 32; i++) {
