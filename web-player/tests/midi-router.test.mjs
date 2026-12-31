@@ -123,3 +123,25 @@ test('releaseAll clears every source-owned note without reporting a disconnect',
   assert.deepEqual(events.filter(event => event.type === 'noteoff').map(event => event.sourcePortId), ['input-a', 'input-b']);
   assert.deepEqual(lost, []);
 });
+
+test('replacing a port object with the same ID detaches the stale handler and releases its notes', () => {
+  const { router, events } = setup();
+  const oldPort = { id: 'input-a', name: 'FM-1 A', groupId: 'pair-a', state: 'connected' };
+  router.syncInputs([oldPort]);
+  send(oldPort, [0x90, 60, 100]);
+  assert.equal(router.heldNoteCount, 1);
+
+  const replacement = { id: 'input-a', name: 'FM-1 A', groupId: 'pair-a', state: 'connected' };
+  router.syncInputs([replacement]);
+  assert.equal(oldPort.onmidimessage, null);
+  assert.equal(typeof replacement.onmidimessage, 'function');
+  assert.equal(router.heldNoteCount, 0);
+  assert.equal(events.at(-1).type, 'noteoff');
+  assert.equal(events.at(-1).synthetic, true);
+
+  const count = events.length;
+  send(oldPort, [0x90, 62, 100]);
+  assert.equal(events.length, count, 'stale endpoint must not deliver after replacement');
+  send(replacement, [0x90, 64, 100]);
+  assert.equal(router.heldNoteCount, 1);
+});
