@@ -2,10 +2,11 @@
 #include <math.h>
 #include <stddef.h>
 
-int fm1_pitch_detect_yin(const float *samples, size_t sample_count,
-                         uint32_t sample_rate, float *difference,
-                         float *cmnd, size_t scratch_count,
-                         Fm1PitchEstimate *estimate)
+static int fm1_pitch_detect_yin_floor(const float *samples, size_t sample_count,
+                                      uint32_t sample_rate, float *difference,
+                                      float *cmnd, size_t scratch_count,
+                                      Fm1PitchEstimate *estimate,
+                                      float rms_floor)
 {
     if (estimate == NULL) return 0;
     estimate->frequency_hz = 0.0f;
@@ -25,7 +26,7 @@ int fm1_pitch_detect_yin(const float *samples, size_t sample_count,
     const float rms = (float)sqrt(energy / (double)sample_count);
     if (!isfinite(rms)) return 0;
     estimate->rms = rms;
-    if (rms < 0.008f) return 0;
+    if (rms < rms_floor) return 0;
 
     size_t min_lag = (size_t)(sample_rate / 1000u);
     if (min_lag < 2u) min_lag = 2u;
@@ -123,4 +124,132 @@ int fm1_pitch_detect_yin(const float *samples, size_t sample_count,
     estimate->confidence = fmaxf(0.0f, fminf(1.0f, 1.0f - center));
     estimate->voiced = 1u;
     return 1;
+}
+
+
+int fm1_pitch_detect_yin(const float *samples, size_t sample_count,
+                         uint32_t sample_rate, float *difference,
+                         float *cmnd, size_t scratch_count,
+                         Fm1PitchEstimate *estimate)
+{
+    return fm1_pitch_detect_yin_floor(samples, sample_count, sample_rate,
+                                      difference, cmnd, scratch_count,
+                                      estimate, 0.008f);
+}
+
+/* 63-tap Blackman-windowed low-pass, normalized to unity DC gain.
+ * Cutoff is 0.22 cycles/input-sample (below the post-decimation Nyquist).
+ * Coefficients are mirrored verbatim in the AudioWorklet implementation. */
+static const float fm1_decimator_fir[63] = {
+    1.289353789e-19f,
+    -0.000005785870295f,
+    0.00002818877021f,
+    0.00008246457356f,
+    -0.00006786918560f,
+    -0.0003023738769f,
+    2.333412388e-18f,
+    0.0006870297063f,
+    0.0003640876377f,
+    -0.001147038559f,
+    -0.001248098246f,
+    0.001411033083f,
+    0.002814149985f,
+    -0.0009882957456f,
+    -0.005007293454f,
+    -0.0007856392354f,
+    0.007381244829f,
+    0.004593624974f,
+    -0.008968592666f,
+    -0.01089268422f,
+    0.008242059735f,
+    0.01965470706f,
+    -0.003129513983f,
+    -0.03019675492f,
+    -0.009176836415f,
+    0.04119397269f,
+    0.03365837949f,
+    -0.05091143766f,
+    -0.08624674162f,
+    0.05760904479f,
+    0.3113560585f,
+    0.4399978196f,
+    0.3113560585f,
+    0.05760904479f,
+    -0.08624674162f,
+    -0.05091143766f,
+    0.03365837949f,
+    0.04119397269f,
+    -0.009176836415f,
+    -0.03019675492f,
+    -0.003129513983f,
+    0.01965470706f,
+    0.008242059735f,
+    -0.01089268422f,
+    -0.008968592666f,
+    0.004593624974f,
+    0.007381244829f,
+    -0.0007856392354f,
+    -0.005007293454f,
+    -0.0009882957456f,
+    0.002814149985f,
+    0.001411033083f,
+    -0.001248098246f,
+    -0.001147038559f,
+    0.0003640876377f,
+    0.0006870297063f,
+    2.333412388e-18f,
+    -0.0003023738769f,
+    -0.00006786918560f,
+    0.00008246457356f,
+    0.00002818877021f,
+    -0.000005785870295f,
+    1.289353789e-19f
+};
+
+int fm1_pitch_detect_yin_decimated(const float *samples,
+                                   size_t sample_count,
+                                   uint32_t sample_rate,
+                                   float *decimated,
+                                   size_t decimated_capacity,
+                                   float *difference,
+                                   float *cmnd,
+                                   size_t scratch_count,
+                                   Fm1PitchEstimate *estimate)
+{
+    if (estimate == NULL) return 0;
+    estimate->frequency_hz = 0.0f;
+    estimate->confidence = 0.0f;
+    estimate->rms = 0.0f;
+    estimate->voiced = 0u;
+    if (samples == NULL || decimated == NULL || sample_count != 4096u ||
+        decimated_capacity < 2048u || sample_rate < 16000u ||
+        (sample_rate != 44100u && sample_rate != 48000u)) return 0;
+
+    /* Reject invalid samples before filtering and preserve the input RMS gate. */
+    double energy = 0.0;
+    for (size_t i = 0; i < sample_count; ++i) {
+        if (!isfinite(samples[i])) return 0;
+        energy += (double)samples[i] * (double)samples[i];
+    }
+    const float input_rms = (float)sqrt(energy / (double)sample_count);
+    if (!isfinite(input_rms)) return 0;
+    estimate->rms = input_rms;
+    if (input_rms < 0.0025f) return 0;
+
+    for (size_t out = 0; out < 2048u; ++out) {
+        const ptrdiff_t center = (ptrdiff_t)(out * 2u);
+        double sum = 0.0;
+        for (ptrdiff_t tap = -31; tap <= 31; ++tap) {
+            const ptrdiff_t source = center + tap;
+            if (source >= 0 && source < (ptrdiff_t)sample_count)
+                sum += (double)fm1_decimator_fir[tap + 31] * samples[source];
+        }
+        decimated[out] = (float)sum;
+    }
+
+    const int voiced = fm1_pitch_detect_yin_floor(decimated, 2048u,
+        sample_rate / 2u, difference, cmnd, scratch_count, estimate, 0.0025f);
+    /* The gate belongs to the original input signal; retain that RMS value. */
+    estimate->rms = input_rms;
+    return voiced;
 }
