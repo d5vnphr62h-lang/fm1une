@@ -28,6 +28,8 @@ jobs:
           node --check web-player/app.js
           node --check web-player/fm1-chain-planner.mjs
           node --check web-player/live-voice-controller.mjs
+          node --check web-player/midi-bridge.js
+          node --check web-player/midi-router.js
           node --check web-player/worklet/fm1-media-processor.js
           node --check web-player/worklet/fm1-meter-fallback.js
       - name: Install JSON Schema validator
@@ -47,6 +49,8 @@ jobs:
         run: node --test web-player/tests/wasm-parity.test.mjs
       - name: Test F0 detector, monitor safety and independent record bus
         run: node --test web-player/tests/f0-detector.test.mjs
+      - name: Test native MIDI bridge, source-aware router and WebPlayer integration
+        run: node --test web-player/tests/midi-bridge.test.mjs web-player/tests/midi-router.test.mjs web-player/tests/midi-app-integration.test.mjs
       - name: Test diagnostic console validators
         run: node --test web-player/tests/diag-console.test.mjs
       - name: Test FM input-chain planner and live voice controller
