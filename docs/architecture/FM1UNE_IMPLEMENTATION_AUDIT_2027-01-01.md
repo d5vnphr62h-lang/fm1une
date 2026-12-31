@@ -99,7 +99,7 @@ These are not physical firmware implementation blockers:
 
 Priority order:
 
-1. **Finish and validate native iOS integration.** Run the combined PR candidate through WebPlayer CI, CodeQL, Swift tests and iOS Simulator build. Resolve any failures before treating the host as integrated.
+1. **Finish and validate native iOS integration.** Run the combined PR candidate through WebPlayer CI, CodeQL, Swift tests and iOS Simulator build. Resolve any failures before treating the host as integrated. Then make the exact PR #68 WebPlayer assets available to the native host through an approved deployment, secure preview or bundled-resource path; the current production Pages URL cannot serve an unmerged branch.
 2. **F1 owner-approved registry.** Reconcile PR #61's registry/matrix against current main and current candidate branches; freeze feature IDs, defaults, ranges, ownership, host-only dispositions and acceptance evidence. Do not silently drop ARP, Auto Learn, SEQ or FX/ECHO.
 3. **Firmware runtime wiring.** Connect the selected decimated detector, pitch shifter, dynamics, EQ, output protection and approved effects to a single bounded audio-block path. Keep analysis outside the render callback.
 4. **Target budgets and scheduling.** Measure detector/runtime RAM, stack, CPU/WCET, queue capacity, ISR/atomic behavior and audio deadlines on the actual target toolchain. Host ABI sizes are not target measurements.
