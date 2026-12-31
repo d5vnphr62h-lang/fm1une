@@ -8,6 +8,8 @@ extern "C" {
 #endif
 
 /* Stable scalar-only ABI shared by browser WebAssembly and native adapters. */
+float fm1_wasm_output_gain(float input, unsigned output_level);
+float fm1_wasm_output_ceiling(float input);
 int fm1_wasm_dynamics_configure(unsigned sample_rate,
                                     unsigned input_gain,
                                     unsigned gate_threshold,

@@ -145,6 +145,14 @@ int main(void)
     fm1_eq_reset(&runtime.eq);
     assert(fm1_fw_runtime_eq_process(&runtime, INFINITY) == 0.0f);
 
+    assert(fm1_fw_runtime_output_gain(0.5f, 127u) == 0.5f);
+    assert(fm1_fw_runtime_output_gain(0.5f, 0u) == 0.0f);
+    assert(fabsf(fm1_fw_runtime_output_gain(0.5f, 64u) -
+                 (0.5f * 64.0f / 127.0f)) < 1e-7f);
+    assert(fm1_fw_runtime_output_ceiling(2.0f) == 0.89125f);
+    assert(fm1_fw_runtime_output_ceiling(-2.0f) == -0.89125f);
+    assert(fm1_fw_runtime_output_ceiling(NAN) == 0.0f);
+
     float ratio = 1.0f;
     for (unsigned i = 0u; i < 300u; ++i) {
         ratio = fm1_fw_runtime_pitch_ratio(&runtime, 69u, 72, 0u, 0.0f);

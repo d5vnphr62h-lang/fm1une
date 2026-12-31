@@ -8,6 +8,7 @@ const pitch = read('dsp-core/src/fm1_pitch.c');
 const pitchShifter = read('dsp-core/src/fm1_pitch_shifter.c');
 const dynamics = read('dsp-core/src/fm1_dynamics.c');
 const eq = read('dsp-core/src/fm1_eq.c');
+const output = read('dsp-core/src/fm1_output.c');
 const sequence = read('dsp-core/src/fm1_sequence.c');
 const wasm = read('dsp-core/src/fm1_wasm.c');
 const firmware = read('firmware/portable/fm1_firmware_runtime.c');
@@ -24,7 +25,8 @@ test('every feature labelled shared has a canonical portable C implementation', 
     'Voiced-confidence hysteresis and octave-jump guard',
     'Dual-head time-domain pitch shifter',
     'Input gain, 70 Hz high-pass, gate/expander and compressor',
-    'Four-band EQ'
+    'Four-band EQ',
+    'Output trim and hard peak ceiling'
   ]) {
     const row = parity.split('\n').find((line) => line.startsWith('| ' + label + ' |'));
     assert.ok(row, 'missing parity row: ' + label);
@@ -36,6 +38,8 @@ test('every feature labelled shared has a canonical portable C implementation', 
   assert.match(pitchShifter, /float fm1_pitch_shifter_process\(/);
   assert.match(dynamics, /float fm1_dynamics_process\(/);
   assert.match(eq, /float fm1_eq_process\(/);
+  assert.match(output, /float fm1_output_apply_gain\(/);
+  assert.match(output, /float fm1_output_apply_ceiling\(/);
   assert.match(sequence, /uint32_t fm1_sequence_step_samples\(/);
   assert.match(sequence, /int fm1_sequence_next_index\(/);
   assert.match(sequence, /int16_t fm1_sequence_resolve_note\(/);
@@ -49,6 +53,8 @@ test('WebAssembly and firmware adapters call the canonical C functions', () => {
     'fm1_pitch_shifter_process',
     'fm1_dynamics_process',
     'fm1_eq_process',
+    'fm1_output_apply_gain',
+    'fm1_output_apply_ceiling',
     'fm1_sequence_step_samples',
     'fm1_sequence_next_index',
     'fm1_sequence_resolve_note'
@@ -68,6 +74,8 @@ test('WebPlayer uses WASM for every feature currently marked shared', () => {
     'this.sharedDsp.dynamicsConfigure',
     'this.sharedDsp.eqProcess',
     'this.sharedDsp.eqConfigure',
+    'this.sharedDsp.outputGain',
+    'this.sharedDsp.outputCeiling',
     'this.sharedDsp.sequenceStepSamples',
     'this.sharedDsp.sequenceNextIndex',
     'this.sharedDsp.sequenceResolveNote'

@@ -52,6 +52,15 @@ int main(void)
     assert(fm1_wasm_eq_process(NAN) == 0.0f);
     assert(fm1_wasm_eq_configure(7999u, 90u, 100u, 80u, 100u) == 0);
 
+    assert(fm1_wasm_output_gain(0.5f, 127u) == 0.5f);
+    assert(fm1_wasm_output_gain(0.5f, 0u) == 0.0f);
+    assert(nearf(fm1_wasm_output_gain(0.5f, 64u), 0.5f * 64.0f / 127.0f, 1e-7f));
+    assert(fm1_wasm_output_gain(0.5f, 255u) == 0.5f);
+    assert(fm1_wasm_output_gain(NAN, 127u) == 0.0f);
+    assert(fm1_wasm_output_ceiling(2.0f) == 0.89125f);
+    assert(fm1_wasm_output_ceiling(-2.0f) == -0.89125f);
+    assert(fm1_wasm_output_ceiling(INFINITY) == 0.0f);
+
     fm1_wasm_pitch_ratio_reset();
     float ratio = 1.0f;
     for (unsigned i = 0u; i < 300u; ++i) {

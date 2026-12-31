@@ -1,6 +1,7 @@
 #include "fm1_firmware_runtime.h"
 #include "fm1_dynamics.h"
 #include "fm1_eq.h"
+#include "fm1_output.h"
 
 #include <math.h>
 #include <stddef.h>
@@ -163,6 +164,16 @@ float fm1_fw_runtime_eq_process(Fm1FirmwareRuntime *runtime,
     if (runtime == NULL) return input;
     const float output = fm1_eq_process(&runtime->eq, input);
     return isfinite(output) ? output : 0.0f;
+}
+
+float fm1_fw_runtime_output_gain(float input, unsigned output_level)
+{
+    return fm1_output_apply_gain(input, output_level);
+}
+
+float fm1_fw_runtime_output_ceiling(float input)
+{
+    return fm1_output_apply_ceiling(input);
 }
 
 int fm1_fw_runtime_dynamics_configure(Fm1FirmwareRuntime *runtime,
