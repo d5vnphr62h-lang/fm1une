@@ -505,11 +505,11 @@ function onMidiMessage(message){
   if(channel!==MIDI_CHANNEL)return;
   if(type==='noteon'){
     const port=sourcePortId||'unknown-midi-input';
-    holdNote('midi:'+port+':'+channel+':'+data1,data1,'midi',port,channel);return;
+    holdNote('midi:'+JSON.stringify([port,channel,data1]),data1,'midi',port,channel);return;
   }
   if(type==='noteoff'){
     const port=sourcePortId||'unknown-midi-input';
-    releaseNote('midi:'+port+':'+channel+':'+data1);return;
+    releaseNote('midi:'+JSON.stringify([port,channel,data1]));return;
   }
   if(type==='cc'){
     const pair=Object.entries(CC).find(([,cc])=>cc===data1);if(!pair)return;
