@@ -159,3 +159,31 @@ test('asynchronous native output failure removes the pending echo token', async 
   send(a, [0xB0, 22, 80]);
   assert.equal(events.length, 1, 'failed native send must not suppress a later real input');
 });
+
+
+test('out-of-order async send rejection rolls back only its own echo token', async () => {
+  const { router, events, a, setTime } = setup();
+  let rejectFirst;
+  let resolveSecond;
+  let sends = 0;
+  const output = {
+    id: 'output-a',
+    groupId: 'pair-a',
+    state: 'connected',
+    send() {
+      sends += 1;
+      if (sends === 1) return new Promise((resolve, reject) => { rejectFirst = reject; });
+      return new Promise(resolve => { resolveSecond = resolve; });
+    }
+  };
+  const first = router.send(output, [0xB0, 22, 80]);
+  setTime(200);
+  const second = router.send(output, [0xB0, 22, 80]);
+  resolveSecond();
+  await second;
+  setTime(250);
+  rejectFirst(new Error('first send failed'));
+  await assert.rejects(first, /first send failed/);
+  send(a, [0xB0, 22, 80]);
+  assert.equal(events.length, 0, 'successful second send token must remain to suppress one paired echo');
+});
