@@ -58,7 +58,7 @@ A green host/CI test does not prove a physical FM-1 path, an iPhone CoreMIDI ses
 - PR #67 adds a WebPlayer source-aware router: ownership is keyed by source port, channel and note; disconnect releases only notes from that source; channel-mode CCs are filtered; paired exact-byte echo suppression is bounded; ambiguous outputs are not guessed.
 - The PR #67 branch includes PR #66's isolated bridge/router components. PR #66 is not a second sequential merge.
 - The firmware-side portable MIDI router and pitch-profile control implementation described in PR #16 remain on a divergent Draft branch and are not established in current main.
-- **Still required:** port/reconcile the portable firmware MIDI parser/router and source ownership into the current firmware runtime; implement parameter/event identity, queue overflow and state resynchronization contracts; add independent physical input/output selection where more than one endpoint exists.
+- **Still required:** port/reconcile the portable firmware MIDI parser/router and source ownership into the current firmware runtime; implement parameter/event identity, queue overflow and state resynchronization contracts; physically verify independent input/output selection with multiple connected endpoints. PR #68 now adds separate WebPlayer MIDI IN and MIDI OUT selectors, while retaining the safe automatic fallback.
 - The current iOS host scaffold does not provide a verified input/output pair ID. The WebPlayer accepts a lone output, but deliberately leaves output unset when multiple outputs are ambiguous. It must not infer pairing from the persistent Auto Learn profile ID.
 
 ### 3.5 Native iOS/CoreMIDI
@@ -104,7 +104,7 @@ Priority order:
 3. **Firmware runtime wiring.** Connect the selected decimated detector, pitch shifter, dynamics, EQ, output protection and approved effects to a single bounded audio-block path. Keep analysis outside the render callback.
 4. **Target budgets and scheduling.** Measure detector/runtime RAM, stack, CPU/WCET, queue capacity, ISR/atomic behavior and audio deadlines on the actual target toolchain. Host ABI sizes are not target measurements.
 5. **Firmware MIDI/state layer.** Selectively reconcile PR #16's portable MIDI router/pitch-profile work with current main; add stable semantic parameter IDs, source ownership, overflow policy, snapshot/revision/RESYNC and no-echo behavior.
-6. **WebPlayer MIDI UX.** Add or port explicit independent input/output selection and retain safe no-guess behavior; reconcile Auto Learn from PR #35/#36 if it remains in scope.
+6. **WebPlayer MIDI UX.** Explicit independent MIDI IN/OUT selectors are now added in PR #68, with an ALL INPUTS option and a safe AUTO output mode. Verify the selectors against real multi-endpoint USB/BLE devices; reconcile Auto Learn from PR #35/#36 if it remains in scope.
 7. **Complete F1 UI parity.** Resolve ARP, full sequencer editing, FX/ECHO semantics, preset-save confirmation/persistence boundary, and reachable 240×240 firmware pages. Do not claim physical control mappings until observed.
 8. **F0 and physical transport.** Record hardware revision, stock V16 baseline, verified backup and recovery procedure. Separately test USB-MIDI and BLE-MIDI IN/OUT, disconnect/reconnect, same-note source ownership and audio coexistence.
 9. **F7/F8 gates.** Test supported DAW directions, then complete independent review and binary/hash/recovery evidence. Flash only after explicit owner approval.
