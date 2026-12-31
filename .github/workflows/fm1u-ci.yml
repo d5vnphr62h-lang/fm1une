@@ -21,6 +21,10 @@ jobs:
           node-version: "22"
       - name: Check browser application syntax
         run: node --check web-player/app.js
+      - name: Check MIDI bridge and router syntax
+        run: |
+          node --check web-player/midi-bridge.js
+          node --check web-player/midi-router.js
       - name: Check AudioWorklet syntax
         run: node --check web-player/worklet/fm1-media-processor.js
       - name: Install Emscripten
@@ -31,6 +35,8 @@ jobs:
         run: make clean test wasm
       - name: Test WebAssembly parity
         run: node --test web-player/tests/wasm-parity.test.mjs
+      - name: Test native MIDI bridge and source-aware router
+        run: node --test web-player/tests/midi-bridge.test.mjs web-player/tests/midi-router.test.mjs
       - name: Test F0, target-key and monitor safety
         run: node --test web-player/tests/f0-detector.test.mjs
       - name: Enforce feature parity contract
