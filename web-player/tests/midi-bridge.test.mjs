@@ -121,3 +121,61 @@ test('uses a lone MIDI output as an unambiguous fallback', () => {
   const output = { id: 'only-out', groupId: '', state: 'connected' };
   assert.equal(selectMidiOutput([], [output]), output);
 });
+
+
+test('uses the injected WKWebView host object contract used by the native iOS scaffold', async () => {
+  const calls = [];
+  let onMessage = null;
+  let onState = null;
+  const host = {
+    version: 1,
+    requestAccess: async options => {
+      calls.push(['requestAccess', options]);
+      return {
+        inputs: [{ id: 'session-in', name: 'FM-1 Input', type: 'input', state: 'connected' }],
+        outputs: [{ id: 'session-out', name: 'FM-1 Output', type: 'output', state: 'connected' }]
+      };
+    },
+    send: async (portId, bytes) => { calls.push(['send', portId, [...bytes]]); },
+    setMessageHandler: callback => { onMessage = callback; },
+    setStateChangeHandler: callback => { onState = callback; },
+    close: () => { calls.push(['close']); }
+  };
+  const midi = createMidiAccess({ navigatorRef: {}, windowRef: { fm1MidiBridge: host } });
+  assert.equal(midi.mode, 'ios-coremidi-bridge');
+  const access = await midi.requestAccess();
+  assert.deepEqual(calls[0], ['requestAccess', { sysex: false }]);
+  assert.equal(access.inputs.size, 1);
+  assert.equal(access.outputs.size, 1);
+
+  const received = [];
+  access.inputs.get('session-in').onmidimessage = event => received.push([...event.data]);
+  onMessage({ portId: 'session-in', data: [0x90, 60, 100], receivedTime: 123 });
+  onMessage({ portId: 'session-in', data: [0xF0, 1, 2], receivedTime: 124 });
+  assert.deepEqual(received, [[0x90, 60, 100]]);
+
+  await access.outputs.get('session-out').send([0xB0, 22, 80]);
+  assert.deepEqual(calls[1], ['send', 'session-out', [0xB0, 22, 80]]);
+
+  const changes = [];
+  access.onstatechange = event => changes.push([event.port.id, event.port.state]);
+  onState({ action: 'disconnected', port: { id: 'session-in', type: 'input' } });
+  assert.deepEqual(changes, [['session-in', 'disconnected']]);
+  assert.equal(access.inputs.size, 0);
+  midi.close();
+  assert.deepEqual(calls.at(-1), ['close']);
+});
+
+test('rejects native host messages from unknown input ports and propagates native send failures', async () => {
+  const host = {
+    version: 1,
+    requestAccess: async () => ({ inputs: [], outputs: [{ id: 'out', type: 'output' }] }),
+    send: async () => { throw new Error('native send failed'); },
+    setMessageHandler() {},
+    setStateChangeHandler() {},
+    close() {}
+  };
+  const midi = createMidiAccess({ navigatorRef: {}, windowRef: { fm1MidiBridge: host } });
+  const access = await midi.requestAccess();
+  await assert.rejects(access.outputs.get('out').send([0x90, 60, 100]), /native send failed/);
+});
