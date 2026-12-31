@@ -13,7 +13,7 @@ function asBytes(data) {
   return bytes;
 }
 
-function makePort(descriptor, type, postMessage) {
+function makePort(descriptor, type, sendMessage) {
   const port = {
     id: String(descriptor.id),
     name: String(descriptor.name || descriptor.id),
@@ -27,13 +27,122 @@ function makePort(descriptor, type, postMessage) {
   if (type === 'output') {
     port.send = data => {
       if (port.state !== 'connected') throw new Error('MIDI output is disconnected');
-      postMessage({ version: BRIDGE_VERSION, type: 'send', portId: port.id, data: asBytes(data) });
+      return sendMessage(port.id, asBytes(data));
     };
   }
   return port;
 }
 
-function createNativeAccess(windowRef, timeoutMs) {
+function createInjectedHostAccess(windowRef) {
+  const bridge = windowRef?.fm1MidiBridge;
+  if (bridge?.version !== BRIDGE_VERSION ||
+      typeof bridge.requestAccess !== 'function' ||
+      typeof bridge.send !== 'function' ||
+      typeof bridge.setMessageHandler !== 'function' ||
+      typeof bridge.setStateChangeHandler !== 'function' ||
+      typeof bridge.close !== 'function') return null;
+
+  const inputs = new Map();
+  const outputs = new Map();
+  let closed = false;
+
+  function updatePorts(target, descriptors, type, notify = false) {
+    const next = new Map();
+    for (const descriptor of Array.isArray(descriptors) ? descriptors : []) {
+      if (!descriptor || descriptor.id === undefined || descriptor.id === null) continue;
+      const id = String(descriptor.id);
+      const old = target.get(id);
+      const port = old || makePort(descriptor, type,
+        (portId, bytes) => bridge.send(portId, bytes));
+      port.name = String(descriptor.name || id);
+      port.manufacturer = String(descriptor.manufacturer || '');
+      // The native host deliberately does not invent a pair ID when CoreMIDI
+      // cannot prove that its input and output endpoints are paired.
+      port.groupId = descriptor.groupId ? String(descriptor.groupId) : '';
+      port.state = descriptor.state === 'disconnected' ? 'disconnected' : 'connected';
+      next.set(id, port);
+      if (notify && (!old || old.state !== port.state)) {
+        access.onstatechange?.({ port, type: 'statechange' });
+      }
+    }
+    for (const [id, port] of target) {
+      if (!next.has(id)) {
+        port.state = 'disconnected';
+        if (notify) access.onstatechange?.({ port, type: 'statechange' });
+      }
+    }
+    target.clear();
+    for (const [id, port] of next) target.set(id, port);
+  }
+
+  const access = {
+    inputs,
+    outputs,
+    onstatechange: null,
+    sysexEnabled: false,
+    close() {
+      if (closed) return;
+      closed = true;
+      bridge.setMessageHandler(null);
+      bridge.setStateChangeHandler(null);
+      bridge.close();
+      for (const port of [...inputs.values(), ...outputs.values()]) {
+        port.state = 'disconnected';
+      }
+      inputs.clear();
+      outputs.clear();
+    }
+  };
+
+  bridge.setMessageHandler(message => {
+    if (closed || !message || typeof message !== 'object') return;
+    const port = inputs.get(String(message.portId));
+    if (!port || port.state !== 'connected') return;
+    let data;
+    try { data = asBytes(message.data); } catch { return; }
+    port.onmidimessage?.({
+      data: Uint8Array.from(data),
+      target: port,
+      currentTarget: port,
+      timeStamp: Number.isFinite(message.receivedTime) ? message.receivedTime : Date.now()
+    });
+  });
+
+  bridge.setStateChangeHandler(event => {
+    if (closed || !event || !event.port) return;
+    const type = event.port.type === 'input' ? 'input' :
+      event.port.type === 'output' ? 'output' : null;
+    if (!type) return;
+    const target = type === 'input' ? inputs : outputs;
+    const id = String(event.port.id);
+    if (event.action === 'disconnected') {
+      const port = target.get(id);
+      if (!port) return;
+      port.state = 'disconnected';
+      target.delete(id);
+      access.onstatechange?.({ port, type: 'statechange' });
+      return;
+    }
+    if (event.action === 'connected') {
+      updatePorts(target, [event.port], type, true);
+    }
+  });
+
+  access.request = async () => {
+    if (closed) throw new Error('MIDI bridge is closed');
+    const descriptors = await bridge.requestAccess({ sysex: false });
+    if (closed) throw new Error('MIDI bridge closed during access request');
+    updatePorts(inputs, descriptors?.inputs, 'input');
+    updatePorts(outputs, descriptors?.outputs, 'output');
+    return access;
+  };
+
+  return access;
+}
+
+// Compatibility path for hosts implementing the earlier postMessage/receive
+// envelope. New native hosts should expose the injected object contract above.
+function createMessageHostAccess(windowRef, timeoutMs) {
   const handler = windowRef?.webkit?.messageHandlers?.fm1Midi;
   if (!handler || typeof handler.postMessage !== 'function') return null;
 
@@ -43,7 +152,6 @@ function createNativeAccess(windowRef, timeoutMs) {
   let nextRequestId = 1;
   let stateHandler = null;
   let closed = false;
-
   const postMessage = message => {
     if (closed) throw new Error('MIDI bridge is closed');
     handler.postMessage(message);
@@ -55,25 +163,21 @@ function createNativeAccess(windowRef, timeoutMs) {
       if (!descriptor || descriptor.id === undefined || descriptor.id === null) continue;
       const id = String(descriptor.id);
       const old = target.get(id);
-      const port = old || makePort(descriptor, type, postMessage);
+      const port = old || makePort(descriptor, type,
+        (portId, bytes) => postMessage({ version: BRIDGE_VERSION, type: 'send', portId, data: bytes }));
       port.name = String(descriptor.name || id);
       port.manufacturer = String(descriptor.manufacturer || '');
       port.groupId = descriptor.groupId ? String(descriptor.groupId) : '';
       port.state = descriptor.state === 'disconnected' ? 'disconnected' : 'connected';
       next.set(id, port);
     }
-    for (const [id, port] of target) {
-      if (!next.has(id)) port.state = 'disconnected';
-    }
+    for (const [id, port] of target) if (!next.has(id)) port.state = 'disconnected';
     target.clear();
     for (const [id, port] of next) target.set(id, port);
   }
 
   const access = {
-    inputs,
-    outputs,
-    onstatechange: null,
-    sysexEnabled: false,
+    inputs, outputs, onstatechange: null, sysexEnabled: false,
     close() {
       try { handler.postMessage({ version: BRIDGE_VERSION, type: 'close' }); } catch {}
       closed = true;
@@ -106,14 +210,11 @@ function createNativeAccess(windowRef, timeoutMs) {
     }
     if (message.type === 'midi') {
       const port = inputs.get(String(message.portId));
-      if (!port || port.state !== 'connected' || !Array.isArray(message.data)) return;
-      const data = message.data;
-      if (data.length < 1 || data.length > 3 ||
-          data.some(value => !Number.isInteger(value) || value < 0 || value > 255)) return;
+      if (!port || port.state !== 'connected') return;
+      let data;
+      try { data = asBytes(message.data); } catch { return; }
       port.onmidimessage?.({
-        data: Uint8Array.from(data),
-        target: port,
-        currentTarget: port,
+        data: Uint8Array.from(data), target: port, currentTarget: port,
         timeStamp: Number.isFinite(message.timeStamp) ? message.timeStamp : Date.now()
       });
       return;
@@ -138,11 +239,9 @@ function createNativeAccess(windowRef, timeoutMs) {
           access.onstatechange?.({ port, type: 'statechange' });
         }
       }
-      for (const [key, port] of after) {
-        if (!before.has(key)) {
-          stateHandler?.({ port, type: 'statechange' });
-          access.onstatechange?.({ port, type: 'statechange' });
-        }
+      for (const [key, port] of after) if (!before.has(key)) {
+        stateHandler?.({ port, type: 'statechange' });
+        access.onstatechange?.({ port, type: 'statechange' });
       }
     }
   }
@@ -158,29 +257,33 @@ function createNativeAccess(windowRef, timeoutMs) {
       reject(error);
     }, timeoutMs);
     pending.set(requestId, { resolve, reject, timer });
-    try {
-      postMessage({ version: BRIDGE_VERSION, type: 'requestAccess', requestId, sysex: false });
-    } catch (error) {
+    try { postMessage({ version: BRIDGE_VERSION, type: 'requestAccess', requestId, sysex: false }); }
+    catch (error) {
       clearTimeout(timer);
       pending.delete(requestId);
       reject(error);
     }
   });
-
   return access;
 }
 
 export function createMidiAccess({ navigatorRef = globalThis.navigator,
   windowRef = globalThis.window, timeoutMs = 5000 } = {}) {
-  const nativeAccess = createNativeAccess(windowRef, timeoutMs);
-  if (nativeAccess) {
+  const injectedAccess = createInjectedHostAccess(windowRef);
+  if (injectedAccess) {
     return {
       mode: 'ios-coremidi-bridge',
-      async requestAccess() {
-        const access = await nativeAccess.request();
-        return access;
-      },
-      close() { nativeAccess.close(); }
+      async requestAccess() { return injectedAccess.request(); },
+      close() { injectedAccess.close(); }
+    };
+  }
+
+  const messageAccess = createMessageHostAccess(windowRef, timeoutMs);
+  if (messageAccess) {
+    return {
+      mode: 'ios-coremidi-bridge',
+      async requestAccess() { return messageAccess.request(); },
+      close() { messageAccess.close(); }
     };
   }
 
