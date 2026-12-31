@@ -92,6 +92,7 @@ A minimal Swift host must own `MIDIClientRef`, `MIDIPortRef`, endpoint reference
 - CC120–127 are channel-mode messages, never learned or mapped as ordinary continuous controls. CC120/123 additionally release notes owned by that source.
 - Only valid channel-voice messages with 7-bit data bytes enter the app event path.
 - Outbound echo suppression is limited to exact byte matches from an input whose `groupId` matches the output's `groupId`, within 120 ms. Unpaired endpoints are not guessed or globally suppressed.
+- The WebPlayer selects the unique output whose `groupId` matches an available input. A lone output is accepted as an unambiguous fallback. When multiple outputs exist without a unique paired endpoint, the app leaves output unset rather than sending controls to an arbitrary device.
 - A failed output write removes its pending echo token and propagates the error.
 
 This is source-aware routing, not a full DAW arbitration protocol. It does not yet implement a global priority policy, state snapshot/resync handshake, clock/transport routing or SysEx.
