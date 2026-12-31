@@ -160,9 +160,13 @@ test('uses the injected WKWebView host object contract used by the native iOS sc
 
   const changes = [];
   access.onstatechange = event => changes.push([event.port.id, event.port.state]);
+  onState({ action: 'connected', port: { id: 'session-in-2', name: 'Second Input', type: 'input', state: 'connected' } });
+  assert.equal(access.inputs.size, 2, 'adding an endpoint must preserve existing input ports');
+  assert.equal(access.inputs.has('session-in'), true);
   onState({ action: 'disconnected', port: { id: 'session-in', type: 'input' } });
-  assert.deepEqual(changes, [['session-in', 'disconnected']]);
-  assert.equal(access.inputs.size, 0);
+  assert.deepEqual(changes, [['session-in-2', 'connected'], ['session-in', 'disconnected']]);
+  assert.equal(access.inputs.size, 1);
+  assert.equal(access.inputs.has('session-in-2'), true);
   midi.close();
   assert.deepEqual(calls.at(-1), ['close']);
 });
