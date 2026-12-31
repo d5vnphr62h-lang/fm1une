@@ -521,8 +521,11 @@ function onMidiMessage(message){
 }
 function sendMidiMessage(data){
   if(!midiOutput)return false;
-  try{return midiRouter?midiRouter.send(midiOutput,data):(midiOutput.send(data),true);}
-  catch(error){$('midi-status').textContent='MIDI SEND ERROR · '+(error?.name||'UNKNOWN');return false;}
+  const reportError=error=>{$('midi-status').textContent='MIDI SEND ERROR · '+(error?.name||'UNKNOWN');return false;};
+  try{
+    const result=midiRouter?midiRouter.send(midiOutput,data):(midiOutput.send(data),true);
+    return result&&typeof result.then==='function'?result.catch(reportError):result;
+  }catch(error){return reportError(error);}
 }
 function bindKnobs(){
   document.querySelectorAll('[data-knob]').forEach(knob=>{
