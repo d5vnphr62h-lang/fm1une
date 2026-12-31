@@ -1,0 +1,230 @@
+{
+  "schema_version": "1.0.0",
+  "registry_id": "fm1-firmware-ui-page-registry-2026-12-31",
+  "status": "OWNER_APPROVED_DESIGN_NOT_IMPLEMENTED",
+  "approval_date": "2026-12-31",
+  "source_inventory": {
+    "path": "docs/architecture/fm1-f1-feature-registry-2026-12-28.json",
+    "blob_sha": "7762fff86ff291466030162a1cec18c26738357b",
+    "role": "source-inspected inventory baseline; not implementation proof"
+  },
+  "display": {
+    "width": 240,
+    "height": 240,
+    "orientation": "landscape",
+    "full_active_area_required": true
+  },
+  "navigation": {
+    "functional_page_count": 11,
+    "overlays": [
+      "PRESETS",
+      "HELP"
+    ],
+    "overlay_counts_as_page": false,
+    "home_page": "HOME",
+    "select_model": "parameter_focus_then_edit_or_list_cursor"
+  },
+  "knob_slots": [
+    "KNOB1",
+    "KNOB2",
+    "KNOB3",
+    "KNOB4"
+  ],
+  "pages": [
+    {
+      "id": "HOME",
+      "label": "HOME",
+      "physical_button": "HOME",
+      "kind": "live_overview",
+      "status": "PARTIAL_SOURCE_BASELINE",
+      "knobs": [
+        "inputGain",
+        "outputLevel",
+        "retune",
+        "flex"
+      ]
+    },
+    {
+      "id": "PITCH",
+      "label": "PITCH",
+      "physical_button": "SEL",
+      "kind": "parameter",
+      "status": "PARTIAL_SOURCE_BASELINE",
+      "knobs": [
+        "retune",
+        "flex",
+        "humanize",
+        "vibrato"
+      ]
+    },
+    {
+      "id": "INPUT",
+      "label": "INPUT",
+      "physical_button": null,
+      "kind": "source_and_level",
+      "status": "PARTIAL_SOURCE_BASELINE",
+      "knobs": [
+        "inputGain",
+        "outputLevel",
+        null,
+        null
+      ],
+      "notes": "No dedicated physical page button. KNOB3/4 intentionally unassigned until two independent supported parameters exist."
+    },
+    {
+      "id": "ENV",
+      "label": "ENV",
+      "physical_button": "ENV",
+      "kind": "parameter",
+      "status": "PARTIAL_SOURCE_BASELINE",
+      "knobs": [
+        "gateThreshold",
+        "compThreshold",
+        "compRatio",
+        "compMakeup"
+      ]
+    },
+    {
+      "id": "EQ",
+      "label": "EQ",
+      "physical_button": "EDIT",
+      "kind": "parameter",
+      "status": "PARTIAL_SOURCE_BASELINE",
+      "knobs": [
+        "eqHighpass",
+        "eqLowMid",
+        "eqPresence",
+        "eqAir"
+      ]
+    },
+    {
+      "id": "FX",
+      "label": "FX",
+      "physical_button": "FX",
+      "kind": "availability_and_effects",
+      "status": "TARGET_CAPABILITY_GATED",
+      "knobs": [
+        null,
+        null,
+        null,
+        null
+      ],
+      "notes": "Only target-proven effect parameters may be assigned."
+    },
+    {
+      "id": "ECHO",
+      "label": "ECHO",
+      "physical_button": "LFO",
+      "kind": "availability_status",
+      "status": "NOT_IMPLEMENTED_UNLESS_TARGET_ENGINE_PROVEN",
+      "knobs": [
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "id": "SCALE",
+      "label": "SCALE",
+      "physical_button": null,
+      "kind": "parameter_and_selection",
+      "status": "PARTIAL_SOURCE_BASELINE",
+      "knobs": [
+        "root",
+        "scale",
+        "retune",
+        "flex"
+      ]
+    },
+    {
+      "id": "MIDI",
+      "label": "MIDI",
+      "physical_button": "GLO",
+      "kind": "transport_status",
+      "status": "TARGET_TRANSPORT_GATED",
+      "knobs": [
+        null,
+        null,
+        null,
+        null
+      ],
+      "notes": "Independent MIDI IN/OUT status. Assign knobs only to verified transport settings."
+    },
+    {
+      "id": "ARP",
+      "label": "ARP",
+      "physical_button": "ARP",
+      "kind": "unavailable_or_feature",
+      "status": "NOT_IMPLEMENTED",
+      "knobs": [
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "id": "SEQ",
+      "label": "SEQ",
+      "physical_button": "SEQ",
+      "kind": "sequence_transport",
+      "status": "PARTIAL_SOURCE_BASELINE",
+      "knobs": [
+        "seqBpm",
+        "seqSwing",
+        "seqLength",
+        "seqLoop"
+      ]
+    }
+  ],
+  "overlays": [
+    {
+      "id": "PRESETS",
+      "parent_page_required": true,
+      "slots": {
+        "factory": 12,
+        "user": 4
+      },
+      "select_behavior": "cursor_then_confirm",
+      "load_policy": "immediate_if_clean_confirm_discard_cancel_if_dirty",
+      "save_policy": "explicit_user_slot_and_confirmation",
+      "factory_slots_read_only": true
+    },
+    {
+      "id": "HELP",
+      "parent_page_required": true,
+      "select_behavior": "cursor_then_confirm",
+      "content": "current_page_controls_and_status_legend"
+    }
+  ],
+  "parameter_policy": {
+    "assignment_requires_target_implementation": true,
+    "assignment_requires_label_value_unit": true,
+    "unavailable_slot_rendering": [
+      "—",
+      "NOT AVAILABLE"
+    ],
+    "no_duplicate_parameter_assignments_to_fill_slots": true,
+    "no_unverified_physical_event_ids": true
+  },
+  "controls": {
+    "master": "always_final_output_trim",
+    "select": {
+      "parameter_page": "rotate_focus_knob1_to_knob4; press_enter_edit; next_press_exit_edit",
+      "list_page": "rotate_cursor; press_confirm"
+    },
+    "presets": "rotate_browse_without_load; press_load",
+    "algorithm": "only_select_target_available_algorithms",
+    "octave": "OCT−/OCT+ shift_musical_target_range_only",
+    "musical_keys": "all_27_keys_remain_note_on_off_in_all_ui_modes"
+  },
+  "evidence": {
+    "design": "OWNER_APPROVED",
+    "implementation": "NOT_IMPLEMENTED",
+    "physical_mapping": "HARDWARE_PENDING",
+    "F0": "NOT_RUN",
+    "F1": "IN_PROGRESS_NOT_PASSED",
+    "F2": "BLOCKED_BY_F0_F1"
+  }
+}
