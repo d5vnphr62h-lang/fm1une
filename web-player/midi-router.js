@@ -103,7 +103,7 @@ export function createMidiRouter({ onEvent = () => {}, onPortLost = () => {},
     const next = new Map(nextInputs.map(port => [portId(port), port]));
     for (const [id, old] of inputs) {
       const replacement = next.get(id);
-      if (!replacement || replacement.state === 'disconnected') {
+      if (!replacement || replacement.state === 'disconnected' || replacement !== old) {
         old.onmidimessage = null;
         inputs.delete(id);
         releaseSource(id, true);
