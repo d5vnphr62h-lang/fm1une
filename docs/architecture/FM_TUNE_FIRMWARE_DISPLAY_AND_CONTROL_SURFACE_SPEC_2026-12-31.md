@@ -280,3 +280,30 @@ The following are intentionally not silently decided:
 Source baseline: the PR #61 branch's F1 registry and the 2026-12-31 screen/proposal audit. The existing F1 registry is treated as an inventory baseline, not an owner-frozen design. This document proposes a more explicit control/focus model and flags gaps rather than rewriting the existing evidence as implementation.
 
 Documentation-only change. No firmware, DSP, WebPlayer, hardware, license, default branch or PR merge state is changed by this specification.
+
+
+## 12.1 Recommended default decisions — proposed, not owner-approved
+
+To keep the design moving without disguising unresolved implementation as complete, the following defaults are recommended for the next review. These are proposals only; they do not freeze the owner contract.
+
+| # | Decision area | Recommended default | Reason / constraint |
+|---|---|---|---|
+| 1 | SELECT rotation | Parameter pages: rotate focus across KNOB1–KNOB4; press selects the focused assignment for editing. List pages: rotate list cursor; press confirms. A second press exits edit. | One consistent encoder; current mode is always displayed. No hidden gestures. |
+| 2 | Page count/index | PRESETS and HELP are overlays/subviews, not part of the eleven functional-page count. Show the parent page in the header when an overlay is open. | Keeps the existing functional page registry stable and avoids inflating page numbering. |
+| 3 | INPUT knobs | KNOB1 = input gain; KNOB2 = output level; KNOB3/4 = — until two real, supported input parameters exist. | Better to expose two honest assignments than duplicate controls or invent parameters. Source/device selection remains a list/action, not a knob. |
+| 4 | FX | Keep the FX page button and page destination, but show only algorithms and parameters proven to exist in the target build. Unsupported character effects are visibly NOT IMPLEMENTED or HARDWARE NOT VERIFIED. | Browser Robot/Telephone/feedback paths do not prove firmware parity. Do not invent a parameter bank. |
+| 5 | ECHO/LFO | Retain the page destination as a status/availability page; do not assign knobs until a real delay/modulation engine and parameter contract are accepted. | No dedicated target parameter bank is currently established. |
+| 6 | MIDI | Treat MIDI as a transport/status page first: independent IN and OUT state, endpoint identity, channel and fault/reconnect state. Use KNOB1–4 only for selectable transport parameters that are actually supported; otherwise show —. | Prevents unrelated audio parameters from masquerading as MIDI controls. |
+| 7 | PRESETS load | Loading without unsaved edits may load immediately after PRESETS press. If dirty, require explicit confirm/discard or cancel. SAVE always requires an explicit user destination and confirmation. | Avoids unnecessary friction while protecting unsaved work and factory slots. |
+| 8 | REC | Firmware default is HOST REQUIRED unless a target recording path is implemented, stored and tested. Keep browser MediaRecorder behavior host-side. | Browser recording is not evidence of an FM-1 recording subsystem or storage path. |
+| 9 | HOME density | HOME shows performance-critical live values first: detected/target note, F0/cents/confidence, input level/peak, correction, bypass/monitor and preset/dirty state. Detailed diagnostics live in a separate HELP/STATUS subview. | Preserves a readable performance display at 240×240 without hiding diagnostic access. Missing telemetry remains explicit. |
+| 10 | Page buttons | Treat documented button names as semantic destinations, but do not assume event IDs or complete availability until F0 physical inspection proves them. Missing controls are HARDWARE NOT VERIFIED, not emulated through the 27 keys. | Prevents guessed hardware mappings and preserves the musical keybed rule. |
+
+### Recommended decision status
+
+- Proposed defaults: **10**
+- Owner-approved decisions: **0**
+- Implementation status: **NOT IMPLEMENTED**
+- Hardware status: **HARDWARE-PENDING**
+
+These recommendations are sufficient for a coherent next design revision, but must not be described as owner-approved until the owner explicitly accepts or changes them.
