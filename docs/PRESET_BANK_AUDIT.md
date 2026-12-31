@@ -23,3 +23,22 @@ The iOS diagnostic console checks these files at runtime:
 - `../schemas/fm1une-presets-historical-H01-H06.json`
 
 It reports HTTP status, MIME type, slot coverage and structural validity. It does not claim that a structurally valid preset is already wired to the audio engine.
+
+
+## FM Tune custom factory presets (2026-12-23)
+
+The live WebPlayer factory selector now reserves slots 01–08 for the eight owner-supplied FM Tune concepts. The original factory presets in slots 09–12 remain unchanged, and the existing four local user slots U1–U4 remain available. The read-only X01–X08 and H01–H06 metadata banks are untouched.
+
+The factory definitions live in `web-player/fm1une-factory-presets.mjs`; the WebPlayer imports these definitions directly. The user-facing concepts are starting points, not artist/song emulations.
+
+### Executable parameter mapping
+
+- Root and major/minor/chromatic scale selection use the existing WebPlayer parameters.
+- Minor pentatonic uses the existing 12-bit relative scale-mask quantizer with mask `0x4A9` (intervals 0, 3, 5, 7, 10). It is available in the WebPlayer. Legacy FM-1 CC 21 remains limited to values 0–2; the custom scale is deliberately not transmitted over that unverified legacy mapping.
+- Retune milliseconds are converted to the C engine's normalized 0–127 control using its implemented curve: `tau = 2 ms + (retune / 127)^2 × 248 ms`. The DSP's minimum time constant is 2 ms, so requested 0–1 ms values resolve to the fastest available setting.
+- The requested smooth percentage is stored as design metadata and mapped only as a proportional starting value for the existing FLEX deadband. FLEX is a ±0–45-cent correction deadband, not a time smoother; it is not equivalent to a smooth parameter.
+- A requested delay only toggles the existing fixed 280 ms feedback path. The current engine has no adjustable slapback, tempo-synced eighth-note, stereo-short or reverb implementation. The delay percentage/time is not represented as a functioning parameter.
+- Wet/dry mix and formant shift are not implemented. The values remain explicit design metadata; they are not falsely mapped to master output level.
+- Character descriptions (vocoder, talkbox, choir, etc.) remain intent metadata unless they match a verified existing algorithm. No synthetic vocoder, formant or choir capability is claimed.
+
+Each new preset carries a `limitations` list. Loading one exposes a DSP-limit count in the status line and the full list in its title/tooltip. The pitch-class quantizer already accepts arbitrary 12-bit masks; the native C test suite now includes C minor pentatonic coverage.

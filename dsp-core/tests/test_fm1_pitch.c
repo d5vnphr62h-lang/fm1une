@@ -140,6 +140,19 @@ int main(void)
     assert(fm1_pitch_guard_filter(NULL, 440.0f, 0.9f, &guarded_hz) == 0);
     assert(fm1_pitch_guard_filter(&guard, 440.0f, 0.9f, NULL) == 0);
 
+    /* C minor pentatonic: root, b3, 4, 5, b7 (relative mask 0x4A9). */
+    const Fm1ScaleContext c_minor_pentatonic = {
+        .root_pc = 0u,
+        .scale_mask = (uint16_t)((1u << 0) | (1u << 3) | (1u << 5) |
+                                 (1u << 7) | (1u << 10)),
+        .dt_s = 0.005f
+    };
+    assert(fm1_quantize_midi_note(60, &c_minor_pentatonic) == 60); /* C */
+    assert(fm1_quantize_midi_note(63, &c_minor_pentatonic) == 63); /* Eb */
+    assert(fm1_quantize_midi_note(67, &c_minor_pentatonic) == 67); /* G */
+    assert(fm1_quantize_midi_note(62, &c_minor_pentatonic) == 63); /* D -> Eb */
+    assert(fm1_quantize_midi_note(66, &c_minor_pentatonic) == 65); /* F# -> F on tie */
+
     puts("OK: quantizer, source-relative ratio, slew and edge cases");
     return 0;
 }
