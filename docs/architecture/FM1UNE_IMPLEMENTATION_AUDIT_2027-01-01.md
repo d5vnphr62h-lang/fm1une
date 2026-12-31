@@ -114,16 +114,16 @@ Priority order:
 | PR | Role | Audit disposition |
 |---|---|---|
 | #63 | Output protection and character/effects components | Independent candidate; keep for review/integration. |
-| #64 | Decimated C/firmware YIN slice | Superseded by #65; do not merge on top of #65. |
+| #64 | Decimated C/firmware YIN slice | **Closed as superseded** by #65 on 2027-01-01; do not merge separately. |
 | #65 | Combined decimated C/firmware + Worklet parity | Selected detector candidate; keep Draft pending exact-head CI/review. |
-| #66 | Isolated native bridge/router JS components | Superseded by #67; do not merge on top of #67. |
+| #66 | Isolated native bridge/router JS components | **Closed as superseded** by #67 on 2027-01-01; do not merge separately. |
 | #67 | WebPlayer MIDI app wiring and source ownership | Included as parent candidate in this integration branch. |
 | #68 (this branch) | #67 plus the native iOS host scaffold and bridge-contract reconciliation | Combined native iOS integration candidate; keep Draft pending CI and review. |
 | #38 | Earlier native host scaffold, stacked on old #37 | Source reused selectively here; old stack can be closed once #68 is green and reviewed. |
 | #37 | Earlier JS bridge contract, superseded by the reconciled adapter | Do not merge as a separate stack once #68 is green and reviewed. |
-| #55 / #59 | Earlier divergent/overlapping MIDI bridge and ownership approaches | Superseded by #67/#68; close after replacement tests pass. |
+| #55 / #59 | Earlier divergent/overlapping MIDI bridge and ownership approaches | **Closed as superseded** by #67 on 2027-01-01; physical MIDI validation remains open. |
 | #49 | Benchmark evidence for selected decimated YIN | Keep as supporting benchmark evidence. |
-| #50 / #51 / #53 / #54 | Alternative lag-bounded YIN experiment/reference chain | Not selected for active detector; retain results as research only, close these Draft PRs as superseded. |
+| #50 / #51 / #53 / #54 | Alternative lag-bounded YIN experiment/reference chain | **Closed as unselected alternatives** on 2027-01-01; retain benchmark/parity results as research evidence only. |
 | #16 | Broad pitch-profile and portable firmware MIDI candidate | Keep open as source for still-required firmware/profile features; selective port only. |
 | #35 / #36 | Auto Learn behavior/test candidate | Keep open; not integrated in current main and not explicitly excluded. |
 | #41 / #43 / #61 / #62 | Portable-core, MIDI contract, F1 matrix and integration audit documentation | Keep as review/reference until their findings are reconciled into the owner-approved baseline. |
@@ -132,9 +132,10 @@ Priority order:
 
 After the combined integration candidate has green exact-head CI:
 
-- Close #50, #51, #53 and #54 as unselected lag-bounded detector alternatives; retain their benchmark findings as research evidence.
-- Close #64 and #66 as implementation slices superseded by #65 and #67 respectively.
-- Close #37, #38, #55 and #59 as replaced by the integrated native/MIDI candidate.
+- **Completed:** close #50, #51, #53 and #54 as unselected lag-bounded detector alternatives; their benchmark findings remain research evidence.
+- **Completed:** close #64 and #66 as implementation slices superseded by #65 and #67 respectively.
+- **Completed:** close #55 and #59 as replaced by the source-aware app-wired MIDI candidate.
+- **Pending combined CI:** close #37 and #38 after PR #68 passes its exact-head native host and WebPlayer checks.
 - Do not close #16, #35, #36, #41, #43, #49, #61 or #62 until their remaining feature, test or contract content is either ported, explicitly excluded by owner decision, or recorded as superseded with evidence.
 
 No closure is a merge. All replacement work remains Draft until owner review. No physical validation is inferred from CI.
