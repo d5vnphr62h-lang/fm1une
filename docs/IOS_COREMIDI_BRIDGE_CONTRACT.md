@@ -1,6 +1,6 @@
 # FM1UNE iOS CoreMIDI bridge and router contract v1
 
-Status: implementation candidate / host-testable JavaScript contract. No native iOS host is included in this repository snapshot, and no iPhone or FM-1 hardware validation is claimed.
+Status: implementation candidate. A Swift/WKWebView/CoreMIDI host scaffold exists on separate Draft PR #38; it is not in `main` or this PR branch. This PR now includes an adapter for the scaffold's actual injected-object API. No physical iPhone or FM-1 hardware validation is claimed.
 
 ## 1. Why a native bridge is required
 
@@ -12,6 +12,22 @@ Web MIDI is not a dependable capability on iOS Safari or iOS Chrome. Both browse
 
 The adapter in `web-player/midi-bridge.js` normalizes native access and Web MIDI to the same MIDIInput/MIDIOutput-shaped surface used by the app. It does not itself grant CoreMIDI access: the iOS host must implement the message handler and CoreMIDI lifecycle.
 
+## 2. Native host scaffold API (PR #38)
+
+The native host scaffold in Draft PR #38 does **not** implement the raw `postMessage` envelope described in the legacy section below. It injects a version-1 object backed by `WKScriptMessageHandlerWithReply`:
+
+- `window.fm1MidiBridge.version === 1`
+- `requestAccess({sysex:false})` returns a Promise resolving to `{inputs, outputs}`.
+- `send(portId, bytes)` returns a Promise that resolves after native `MIDISendEventList` succeeds or rejects with a native error.
+- `setMessageHandler(callback)` registers incoming MIDI events shaped as `{portId, data, receivedTime}`.
+- `setStateChangeHandler(callback)` registers endpoint changes shaped as `{action:"connected"|"disconnected", port:{id,name,manufacturer,type,state}}`.
+- `close()` closes the native CoreMIDI session and unregisters callbacks.
+
+The WebPlayer adapter detects this injected object before considering the legacy raw-message transport. It converts the host descriptors to input/output port maps, forwards input events, propagates asynchronous send failures, and updates port state on hot-plug events. The adapter only forwards three-byte channel-voice messages to the current app router; the Swift validator also understands valid two-byte Program Change and Channel Pressure messages, but those are not currently consumed by the FM1UNE app.
+
+The native host currently supplies session-scoped opaque endpoint IDs and does not supply `groupId`. The WebPlayer must therefore use its single-output fallback when exactly one output exists. With multiple outputs and no verified pair identity, output selection remains deliberately unset; no `profileId` is repurposed as a pair ID.
+
+The separate native host scaffold's CI passed on its recorded head `79d8b37a7b7027cc76ba58dc18b68bc2226bac4e` (Swift core tests and iOS Simulator build). That evidence is branch-specific and does not establish that the scaffold is integrated with the current WebPlayer until this adapter and host are validated together.
 ## 2. WKWebView message contract
 
 Version is fixed at `1`. SysEx is disabled in this profile. Messages are JSON objects and all MIDI data values must be integers 0–255. The current FM1UNE control profile handles channel-voice messages only; do not forward audio or claim SysEx support.
