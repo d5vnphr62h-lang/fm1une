@@ -5,6 +5,8 @@ PITCH_TEST := $(BUILD_DIR)/test_fm1_pitch
 PITCH_SHIFTER_TEST := $(BUILD_DIR)/test_fm1_pitch_shifter
 DYNAMICS_TEST := $(BUILD_DIR)/test_fm1_dynamics
 EQ_TEST := $(BUILD_DIR)/test_fm1_eq
+OUTPUT_TEST := $(BUILD_DIR)/test_fm1_output
+EFFECTS_TEST := $(BUILD_DIR)/test_fm1_effects
 SEQUENCE_TEST := $(BUILD_DIR)/test_fm1_sequence
 WASM_ABI_TEST := $(BUILD_DIR)/test_fm1_wasm
 FIRMWARE_TEST := $(BUILD_DIR)/test_fm1_firmware_runtime
@@ -34,6 +36,14 @@ $(EQ_TEST): dsp-core/src/fm1_eq.c dsp-core/tests/test_fm1_eq.c dsp-core/include/
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -Idsp-core/include dsp-core/src/fm1_eq.c dsp-core/tests/test_fm1_eq.c -lm -o $@
 
+$(OUTPUT_TEST): dsp-core/src/fm1_output.c dsp-core/tests/test_fm1_output.c dsp-core/include/fm1_output.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -Idsp-core/include dsp-core/src/fm1_output.c dsp-core/tests/test_fm1_output.c -lm -o $@
+
+$(EFFECTS_TEST): dsp-core/src/fm1_effects.c dsp-core/src/fm1_output.c dsp-core/tests/test_fm1_effects.c dsp-core/include/fm1_effects.h dsp-core/include/fm1_output.h
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -Idsp-core/include dsp-core/src/fm1_effects.c dsp-core/src/fm1_output.c dsp-core/tests/test_fm1_effects.c -lm -o $@
+
 $(SEQUENCE_TEST): dsp-core/src/fm1_sequence.c dsp-core/tests/test_fm1_sequence.c dsp-core/include/fm1_sequence.h
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -Idsp-core/include dsp-core/src/fm1_sequence.c dsp-core/tests/test_fm1_sequence.c -lm -o $@
@@ -58,11 +68,13 @@ $(NATIVE_VECTOR_TOOL): dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -Idsp-core/include dsp-core/src/fm1_pitch.c dsp-core/src/fm1_sequence.c dsp-core/src/fm1_pitch_shifter.c dsp-core/src/fm1_dynamics.c dsp-core/src/fm1_eq.c dsp-core/src/fm1_wasm.c dsp-core/tests/print_fm1_wasm_vectors.c -lm -o $@
 
-test: $(PITCH_TEST) $(PITCH_SHIFTER_TEST) $(DYNAMICS_TEST) $(EQ_TEST) $(SEQUENCE_TEST) $(WASM_ABI_TEST) $(FIRMWARE_TEST) $(AUDIO_INPUT_TEST) $(PITCH_DETECT_TEST) $(NATIVE_VECTOR_TOOL)
+test: $(PITCH_TEST) $(PITCH_SHIFTER_TEST) $(DYNAMICS_TEST) $(EQ_TEST) $(OUTPUT_TEST) $(EFFECTS_TEST) $(SEQUENCE_TEST) $(WASM_ABI_TEST) $(FIRMWARE_TEST) $(AUDIO_INPUT_TEST) $(PITCH_DETECT_TEST) $(NATIVE_VECTOR_TOOL)
 	./$(PITCH_TEST)
 	./$(PITCH_SHIFTER_TEST)
 	./$(DYNAMICS_TEST)
 	./$(EQ_TEST)
+	./$(OUTPUT_TEST)
+	./$(EFFECTS_TEST)
 	./$(SEQUENCE_TEST)
 	./$(WASM_ABI_TEST)
 	./$(FIRMWARE_TEST)
