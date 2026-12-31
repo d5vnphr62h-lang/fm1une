@@ -99,6 +99,10 @@ final class FM1MidiScriptBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
     }
 
+    func shutdown() {
+        service.close()
+    }
+
     private func isTrusted(_ message: WKScriptMessage) -> Bool {
         guard message.frameInfo.isMainFrame,
               let url = message.frameInfo.request.url else { return false }
