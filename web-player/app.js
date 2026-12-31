@@ -111,7 +111,7 @@ const state = {
   status:'STOPPED',page:'HOME',master:100
 };
 let audioContext=null,workletNode=null,sourceNode=null,mediaStream=null,fileAudio=null,fileObjectUrl=null,recordDestination=null,mediaRecorder=null,recordChunks=[];
-let midiAccess=null,midiOutput=null,midiInputs=[],midiBridge=null,midiRouter=null,meterFrame=0,startGeneration=0,audioStartPromise=null;
+let midiAccess=null,midiOutput=null,midiInputs=[],midiBridge=null,midiRouter=null,selectedMidiInputId='',selectedMidiOutputId='',meterFrame=0,startGeneration=0,audioStartPromise=null;
 const keyElements=new Map();
 const heldNotes=new Map();
 
@@ -492,12 +492,26 @@ async function connectMidi(){
 }
 function refreshMidi(){
   if(!midiAccess)return;
-  midiInputs=[...midiAccess.inputs.values()].filter(i=>i.state!=='disconnected');
-  midiRouter?.syncInputs(midiInputs);
+  const allInputs=[...midiAccess.inputs.values()].filter(i=>i.state!=='disconnected');
   const outputs=[...midiAccess.outputs.values()].filter(i=>i.state!=='disconnected');
-  midiRouter?.syncOutputs(outputs);midiOutput=selectMidiOutput(midiInputs,outputs);
-  $('midi-led').classList.toggle('on',midiInputs.length+outputs.length>0);
-  $('midi-status').textContent=midiInputs.length+' IN / '+outputs.length+' OUT · CH 1'+(outputs.length>1&&!midiOutput?' · OUTPUT AMBIGUOUS':'');
+  const populate=(select,ports,autoLabel,selectedId)=>{
+    if(!select)return selectedId;
+    select.replaceChildren();
+    const automatic=document.createElement('option');automatic.value='';automatic.textContent=autoLabel;select.append(automatic);
+    ports.forEach(port=>{const option=document.createElement('option');option.value=port.id;option.textContent=port.name||port.id;select.append(option);});
+    const valid=selectedId&&ports.some(port=>port.id===selectedId)?selectedId:'';
+    select.value=valid;return valid;
+  };
+  selectedMidiInputId=populate($('midi-input-select'),allInputs,'ALL INPUTS',selectedMidiInputId);
+  selectedMidiOutputId=populate($('midi-output-select'),outputs,'AUTO SAFE',selectedMidiOutputId);
+  midiInputs=selectedMidiInputId?allInputs.filter(port=>port.id===selectedMidiInputId):allInputs;
+  midiRouter?.syncInputs(midiInputs);
+  midiRouter?.syncOutputs(outputs);
+  midiOutput=selectedMidiOutputId?outputs.find(port=>port.id===selectedMidiOutputId)||null:selectMidiOutput(midiInputs,outputs);
+  $('midi-led').classList.toggle('on',allInputs.length+outputs.length>0);
+  const inputLabel=selectedMidiInputId?'1 SELECTED IN':allInputs.length+' IN';
+  const outputLabel=midiOutput?'OUT '+(midiOutput.name||midiOutput.id):'NO OUT SELECTED';
+  $('midi-status').textContent=inputLabel+' / '+outputs.length+' OUT · '+outputLabel+' · CH 1';
   $('midi-connect').textContent=midiInputs.length?'MIDI CONNECTED':'NO MIDI INPUT';
 }
 function onMidiMessage(message){
@@ -571,6 +585,8 @@ function bindUi(){
   $('feedback-button').addEventListener('click',()=>setFeedback(!state.feedbackEnabled));
   $('bypass-button').addEventListener('click',()=>setBypass(!state.bypass));
   $('midi-connect').addEventListener('click',connectMidi);
+  $('midi-input-select').addEventListener('change',e=>{selectedMidiInputId=e.target.value;refreshMidi();});
+  $('midi-output-select').addEventListener('change',e=>{selectedMidiOutputId=e.target.value;refreshMidi();});
   ['root','scale','retune','flex','humanize','vibrato','inputGain','outputLevel','gateThreshold','compThreshold','compRatio','compMakeup','seqBpm','seqSwing','seqLength','seqLoop'].forEach(id=>$(id).addEventListener('input',()=>{syncControls();sendCc(id,$(id).value);}));
   $('oct-down').addEventListener('click',()=>{state.octaveShift=Math.max(-2,state.octaveShift-1);updateTarget();});
   $('oct-up').addEventListener('click',()=>{state.octaveShift=Math.min(2,state.octaveShift+1);updateTarget();});
