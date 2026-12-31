@@ -131,6 +131,14 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .media-field.file-field{flex:1 1 130px}
 .media-field.compact{flex:0 0 70px}
 .media-strip .hardware-button{height:20px;flex:0 0 auto;padding:2px 7px;border-radius:5px;font-size:8px;letter-spacing:.04em;box-shadow:0 2px 0 #171c22}
+.midi-route-panel{position:relative;flex:0 0 auto;color:#eceef0;font-size:8px;letter-spacing:.04em}
+.midi-route-panel summary{height:20px;display:flex;align-items:center;padding:0 7px;border:1px solid #546c86;border-radius:4px;background:#171c22;color:#eceef0;cursor:pointer;list-style:none;white-space:nowrap}
+.midi-route-panel summary::-webkit-details-marker{display:none}
+.midi-route-menu{position:absolute;z-index:30;right:0;bottom:calc(100% + 6px);display:grid;gap:7px;min-width:190px;padding:9px;border:1px solid #546c86;border-radius:6px;background:#202832;box-shadow:0 5px 18px #000b}
+.midi-route-menu label{display:flex;align-items:center;gap:7px;min-width:0;color:#d7c3a9;font-size:8px}
+.midi-route-menu label span{width:42px;flex:0 0 42px}
+.midi-route-menu select{flex:1;min-width:0;height:23px;padding:2px 5px;border:1px solid #546c86;border-radius:4px;background:#171c22;color:#eceef0;font-size:9px}
+.output-route-label{flex:0 0 auto;white-space:nowrap;color:#c6ccd4;font-size:7px;letter-spacing:.04em}
 .top-status{display:flex;align-items:center;gap:4px;white-space:nowrap;color:#c6ccd4;font-size:7px;letter-spacing:.03em}
 .status-lamp{width:6px;height:6px;border-radius:50%;background:#554a43;border:1px solid #88745c;display:inline-block}
 .status-lamp.on{background:#e2b75e;box-shadow:0 0 8px #e2b75e99}
