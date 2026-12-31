@@ -5,12 +5,18 @@ import WebKit
 final class FM1MidiScriptBridge: NSObject, WKScriptMessageHandlerWithReply {
     private weak var webView: WKWebView?
     private let service = CoreMIDIService()
-    private let trustedHost = "d5vnphr62h-lang.github.io"
+    private let trustedURL: URL
+    private let trustedPath: String
+    private let trustedPathPrefix: String
     private var sendTimes: [TimeInterval] = []
     private let maximumSendsPerSecond = 250
 
-    init(webView: WKWebView) {
+    init(webView: WKWebView, trustedURL: URL) {
         self.webView = webView
+        self.trustedURL = trustedURL
+        let path = trustedURL.path.isEmpty ? "/" : trustedURL.path
+        self.trustedPath = path.hasSuffix("/") ? String(path.dropLast()) : path
+        self.trustedPathPrefix = path.hasSuffix("/") ? path : path + "/"
         super.init()
         service.onMessage = { [weak self] event in self?.dispatch(event, kind: "message") }
         service.onStateChange = { [weak self] event in self?.dispatch(event, kind: "state") }
@@ -107,10 +113,12 @@ final class FM1MidiScriptBridge: NSObject, WKScriptMessageHandlerWithReply {
         guard message.frameInfo.isMainFrame,
               let url = message.frameInfo.request.url else { return false }
         let origin = message.frameInfo.securityOrigin
-        let validPort = url.port == nil || url.port == 443
-        let validPath = url.path == "/fm1une" || url.path.hasPrefix("/fm1une/")
-        return origin.protocol == "https" &&
-            origin.host == trustedHost &&
+        let validPort = (url.port ?? 443) == (trustedURL.port ?? 443)
+        let validPath = url.path == trustedPath || url.path.hasPrefix(trustedPathPrefix)
+        return origin.protocol == trustedURL.scheme &&
+            origin.host == trustedURL.host &&
+            url.scheme == trustedURL.scheme &&
+            url.host == trustedURL.host &&
             validPort &&
             validPath
     }
