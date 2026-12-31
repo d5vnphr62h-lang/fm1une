@@ -3,7 +3,7 @@
 Date: 2026-12-31  
 Repository: `d5vnphr62h-lang/fm1une`  
 Workstream: PR #61 documentation branch  
-Status: **DRAFT DESIGN BASELINE — OWNER REVIEW REQUIRED — NOT IMPLEMENTED**
+Status: **OWNER-APPROVED DESIGN BASELINE — NOT IMPLEMENTED — HARDWARE-PENDING**
 
 ## 1. Purpose and scope
 
@@ -127,22 +127,22 @@ Missing telemetry must be shown as unavailable, not as zero. For example, an una
 | PRESETS | 12 factory + 4 user slot list, selected slot/name, load state, unsaved marker; storage domain must be identified |
 | HELP | control legend and current-page context; no hidden undocumented gestures |
 
-PRESETS and HELP are required destinations even though the current F1 page registry does not list them as parameter pages. They may be implemented as overlays/subviews with explicit navigation and return behavior. The final page count and index convention must be frozen before coding.
+PRESETS and HELP are required destinations even though the current F1 page registry does not list them as parameter pages. They are overlays/subviews with explicit navigation and return behavior, and are not counted among the eleven functional pages. The parent page remains visible in the header while an overlay is open.
 
 ## 7. Physical control semantics
 
-These are the intended semantic assignments from the existing F1 discoverability contract. Actual electrical/event IDs and physical delivery remain HARDWARE-PENDING.
+These are the owner-approved semantic assignments from the F1 discoverability contract and this design review. Actual electrical/event IDs and physical delivery remain HARDWARE-PENDING.
 
 | Control | Required behavior |
 |---|---|
 | MASTER encoder | Always adjusts final output trim; never page-dependent |
-| SELECT encoder rotate | Moves focus through the four visible knob assignments or through the active list, according to the visible focus context |
-| SELECT press | Enters/exits parameter edit or confirms the currently focused list/action; the screen must show which action is active |
+| SELECT encoder rotate | On parameter pages, moves focus through KNOB1–KNOB4; on list pages, moves the list cursor |
+| SELECT press | On a parameter page, enters edit for the focused assignment; a subsequent press exits edit. On a list page, confirms the focused item/action. Current mode is always displayed. |
 | PRESETS encoder rotate | Browses preset slots without loading them |
-| PRESETS press | Requests load of the highlighted preset; show confirmation/state feedback before replacing unsaved working state |
+| PRESETS press | Requests load of the highlighted preset; if unsaved edits exist, require explicit confirm/discard/cancel before replacing working state |
 | ALGORITHM encoder rotate | Selects among algorithms actually available on the target |
 | ALGORITHM press | Confirms selection; unavailable algorithms cannot be activated |
-| KNOB1–KNOB4 | Edit only the corresponding visible assignment on the current page |
+| KNOB1–KNOB4 | Edit only the corresponding visible assignment on the current page; edits are effective only in the displayed edit context |
 | OCT− / OCT+ | Shift musical target range only; bounded range must be shown; never navigate menus |
 | FX / SEL / ENV / LFO / EDIT / GLO / ARP / SEQ | Open their corresponding named page; unavailable pages still open and explain status |
 | HOME | Return to live overview without changing the 27-key musical role |
@@ -151,30 +151,21 @@ These are the intended semantic assignments from the existing F1 discoverability
 | REC | Start/stop only if a target recording implementation exists; otherwise show HOST REQUIRED or NOT IMPLEMENTED |
 | 27 keys | Musical Note On/Off input in all UI modes; never menu shortcuts |
 
-### 7.1 Focus model
+### 7.1 Owner-approved focus model
+
+**Owner approval recorded 2026-12-31.** This is the normative interaction model for implementation:
 
 - Exactly one UI focus target is active at a time.
 - The focused item is visually distinct and named in the focus/status region.
-- On a parameter page, SELECT rotation cycles KNOB1–KNOB4 focus; the corresponding physical knob changes only that parameter.
-- On a list page (PRESETS, MIDI endpoint list, HELP index), SELECT rotation moves the list cursor; SELECT press confirms.
-- The screen must visibly indicate whether SELECT currently controls parameter focus, list selection or edit confirmation.
-- Do not rely on double-click or long-press unless a physical event has been confirmed and the gesture is explicitly displayed in help.
-
-This focus model is a proposed clarification of the earlier semantic contract and requires owner approval before implementation.
-
-### 7.2 Preset safety
-
-- Factory slots are read-only.
-- User slots are the only save destinations.
-- SAVE must not silently fall back to U1.
-- Before a save, show destination slot and preset name; require confirmation.
-- Before loading a preset while unsaved changes exist, show a discard/return decision.
-- Persistent storage must be power-loss-safe and respect FM-1 internal-memory constraints. Do not assume SD storage.
-- The UI must distinguish factory preset identity from the current working copy.
+- On a parameter page, SELECT rotation cycles KNOB1–KNOB4 focus.
+- SELECT press enters edit mode for the focused assignment; the next SELECT press exits edit mode.
+- On a list page (PRESETS, MIDI endpoint list, HELP index), SELECT rotation moves the list cursor; SELECT press confirms the focused item/action.
+- The screen visibly indicates whether SELECT currently controls parameter focus, parameter editing or list selection.
+- Do not rely on double-click or long-press; no such gesture is required by this contract.
 
 ## 8. Input event and UI state architecture
 
-Recommended logical pipeline:
+Required logical pipeline:
 
 `Physical input event → input normalization → UI control router → UI state model → parameter command / action request`
 
@@ -249,24 +240,28 @@ The portable UI model must be testable without a physical display. The PI32v2 pr
 
 A passing renderer test does not prove physical panel or physical control operation. Hardware criteria require physical FM-1 evidence.
 
-## 12. Open design decisions requiring owner review
+## 12. Owner-approved design decisions (2026-12-31)
 
-The following are intentionally not silently decided:
+The owner explicitly approved all ten recommended defaults on 2026-12-31. These decisions supersede any earlier wording in this document that described them as proposed or awaiting owner review.
 
-1. **SELECT rotation scope:** proposed behavior is parameter focus on parameter pages and list cursor on list pages. Confirm this model.
-2. **Page count/index:** should PRESETS and HELP be counted as numbered pages or treated as overlays?
-3. **INPUT page:** choose two additional genuinely independent, implemented parameters or retain two visible assignments and mark KNOB3/4 unused. Do not duplicate values.
-4. **FX page:** determine which effect engines/parameters are approved for firmware and available under the target resource budget.
-5. **ECHO/LFO page:** decide whether a real delay/echo and modulation engine is in scope; otherwise retain explicit NOT IMPLEMENTED.
-6. **MIDI page:** decide the minimum firmware endpoint/transport controls after the USB/BLE target transport contract is verified.
-7. **PRESETS press/load:** confirm whether loading requires a second confirmation always or only when unsaved changes exist.
-8. **REC:** confirm whether recording is a firmware requirement or a host-only function.
-9. **HOME density:** confirm whether the full telemetry set fits legibly at 240×240 or whether some diagnostics are moved to a dedicated status/help view while remaining discoverable.
-10. **Page-button availability:** confirm whether all listed physical page buttons are present and individually addressable on the actual FM-1 hardware. Their event mapping remains HARDWARE-PENDING.
+| # | Decision | Approved behavior |
+|---|---|---|
+| 1 | SELECT rotation/edit | Parameter pages: rotate focus across KNOB1–KNOB4; press enters edit for the focused assignment; next press exits edit. List pages: rotate list cursor; press confirms. Current mode is visibly indicated. |
+| 2 | Page count/index | PRESETS and HELP are overlays/subviews, not part of the eleven functional-page count. Show the parent page in the header. |
+| 3 | INPUT knobs | KNOB1=input gain; KNOB2=output level; KNOB3/4 show — until two genuinely supported independent parameters exist. |
+| 4 | FX | Keep the page; expose only algorithms and parameters proven in the target build. Unsupported character effects show NOT IMPLEMENTED or HARDWARE NOT VERIFIED. |
+| 5 | ECHO/LFO | Keep the page destination as a status/availability page; no knob assignments until a real delay/modulation engine and parameter contract are accepted. |
+| 6 | MIDI | Transport/status page first: independent IN/OUT, endpoint identity, channel and fault/reconnect. Knobs only for supported transport parameters; otherwise —. |
+| 7 | PRESETS load | Load immediately when no unsaved edits exist. If dirty, require explicit confirm/discard/cancel. SAVE always requires an explicit user destination and confirmation. |
+| 8 | REC | Firmware default is HOST REQUIRED unless a target recording path is implemented, stored and tested. Browser MediaRecorder remains host-side. |
+| 9 | HOME density | Show detected/target note, F0/cents/confidence, input level/peak, correction, bypass/monitor and preset/dirty state first. Detailed diagnostics are in a separate HELP/STATUS subview. |
+| 10 | Page buttons | Button names are semantic destinations; do not assume event IDs or availability until F0 physical inspection proves them. Missing controls are HARDWARE NOT VERIFIED, never emulated through the 27 keys. |
+
+Approval freezes these as the design contract, not as implementation evidence. All implementation and hardware status remains independently gated and must be proven against the acceptance criteria.
 
 ## 13. Implementation sequence
 
-1. Owner review and freeze of this interaction/page contract.
+1. Owner review and freeze of this interaction/page contract. **Completed for the ten decisions in section 12.**
 2. Finalize page registry and parameter IDs, labels, units, ranges, defaults and availability.
 3. Define and test the UI state machine and immutable telemetry snapshot.
 4. Implement host-independent renderer and golden/layout tests.
@@ -277,33 +272,7 @@ The following are intentionally not silently decided:
 
 ## 14. Evidence and change boundary
 
-Source baseline: the PR #61 branch's F1 registry and the 2026-12-31 screen/proposal audit. The existing F1 registry is treated as an inventory baseline, not an owner-frozen design. This document proposes a more explicit control/focus model and flags gaps rather than rewriting the existing evidence as implementation.
+Source baseline: the PR #61 branch's F1 registry and the 2026-12-31 screen/proposal audit. The existing F1 registry is treated as an inventory baseline, not an owner-frozen design. This document records the owner's explicit approval of the ten design defaults; it does not rewrite the evidence as implementation.
 
 Documentation-only change. No firmware, DSP, WebPlayer, hardware, license, default branch or PR merge state is changed by this specification.
 
-
-## 12.1 Recommended default decisions — proposed, not owner-approved
-
-To keep the design moving without disguising unresolved implementation as complete, the following defaults are recommended for the next review. These are proposals only; they do not freeze the owner contract.
-
-| # | Decision area | Recommended default | Reason / constraint |
-|---|---|---|---|
-| 1 | SELECT rotation | Parameter pages: rotate focus across KNOB1–KNOB4; press selects the focused assignment for editing. List pages: rotate list cursor; press confirms. A second press exits edit. | One consistent encoder; current mode is always displayed. No hidden gestures. |
-| 2 | Page count/index | PRESETS and HELP are overlays/subviews, not part of the eleven functional-page count. Show the parent page in the header when an overlay is open. | Keeps the existing functional page registry stable and avoids inflating page numbering. |
-| 3 | INPUT knobs | KNOB1 = input gain; KNOB2 = output level; KNOB3/4 = — until two real, supported input parameters exist. | Better to expose two honest assignments than duplicate controls or invent parameters. Source/device selection remains a list/action, not a knob. |
-| 4 | FX | Keep the FX page button and page destination, but show only algorithms and parameters proven to exist in the target build. Unsupported character effects are visibly NOT IMPLEMENTED or HARDWARE NOT VERIFIED. | Browser Robot/Telephone/feedback paths do not prove firmware parity. Do not invent a parameter bank. |
-| 5 | ECHO/LFO | Retain the page destination as a status/availability page; do not assign knobs until a real delay/modulation engine and parameter contract are accepted. | No dedicated target parameter bank is currently established. |
-| 6 | MIDI | Treat MIDI as a transport/status page first: independent IN and OUT state, endpoint identity, channel and fault/reconnect state. Use KNOB1–4 only for selectable transport parameters that are actually supported; otherwise show —. | Prevents unrelated audio parameters from masquerading as MIDI controls. |
-| 7 | PRESETS load | Loading without unsaved edits may load immediately after PRESETS press. If dirty, require explicit confirm/discard or cancel. SAVE always requires an explicit user destination and confirmation. | Avoids unnecessary friction while protecting unsaved work and factory slots. |
-| 8 | REC | Firmware default is HOST REQUIRED unless a target recording path is implemented, stored and tested. Keep browser MediaRecorder behavior host-side. | Browser recording is not evidence of an FM-1 recording subsystem or storage path. |
-| 9 | HOME density | HOME shows performance-critical live values first: detected/target note, F0/cents/confidence, input level/peak, correction, bypass/monitor and preset/dirty state. Detailed diagnostics live in a separate HELP/STATUS subview. | Preserves a readable performance display at 240×240 without hiding diagnostic access. Missing telemetry remains explicit. |
-| 10 | Page buttons | Treat documented button names as semantic destinations, but do not assume event IDs or complete availability until F0 physical inspection proves them. Missing controls are HARDWARE NOT VERIFIED, not emulated through the 27 keys. | Prevents guessed hardware mappings and preserves the musical keybed rule. |
-
-### Recommended decision status
-
-- Proposed defaults: **10**
-- Owner-approved decisions: **0**
-- Implementation status: **NOT IMPLEMENTED**
-- Hardware status: **HARDWARE-PENDING**
-
-These recommendations are sufficient for a coherent next design revision, but must not be described as owner-approved until the owner explicitly accepts or changes them.
