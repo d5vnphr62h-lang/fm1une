@@ -49,8 +49,8 @@ jobs:
         run: node --test web-player/tests/wasm-parity.test.mjs
       - name: Test F0 detector, monitor safety and independent record bus
         run: node --test web-player/tests/f0-detector.test.mjs
-      - name: Test native MIDI bridge and source-aware router
-        run: node --test web-player/tests/midi-bridge.test.mjs web-player/tests/midi-router.test.mjs
+      - name: Test native MIDI bridge, source-aware router and WebPlayer integration
+        run: node --test web-player/tests/midi-bridge.test.mjs web-player/tests/midi-router.test.mjs web-player/tests/midi-app-integration.test.mjs
       - name: Test diagnostic console validators
         run: node --test web-player/tests/diag-console.test.mjs
       - name: Test FM input-chain planner and live voice controller
