@@ -66,9 +66,9 @@ float fm1_fw_runtime_dynamics_process(Fm1FirmwareRuntime *runtime,
                                       float input);
 
 /* Caller owns this workspace. Place it in static/BSS or a dedicated audio
- * arena, never on a small realtime callback stack. Runtime detection accepts
- * blocks up to 2048 samples; the lower-level detector supports larger frames
- * when supplied with correspondingly larger scratch arrays. */
+ * arena, never on a small realtime callback stack. Direct runtime detection
+ * accepts blocks up to 2048 samples. The decimated entry point accepts exactly
+ * 4096 input samples and uses the 2048-sample decimator buffer plus YIN scratch. */
 typedef struct {
     float decimated[2048];
     float difference[1024];
