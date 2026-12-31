@@ -44,7 +44,7 @@ The 27-key on-screen keyboard sends Note On on pointer-down and matching Note Of
 - Bypass is accepted inbound as well as sent outbound.
 - Incoming Note On/Off events select and release target notes.
 - There is no explicit input/output port chooser, configurable channel, or complete multi-device source arbitration.
-- Note ownership is keyed by channel and note, not physical input-port identity. Two separate input devices sending the same channel/note can collide.
+- Note ownership is keyed by physical input-port identity + channel + note. Two separate input devices sending the same channel/note remain independent; disconnect cleanup releases only notes owned by the removed input. This is covered by a runtime regression test. Stable identity is based on the Web MIDI input `id` where exposed, with object identity as a fallback.
 - There is no verified cross-platform state handshake or robust reconnect/resynchronization protocol.
 - The current app does not claim SysEx support.
 
