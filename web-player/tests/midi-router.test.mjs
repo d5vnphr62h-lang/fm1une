@@ -140,7 +140,7 @@ test('replacing a port object with the same ID detaches the stale handler and re
   assert.equal(events.at(-1).synthetic, true);
 
   const count = events.length;
-  send(oldPort, [0x90, 62, 100]);
+  oldPort.onmidimessage?.({ target: oldPort, currentTarget: oldPort, data: [0x90, 62, 100] });
   assert.equal(events.length, count, 'stale endpoint must not deliver after replacement');
   send(replacement, [0x90, 64, 100]);
   assert.equal(router.heldNoteCount, 1);
