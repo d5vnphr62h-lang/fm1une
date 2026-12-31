@@ -64,14 +64,14 @@ export function createMidiRouter({ onEvent = () => {}, onPortLost = () => {},
       sourcePortId, sourceGroupId, target: port, timeStamp: time };
 
     if (kind === 0x90 && data2 > 0) {
-      const key = sourcePortId + ':' + channel + ':' + data1;
+      const key = JSON.stringify([sourcePortId, channel, data1]);
       if (!held.has(key)) held.set(key, { sourcePortId, channel, note: data1 });
       // Repeated Note On is a legal retrigger; ownership remains a single source/channel/note key.
       onEvent({ ...normalized, type: 'noteon', note: data1, velocity: data2 });
       return;
     }
     if (kind === 0x80 || (kind === 0x90 && data2 === 0)) {
-      const key = sourcePortId + ':' + channel + ':' + data1;
+      const key = JSON.stringify([sourcePortId, channel, data1]);
       if (!held.has(key)) return;
       held.delete(key);
       onEvent({ ...normalized, type: 'noteoff', note: data1, velocity: kind === 0x80 ? data2 : 0 });
