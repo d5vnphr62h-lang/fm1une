@@ -6,7 +6,8 @@ final class HostViewController: UIViewController, WKNavigationDelegate, WKUIDele
     private let trustedURL: URL = {
         let configured = Bundle.main.object(forInfoDictionaryKey: "FM1UNEWebPlayerURL") as? String
         if let configured, let url = URL(string: configured),
-           url.scheme == "https", url.host != nil, !url.path.isEmpty {
+           url.scheme == "https", url.host != nil, url.path != "/",
+           url.user == nil, url.password == nil, url.query == nil, url.fragment == nil {
             return url
         }
         return URL(string: "https://d5vnphr62h-lang.github.io/fm1une/")!
