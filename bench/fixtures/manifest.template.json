@@ -1,0 +1,75 @@
+{
+  "schema_version": "1.0.0",
+  "source_definition": {
+    "generator_seed": 20261221,
+    "sample_rates_hz": [
+      48000,
+      44100
+    ],
+    "phase_aligned": true,
+    "voiced_window_rule": "reference_frame_window",
+    "tolerance_cents": {
+      "octave_band": 50,
+      "harmonic_band": 50
+    },
+    "sample_domain": "shared continuous-time source parameters; render directly at each target sample rate",
+    "pcm_format": "mono float32"
+  },
+  "fixtures": [
+    {
+      "id": "harm2_110hz",
+      "category": "dominant_2nd_harmonic",
+      "f0_ref_hz": 110,
+      "harmonic_ratios": [
+        1,
+        2.2,
+        3
+      ],
+      "noise_snr_db": 35,
+      "vibrato_hz": 0,
+      "expected_voiced": true
+    },
+    {
+      "id": "harm3_110hz",
+      "category": "dominant_3rd_harmonic",
+      "f0_ref_hz": 110,
+      "harmonic_ratios": [
+        1,
+        2,
+        3.4
+      ],
+      "noise_snr_db": 35,
+      "vibrato_hz": 0,
+      "expected_voiced": true
+    },
+    {
+      "id": "vib5hz_220hz",
+      "category": "vibrato_5hz",
+      "f0_ref_hz": 220,
+      "vibrato_hz": 5,
+      "vibrato_depth_cents": 35,
+      "expected_voiced": true
+    },
+    {
+      "id": "transient_short",
+      "category": "short_transient",
+      "f0_ref_hz": 0,
+      "duration_ms": 18,
+      "expected_voiced": false
+    },
+    {
+      "id": "low_voice_92hz",
+      "category": "low_register_guard",
+      "f0_ref_hz": 92.5,
+      "min_cycles_required": 3.5,
+      "expected_voiced": true
+    }
+  ],
+  "notes": [
+    "The generator must define oscillator phase in continuous time so 44.1 kHz and 48 kHz renders represent the same source timeline.",
+    "Noise must be generated from a deterministic sample-indexed or counter-based PRNG so the same underlying noise process is sample-rate independent; record the exact algorithm and seed.",
+    "For voiced fixtures, f0_ref_hz is the nominal value; per-frame reference F0 must be calculated from the exact source phase trajectory, including vibrato.",
+    "For transient_short, voiced_ref is false only for reference windows wholly outside any voiced region; transient-only windows remain unvoiced.",
+    "The low-register fixture is an important guard test: the 3.5-cycle rule may reject short windows. Record expected detection conditional on the actual window length; do not mark every matrix cell as guaranteed voiced."
+  ]
+}

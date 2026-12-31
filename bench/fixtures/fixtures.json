@@ -1,0 +1,111 @@
+{
+  "schema_version": "1.0.0",
+  "project": "FM Tune pitch-quality benchmark",
+  "audio_contract": {
+    "encoding": "WAV PCM decoded to mono float32",
+    "channels": 1,
+    "allowed_sample_rates_hz": [
+      44100,
+      48000
+    ],
+    "normalization": "preserve source amplitude; record any normalization in fixture notes",
+    "resampling": "none in fixture loader; fixture sample rate must match run sample rate"
+  },
+  "label_fields": {
+    "f0_ref_hz": "Per-frame reference F0 in Hz; null when unvoiced.",
+    "voiced_ref": "Per-frame boolean reference voicing label.",
+    "vibrato_hz_ref": "Reference vibrato rate in Hz when applicable; otherwise null.",
+    "notes": "Human-readable fixture construction and expected challenge."
+  },
+  "fixtures": [
+    {
+      "id": "synthetic_h2_dominant_48k",
+      "path": "bench/fixtures/synthetic_h2_dominant_48k.wav",
+      "labels": "bench/fixtures/synthetic_h2_dominant_48k.labels.csv",
+      "sample_rate_hz": 48000,
+      "kind": "synthetic",
+      "challenge": "fundamental with dominant second harmonic"
+    },
+    {
+      "id": "synthetic_h3_dominant_48k",
+      "path": "bench/fixtures/synthetic_h3_dominant_48k.wav",
+      "labels": "bench/fixtures/synthetic_h3_dominant_48k.labels.csv",
+      "sample_rate_hz": 48000,
+      "kind": "synthetic",
+      "challenge": "fundamental with dominant third harmonic"
+    },
+    {
+      "id": "synthetic_transient_48k",
+      "path": "bench/fixtures/synthetic_transient_48k.wav",
+      "labels": "bench/fixtures/synthetic_transient_48k.labels.csv",
+      "sample_rate_hz": 48000,
+      "kind": "synthetic",
+      "challenge": "voiced tone with labelled broadband transient and unvoiced region"
+    },
+    {
+      "id": "synthetic_noise_voiced_48k",
+      "path": "bench/fixtures/synthetic_noise_voiced_48k.wav",
+      "labels": "bench/fixtures/synthetic_noise_voiced_48k.labels.csv",
+      "sample_rate_hz": 48000,
+      "kind": "synthetic",
+      "challenge": "voiced tone with deterministic broadband noise"
+    },
+    {
+      "id": "synthetic_vibrato_5hz_48k",
+      "path": "bench/fixtures/synthetic_vibrato_5hz_48k.wav",
+      "labels": "bench/fixtures/synthetic_vibrato_5hz_48k.labels.csv",
+      "sample_rate_hz": 48000,
+      "kind": "synthetic",
+      "challenge": "5 Hz vibrato; retain measured modulation"
+    },
+    {
+      "id": "synthetic_h2_dominant_44100",
+      "path": "bench/fixtures/synthetic_h2_dominant_44100.wav",
+      "labels": "bench/fixtures/synthetic_h2_dominant_44100.labels.csv",
+      "sample_rate_hz": 44100,
+      "kind": "synthetic",
+      "challenge": "fundamental with dominant second harmonic"
+    },
+    {
+      "id": "synthetic_h3_dominant_44100",
+      "path": "bench/fixtures/synthetic_h3_dominant_44100.wav",
+      "labels": "bench/fixtures/synthetic_h3_dominant_44100.labels.csv",
+      "sample_rate_hz": 44100,
+      "kind": "synthetic",
+      "challenge": "fundamental with dominant third harmonic"
+    },
+    {
+      "id": "synthetic_vibrato_5hz_44100",
+      "path": "bench/fixtures/synthetic_vibrato_5hz_44100.wav",
+      "labels": "bench/fixtures/synthetic_vibrato_5hz_44100.labels.csv",
+      "sample_rate_hz": 44100,
+      "kind": "synthetic",
+      "challenge": "5 Hz vibrato; retain measured modulation"
+    },
+    {
+      "id": "labelled_vocal_48k",
+      "path": "bench/fixtures/labelled_vocal_48k.wav",
+      "labels": "bench/fixtures/labelled_vocal_48k.labels.csv",
+      "sample_rate_hz": 48000,
+      "kind": "recorded_vocal",
+      "challenge": "manually/reference-labelled singing; provenance and consent required"
+    },
+    {
+      "id": "labelled_vocal_44100",
+      "path": "bench/fixtures/labelled_vocal_44100.wav",
+      "labels": "bench/fixtures/labelled_vocal_44100.labels.csv",
+      "sample_rate_hz": 44100,
+      "kind": "recorded_vocal",
+      "challenge": "manually/reference-labelled singing; provenance and consent required"
+    }
+  ],
+  "label_csv_columns": [
+    "frame_start_sample",
+    "frame_center_sample",
+    "f0_ref_hz",
+    "voiced_ref",
+    "vibrato_hz_ref",
+    "notes"
+  ],
+  "note": "This manifest defines fixture identities and expected paths. Audio and label files are not fabricated or included by this commit; generate synthetic fixtures deterministically and add recorded vocals only with documented provenance/consent."
+}
