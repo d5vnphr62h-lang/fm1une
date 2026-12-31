@@ -18,6 +18,7 @@ function makePort(descriptor, type, sendMessage) {
     id: String(descriptor.id),
     name: String(descriptor.name || descriptor.id),
     manufacturer: String(descriptor.manufacturer || ''),
+    profileId: descriptor.profileId ? String(descriptor.profileId) : null,
     groupId: descriptor.groupId ? String(descriptor.groupId) : '',
     type,
     state: descriptor.state === 'disconnected' ? 'disconnected' : 'connected',
@@ -56,6 +57,7 @@ function createInjectedHostAccess(windowRef) {
         (portId, bytes) => bridge.send(portId, bytes));
       port.name = String(descriptor.name || id);
       port.manufacturer = String(descriptor.manufacturer || '');
+      port.profileId = descriptor.profileId ? String(descriptor.profileId) : null;
       // The native host deliberately does not invent a pair ID when CoreMIDI
       // cannot prove that its input and output endpoints are paired.
       port.groupId = descriptor.groupId ? String(descriptor.groupId) : '';
@@ -167,6 +169,7 @@ function createMessageHostAccess(windowRef, timeoutMs) {
         (portId, bytes) => postMessage({ version: BRIDGE_VERSION, type: 'send', portId, data: bytes }));
       port.name = String(descriptor.name || id);
       port.manufacturer = String(descriptor.manufacturer || '');
+      port.profileId = descriptor.profileId ? String(descriptor.profileId) : null;
       port.groupId = descriptor.groupId ? String(descriptor.groupId) : '';
       port.state = descriptor.state === 'disconnected' ? 'disconnected' : 'connected';
       next.set(id, port);
