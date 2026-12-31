@@ -1,13 +1,13 @@
-# Kept in sync with the PR #37 base branch so stacked PR #38 receives pull_request validation.
+# Native host validation for the integrated WebPlayer/CoreMIDI candidate.
 name: FM1UNE Native iOS Host
 
 on:
   push:
     branches:
-      - feat/ios-native-coremidi-host-2026-12-23
+      - integrate/fm1-ios-native-host-2027-01-01
   pull_request:
     branches:
-      - feat/ios-coremidi-bridge-contract-2026-12-23
+      - main
   workflow_dispatch:
 
 permissions:
