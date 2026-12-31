@@ -132,7 +132,7 @@ test('uses the injected WKWebView host object contract used by the native iOS sc
     requestAccess: async options => {
       calls.push(['requestAccess', options]);
       return {
-        inputs: [{ id: 'session-in', name: 'FM-1 Input', type: 'input', state: 'connected' }],
+        inputs: [{ id: 'session-in', name: 'FM-1 Input', type: 'input', profileId: 'opaque-profile-1', state: 'connected' }],
         outputs: [{ id: 'session-out', name: 'FM-1 Output', type: 'output', state: 'connected' }]
       };
     },
@@ -147,6 +147,7 @@ test('uses the injected WKWebView host object contract used by the native iOS sc
   assert.deepEqual(calls[0], ['requestAccess', { sysex: false }]);
   assert.equal(access.inputs.size, 1);
   assert.equal(access.outputs.size, 1);
+  assert.equal(access.inputs.get('session-in').profileId, 'opaque-profile-1');
 
   const received = [];
   access.inputs.get('session-in').onmidimessage = event => received.push([...event.data]);
