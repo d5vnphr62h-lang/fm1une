@@ -78,6 +78,22 @@ The iOS application hosting the page must:
 - Never evaluate arbitrary strings received from the page. Serialize a validated message to JSON and invoke the fixed receiver function with that data.
 - Tear down CoreMIDI ports and the script handler when the view is destroyed.
 
+### 3.1 Required native-side message validation
+
+The origin restriction is a security boundary, not a convenience check. The host must enforce it before processing any message:
+
+- Accept messages only from the main frame (`WKScriptMessage.frameInfo.isMainFrame`) and from the exact configured WebPlayer origin, including scheme, host and port. Reject opaque, file, unexpected or redirected origins unless explicitly configured as trusted.
+- Install the handler only in the intended WebPlayer content world and remove it when that trusted page is no longer active. Do not treat possession of the handler name as authentication.
+- Require a dictionary/object body, `version == 1`, and an exact allow-listed `type`. Reject unknown fields/types where practical; never coerce arbitrary objects or strings into commands.
+- For `requestAccess`, require a positive integer request ID within the host's supported range and `sysex == false`. Return the same request ID exactly once.
+- For `send`, require a non-empty string `portId` that identifies a currently connected output owned by this host. Require exactly three integer bytes: status 0x80–0xEF and both data bytes 0–127. Reject running status, system-common, system-realtime, SysEx, malformed lengths and unknown output IDs.
+- For `close`, accept no payload beyond the version/type envelope and make cleanup idempotent.
+- Apply bounded message sizes and reasonable send-rate limits. Do not allow the page to create arbitrary CoreMIDI endpoints or select an endpoint outside the enumerated output set.
+
+Native-to-JavaScript input delivery must likewise be limited to a known connected input and exactly three valid channel-voice bytes. The JavaScript adapter currently tolerates one- or two-byte payloads at its transport boundary, but the router drops them; the native host must not rely on that downstream rejection as its validation layer.
+
+The host must invoke only the fixed `fm1MidiBridge.receive` receiver with a safely serialized, validated message. Do not interpolate message content into JavaScript source. Validate the receiver's existence and execute on the WKWebView main thread; report delivery failures rather than silently treating them as successful MIDI transmission.
+
 A minimal Swift host must own `MIDIClientRef`, `MIDIPortRef`, endpoint references and connection state. The JavaScript adapter is not a replacement for this host. The repository currently has no Xcode project or signed iOS wrapper, so native compilation, entitlements and device permission behavior remain open.
 
 ## 4. Router contract
@@ -106,6 +122,7 @@ This is source-aware routing, not a full DAW arbitration protocol. It does not y
 - Source-isolated note ownership and disconnect Note Off cleanup.
 - CC120–127 rejection and All Notes Off handling.
 - Exact paired-port echo suppression and failed-send recovery.
+- Host-side negative tests for wrong origin, non-main-frame messages, unknown message types, invalid request IDs, malformed byte arrays, unknown/disconnected output IDs, and oversized/rate-limited messages.
 - MIDI Auto Learn is not present in the current `main` WebPlayer `app.js`; this bridge/router integration does not add or claim to preserve Auto Learn. If Auto Learn is reintroduced, add dedicated regression tests for learned CC mappings and source/channel filtering before claiming parity.
 
 ### Physical iOS / FM-1 tests
