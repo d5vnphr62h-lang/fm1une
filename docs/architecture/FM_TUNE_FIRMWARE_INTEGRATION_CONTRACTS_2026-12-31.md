@@ -214,3 +214,54 @@ Recommended integration method:
 6. Keep PR #55/#59 as a separate browser MIDI router decision; do not combine until the canonical router and ownership contract are selected.
 
 No candidate branch is merged by this audit. The divergence makes selective reconciliation mandatory.
+
+
+## 13. Exact main-source call-site findings (2026-12-31)
+
+The following source checks refine the earlier status labels.
+
+### Firmware runtime
+
+- `firmware/portable/fm1_firmware_runtime.c` contains `fm1_fw_runtime_detect_pitch()`. It calls `fm1_pitch_detect_yin()` directly.
+- This runtime wrapper rejects `sample_count > 2048`; it does not call `fm1_pitch_detect_yin_decimated()`.
+- `Fm1PitchDetectWorkspace` in the main runtime header contains two arrays of 1024 floats (`difference` and `cmnd`), approximately **8 KiB**, not the 16 KiB decimated workspace.
+- The workspace is caller-owned and passed into the function. The runtime struct does not own it.
+- The same runtime source exposes separate functions for dynamics, EQ, pitch guard, quantization, pitch ratio, pitch shifting and sequence timing. The inspected file does not define one complete audio-block orchestrator that wires these services into a single firmware signal chain.
+- No inspected source proves that `fm1_fw_runtime_detect_pitch()` is called from an actual FM-1 hardware audio callback. The call site is available in the portable adapter; callback integration remains NOT PROVEN.
+
+### WebPlayer AudioWorklet
+
+The current main AudioWorklet still performs F0 estimation in JavaScript:
+
+- It collects a 2048-sample analysis frame from a 4096-sample circular analysis buffer.
+- The detector computes a stride-4 difference function and its own CMND/candidate selection.
+- It runs analysis at a 2048-sample hop.
+- It does not call the portable C `fm1_pitch_detect_yin()` or the PR #48 decimated function for F0 estimation. The shared WASM pitch guard and pitch-ratio functions are called after the JavaScript estimate.
+
+The current browser processing sequence observed in `process()` is:
+
+1. shared WASM input dynamics;
+2. shared WASM pitch shifter using the current smoothed ratio;
+3. shared WASM EQ;
+4. JavaScript robot or telephone character processing;
+5. output trim multiplication;
+6. JavaScript feedback-delay send/return when enabled;
+7. JavaScript nonlinear saturation (`tanh`) when not bypassed;
+8. final hard clamp at approximately -1 dBFS;
+9. separate monitor gate to output bus and capture/record bus publication.
+
+The detector analyses the post-dynamics sample stream; the analysis update is performed within the AudioWorklet process loop. The exact relationship between analysis update and the pitch ratio used by the same block must be preserved in parity tests.
+
+### Consequences
+
+1. The current main firmware adapter and current WebPlayer do not yet share the same active F0 detector.
+2. The PR #48 4096-to-2048 decimated detector is a candidate branch implementation, not part of this main-source call path.
+3. The current browser chain includes character, feedback, saturation and output ceiling behavior that is not represented by the main portable firmware runtime source.
+4. The candidate #31/#32 portable output/effects code can close some gaps, but must be selectively reconciled onto main and then wired into an explicit runtime block orchestrator.
+5. The proposed processing-order list in section 6 must not be promoted to normative until the firmware orchestrator and browser path are reconciled and tested against common vectors.
+
+### Resource accounting correction
+
+The main-source base YIN workspace is approximately **8,192 bytes** (two 1024-float arrays). The separate PR #48 decimated path requires approximately **16,384 bytes** (2048 decimated samples plus two 1024-float arrays). Do not add the 16 KiB decimated workspace to the current main runtime total as if it were already allocated there.
+
+The 16 KiB pitch-shifter buffer is a separate component budget. PR #32 feedback delay memory is also separate and is not present in the current main runtime struct. All totals remain incomplete until the complete service state, audio buffers, stacks and target runtime overhead are included.
