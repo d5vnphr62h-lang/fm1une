@@ -135,16 +135,24 @@ export function createMidiRouter({ onEvent = () => {}, onPortLost = () => {},
       entries.push({ time: sendTime });
       echoLedger.set(key, entries);
     }
+    const key = groupId ? groupId + '|' + fingerprint(bytes) : null;
+    const rollbackEcho = () => {
+      if (!key) return;
+      const entries = echoLedger.get(key) || [];
+      entries.pop();
+      if (entries.length) echoLedger.set(key, entries); else echoLedger.delete(key);
+    };
     try {
-      output.send(bytes);
+      const result = output.send(bytes);
+      if (result && typeof result.then === 'function') {
+        return result.then(() => true, error => {
+          rollbackEcho();
+          throw error;
+        });
+      }
       return true;
     } catch (error) {
-      if (groupId) {
-        const key = groupId + '|' + fingerprint(bytes);
-        const entries = echoLedger.get(key) || [];
-        entries.pop();
-        if (entries.length) echoLedger.set(key, entries); else echoLedger.delete(key);
-      }
+      rollbackEcho();
       throw error;
     }
   }
