@@ -131,6 +131,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .media-field.file-field{flex:1 1 130px}
 .media-field.compact{flex:0 0 70px}
 .media-strip .hardware-button{height:20px;flex:0 0 auto;padding:2px 7px;border-radius:5px;font-size:8px;letter-spacing:.04em;box-shadow:0 2px 0 #171c22}
+.media-strip{position:relative;z-index:10;overflow:visible}
 .midi-route-panel{position:relative;flex:0 0 auto;color:#eceef0;font-size:8px;letter-spacing:.04em}
 .midi-route-panel summary{height:20px;display:flex;align-items:center;padding:0 7px;border:1px solid #546c86;border-radius:4px;background:#171c22;color:#eceef0;cursor:pointer;list-style:none;white-space:nowrap}
 .midi-route-panel summary::-webkit-details-marker{display:none}
