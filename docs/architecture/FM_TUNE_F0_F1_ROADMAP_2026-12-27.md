@@ -96,7 +96,20 @@ Evidence is tied to FM1UNE PR #61 HEAD `7af1da9e45de1021e97985fd10d5aba101ff41d3
 - Source inspection of `fm1-base/tools/setup_toolchain.sh` at the pinned checkout shows that its generic `checkout()` helper uses `git clone --depth 50 --no-checkout --filter=blob:none --branch "$ref"` for sparse Git checkouts, then attempts to check out the pinned commit. The CI log reports the annotated tag object as “not a commit” and then says the tag does not reach the pinned commit.
 - Current diagnosis: SDK identity is corroborated; the failure is in the tag-resolution/shallow partial-clone path or its interaction with the Gitee server. This is a tooling-fetch failure, not evidence of an FM Tune source/compiler defect. The exact Git transport failure mechanism still requires a controlled reproduction.
 - The affected script belongs to the separately pinned `tidelands/fm1-base` repository, not FM1UNE. A durable fix should be made and reviewed in that repository, preserving the existing commit pin and verifying the three SDK payload hashes. Do not patch around it by silently changing the SDK pin.
-- Evidence status: SDK tag/commit relationship SOURCE-CORROBORATED; registry checks CI-PROVEN; PI32v2 target build NOT-RUN; no ELF/package evidence; F0 NOT-RUN; F1 IN PROGRESS / NOT PASSED; F2 BLOCKED BY F0/F1.
+- Evidence status at the time of this incident: SDK tag/commit relationship SOURCE-CORROBORATED; registry checks CI-PROVEN; PI32v2 target build NOT-RUN; no ELF/package evidence; F0 NOT-RUN; F1 IN PROGRESS / NOT PASSED; F2 BLOCKED BY F0/F1.
 - No firmware was flashed, no release/package was produced, and no default branch was changed.
+
+### PI32v2 isolated probe rerun — 2026-12-30
+
+A subsequent push-triggered run on FM1UNE HEAD `ffd5f012deaa79870b1178dec15b81f0c488f816` succeeded:
+
+- Workflow: `FM-1 isolated target bring-up`, run `52809333578`, job `163466717506`.
+- The pinned JieLi toolchain and AC79 SDK setup completed. The log still contains a warning that the annotated tag object is not itself a commit, but setup continued and the pinned SDK checkout completed.
+- The isolated `ci/fm1-bringup` probe compiled and linked for PI32v2 with `--no-ble`; the build's SDK payload mismatch guard did not trigger.
+- Generated target outputs in the CI workspace: probe app binary 82,312 bytes; loader 13,739 bytes; generated `.fwsc` package 616,895 bytes. These outputs were not uploaded.
+- Retained evidence uploaded as artifact `fm1-target-bringup-evidence-52809333578` (artifact ID `18265451146`): ELF, sizes, sections, symbols, full disassembly, build log, manifest and SHA-256 manifest. Artifact ZIP digest: `bdbaf3607accdfe180b162638c6fecaf947a2981164af1cb427d6d369a78be9a`.
+- The probe source explicitly renders silence and does not link `dsp-core` or `Fm1FirmwareRuntime`; Bluetooth is disabled. Therefore this is CI-PROVEN isolated platform build evidence only, not a complete FM Tune firmware build, audio/DSP validation, installable package or flashable candidate.
+- Updated evidence status: isolated PI32v2 probe build CI-PROVEN; full FM Tune target integration NOT-YET-BUILT; F0 NOT-RUN; F1 IN PROGRESS / NOT PASSED; F2 remains BLOCKED BY F0/F1.
+- The workflow's successful result does not authorize flashing, release, signing, or physical installation.
 
 Next execution order: complete source-backed WebPlayer inventory and control mapping as F1 preparation; separately collect non-writing F0 hardware/recovery facts when the physical unit and evidence are available. Resolve the pinned fm1-base SDK-fetch failure without changing the SDK identity, then rerun the target probe on a new exact, recorded commit. F0 is a prerequisite gate and must not be bypassed because F1 can be documented sooner.
