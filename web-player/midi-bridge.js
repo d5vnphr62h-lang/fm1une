@@ -197,3 +197,17 @@ export function createMidiAccess({ navigatorRef = globalThis.navigator,
     close() {}
   };
 }
+
+/**
+ * Select a deterministic MIDI output without guessing between unrelated devices.
+ * Prefer the unique output paired with an available input; a lone output is safe
+ * as a fallback. Multiple unpaired/ambiguous outputs require explicit selection.
+ */
+export function selectMidiOutput(inputs = [], outputs = []) {
+  const availableInputs = inputs.filter(port => port?.state !== 'disconnected');
+  const availableOutputs = outputs.filter(port => port?.state !== 'disconnected');
+  if (availableOutputs.length === 1) return availableOutputs[0];
+  const paired = availableOutputs.filter(output => output.groupId &&
+    availableInputs.some(input => input.groupId && input.groupId === output.groupId));
+  return paired.length === 1 ? paired[0] : null;
+}
