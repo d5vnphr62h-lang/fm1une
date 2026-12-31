@@ -3,8 +3,14 @@ import WebKit
 
 @MainActor
 final class HostViewController: UIViewController, WKNavigationDelegate, WKUIDelegate {
-    private let trustedURL = URL(string: "https://d5vnphr62h-lang.github.io/fm1une/")!
-    private let trustedHost = "d5vnphr62h-lang.github.io"
+    private let trustedURL: URL = {
+        let configured = Bundle.main.object(forInfoDictionaryKey: "FM1UNEWebPlayerURL") as? String
+        if let configured, let url = URL(string: configured),
+           url.scheme == "https", url.host != nil, !url.path.isEmpty {
+            return url
+        }
+        return URL(string: "https://d5vnphr62h-lang.github.io/fm1une/")!
+    }()
     private var webView: WKWebView!
     private var midiBridge: FM1MidiScriptBridge!
 
@@ -34,7 +40,7 @@ final class HostViewController: UIViewController, WKNavigationDelegate, WKUIDele
         configuration.mediaTypesRequiringUserActionForPlayback = []
 
         webView = WKWebView(frame: .zero, configuration: configuration)
-        midiBridge = FM1MidiScriptBridge(webView: webView)
+        midiBridge = FM1MidiScriptBridge(webView: webView, trustedURL: trustedURL)
         contentController.addScriptMessageHandler(midiBridge, contentWorld: .page, name: "fm1Midi")
         webView.navigationDelegate = self
         webView.uiDelegate = self
@@ -70,14 +76,24 @@ final class HostViewController: UIViewController, WKNavigationDelegate, WKUIDele
         decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
     ) {
         guard let url = navigationAction.request.url,
-              url.scheme == "https",
-              url.host == trustedHost,
-              (url.port == nil || url.port == 443),
-              (url.path == "/fm1une" || url.path.hasPrefix("/fm1une/")) else {
+              isTrustedURL(url) else {
             decisionHandler(.cancel)
             return
         }
         decisionHandler(.allow)
+    }
+
+    private func isTrustedURL(_ url: URL) -> Bool {
+        let basePath = trustedURL.path.hasSuffix("/")
+            ? String(trustedURL.path.dropLast())
+            : trustedURL.path
+        let pathPrefix = trustedURL.path.hasSuffix("/")
+            ? trustedURL.path
+            : trustedURL.path + "/"
+        return url.scheme == trustedURL.scheme &&
+            url.host == trustedURL.host &&
+            (url.port ?? 443) == (trustedURL.port ?? 443) &&
+            (url.path == basePath || url.path.hasPrefix(pathPrefix))
     }
 
     @available(iOS 15.0, *)
@@ -90,12 +106,9 @@ final class HostViewController: UIViewController, WKNavigationDelegate, WKUIDele
     ) {
         guard frame.isMainFrame,
               let url = frame.request.url,
-              url.scheme == "https",
-              url.host == trustedHost,
-              (url.port == nil || url.port == 443),
-              (url.path == "/fm1une" || url.path.hasPrefix("/fm1une/")),
-              origin.protocol == "https",
-              origin.host == trustedHost,
+              isTrustedURL(url),
+              origin.protocol == trustedURL.scheme,
+              origin.host == trustedURL.host,
               type == .microphone else {
             decisionHandler(.deny)
             return
