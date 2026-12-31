@@ -145,3 +145,17 @@ test('replacing a port object with the same ID detaches the stale handler and re
   send(replacement, [0x90, 64, 100]);
   assert.equal(router.heldNoteCount, 1);
 });
+
+
+test('asynchronous native output failure removes the pending echo token', async () => {
+  const { router, events, a } = setup();
+  const output = {
+    id: 'output-a',
+    groupId: 'pair-a',
+    state: 'connected',
+    send: async () => { throw new Error('native write rejected'); }
+  };
+  await assert.rejects(router.send(output, [0xB0, 22, 80]), /native write rejected/);
+  send(a, [0xB0, 22, 80]);
+  assert.equal(events.length, 1, 'failed native send must not suppress a later real input');
+});
