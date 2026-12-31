@@ -1,6 +1,6 @@
 import { Fm1ChainScheduler } from './fm1-chain-planner.mjs';
 import { Fm1LiveVoiceController, inspectAudioInputTrack } from './live-voice-controller.mjs';
-import { createMidiAccess } from './midi-bridge.js';
+import { createMidiAccess, selectMidiOutput } from './midi-bridge.js';
 import { createMidiRouter } from './midi-router.js';
 const WHITE = [48,50,52,53,55,57,59,60,62,64,65,67,69,71,72,74];
 const BLACK = [[49,6.25,'OP1'],[51,12.5,'OP2'],[54,18.75,'OP3'],[56,31.25,'OP4'],[58,37.5,'OP5'],[61,50,'OP6'],[63,56.25,'PIT'],[66,62.5,'GLD'],[68,75,'MONO'],[70,81.25,'POLY'],[73,93.75,'']];
@@ -495,9 +495,9 @@ function refreshMidi(){
   midiInputs=[...midiAccess.inputs.values()].filter(i=>i.state!=='disconnected');
   midiRouter?.syncInputs(midiInputs);
   const outputs=[...midiAccess.outputs.values()].filter(i=>i.state!=='disconnected');
-  midiRouter?.syncOutputs(outputs);midiOutput=outputs[0]||null;
+  midiRouter?.syncOutputs(outputs);midiOutput=selectMidiOutput(midiInputs,outputs);
   $('midi-led').classList.toggle('on',midiInputs.length+outputs.length>0);
-  $('midi-status').textContent=midiInputs.length+' IN / '+outputs.length+' OUT · CH 1';
+  $('midi-status').textContent=midiInputs.length+' IN / '+outputs.length+' OUT · CH 1'+(outputs.length>1&&!midiOutput?' · OUTPUT AMBIGUOUS':'');
   $('midi-connect').textContent=midiInputs.length?'MIDI CONNECTED':'NO MIDI INPUT';
 }
 function onMidiMessage(message){
