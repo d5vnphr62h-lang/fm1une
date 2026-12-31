@@ -6,6 +6,8 @@ final class FM1MidiScriptBridge: NSObject, WKScriptMessageHandlerWithReply {
     private weak var webView: WKWebView?
     private let service = CoreMIDIService()
     private let trustedHost = "d5vnphr62h-lang.github.io"
+    private var sendTimes: [TimeInterval] = []
+    private let maximumSendsPerSecond = 250
 
     init(webView: WKWebView) {
         self.webView = webView
@@ -32,15 +34,29 @@ final class FM1MidiScriptBridge: NSObject, WKScriptMessageHandlerWithReply {
         do {
             switch type {
             case "requestAccess":
-                let options = body["options"] as? [String: Any] ?? [:]
-                guard options["sysex"] as? Bool != true else {
-                    replyHandler(nil, "SYSEX_NOT_SUPPORTED")
+                guard Set(body.keys).isSubset(of: Set(["type", "options"])) else {
+                    replyHandler(nil, "INVALID_REQUEST")
                     return
                 }
+                let options = body["options"] as? [String: Any] ?? [:]
+                guard Set(options.keys).isSubset(of: Set(["sysex"])) else {
+                    replyHandler(nil, "INVALID_REQUEST")
+                    return
+                }
+                if let sysex = options["sysex"] {
+                    guard let enabled = sysex as? Bool, enabled == false else {
+                        replyHandler(nil, "SYSEX_NOT_SUPPORTED")
+                        return
+                    }
+                }
                 replyHandler(try service.start(), nil)
+
             case "send":
-                guard let portID = body["portId"] as? String,
-                      let rawBytes = body["bytes"] as? [NSNumber] else {
+                guard Set(body.keys) == Set(["type", "portId", "bytes"]),
+                      let portID = body["portId"] as? String,
+                      !portID.isEmpty,
+                      let rawBytes = body["bytes"] as? [NSNumber],
+                      rawBytes.count == 3 else {
                     replyHandler(nil, "INVALID_REQUEST")
                     return
                 }
@@ -49,11 +65,21 @@ final class FM1MidiScriptBridge: NSObject, WKScriptMessageHandlerWithReply {
                     replyHandler(nil, "INVALID_MIDI_MESSAGE")
                     return
                 }
+                guard allowSend() else {
+                    replyHandler(nil, "RATE_LIMITED")
+                    return
+                }
                 try service.send(portID: portID, bytes: values.map { UInt8($0) })
                 replyHandler(true, nil)
+
             case "close":
+                guard Set(body.keys) == Set(["type"]) else {
+                    replyHandler(nil, "INVALID_REQUEST")
+                    return
+                }
                 service.close()
                 replyHandler(true, nil)
+
             default:
                 replyHandler(nil, "UNKNOWN_REQUEST")
             }
@@ -65,18 +91,34 @@ final class FM1MidiScriptBridge: NSObject, WKScriptMessageHandlerWithReply {
     }
 
     private func isTrusted(_ message: WKScriptMessage) -> Bool {
-        guard message.frameInfo.isMainFrame else { return false }
+        guard message.frameInfo.isMainFrame,
+              let url = message.frameInfo.request.url else { return false }
         let origin = message.frameInfo.securityOrigin
-        let path = message.frameInfo.request.url?.path ?? ""
-        return origin.protocol == "https" && origin.host == trustedHost && path.hasPrefix("/fm1une/")
+        let validPort = url.port == nil || url.port == 443
+        let validPath = url.path == "/fm1une" || url.path.hasPrefix("/fm1une/")
+        return origin.protocol == "https" &&
+            origin.host == trustedHost &&
+            validPort &&
+            validPath
+    }
+
+    private func allowSend() -> Bool {
+        let now = ProcessInfo.processInfo.systemUptime
+        sendTimes.removeAll { now - $0 >= 1.0 }
+        guard sendTimes.count < maximumSendsPerSecond else { return false }
+        sendTimes.append(now)
+        return true
     }
 
     private func dispatch(_ payload: [String: Any], kind: String) {
-        guard let webView,
-              let data = try? JSONSerialization.data(withJSONObject: payload, options: [.fragmentsAllowed]),
-              let json = String(data: data, encoding: .utf8) else { return }
-        let script = "window.__fm1MidiNativeDispatch && window.__fm1MidiNativeDispatch(\(json), '\(kind)');"
-        webView.evaluateJavaScript(script, completionHandler: nil)
+        guard let webView else { return }
+        // Pass structured arguments to a fixed receiver; never interpolate native
+        // payload content into executable JavaScript source.
+        webView.callAsyncJavaScript(
+            "window.__fm1MidiNativeDispatch(payload, kind)",
+            arguments: ["payload": payload, "kind": kind],
+            in: nil,
+            in: .page
+        ) { _ in }
     }
-
 }
