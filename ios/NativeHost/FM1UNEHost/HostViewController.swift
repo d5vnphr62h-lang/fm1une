@@ -10,6 +10,12 @@ final class HostViewController: UIViewController, WKNavigationDelegate, WKUIDele
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(applicationWillTerminate),
+            name: UIApplication.willTerminateNotification,
+            object: nil
+        )
         view.backgroundColor = .black
 
         let contentController = WKUserContentController()
@@ -45,6 +51,17 @@ final class HostViewController: UIViewController, WKNavigationDelegate, WKUIDele
         ])
 
         webView.load(URLRequest(url: trustedURL, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 30))
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        if isBeingDismissed || isMovingFromParent {
+            midiBridge?.shutdown()
+        }
+    }
+
+    @objc private func applicationWillTerminate() {
+        midiBridge?.shutdown()
     }
 
     func webView(
