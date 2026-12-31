@@ -10,6 +10,9 @@ extern "C" {
 /* Stable scalar-only ABI shared by browser WebAssembly and native adapters. */
 float fm1_wasm_output_gain(float input, unsigned output_level);
 float fm1_wasm_output_ceiling(float input);
+int fm1_wasm_effects_configure(unsigned sample_rate);
+void fm1_wasm_effects_reset(void);
+float fm1_wasm_effects_process(float input, unsigned algorithm, unsigned output_level, unsigned feedback_enabled, unsigned bypass);
 int fm1_wasm_dynamics_configure(unsigned sample_rate,
                                     unsigned input_gain,
                                     unsigned gate_threshold,

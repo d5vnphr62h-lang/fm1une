@@ -9,6 +9,7 @@ const pitchShifter = read('dsp-core/src/fm1_pitch_shifter.c');
 const dynamics = read('dsp-core/src/fm1_dynamics.c');
 const eq = read('dsp-core/src/fm1_eq.c');
 const output = read('dsp-core/src/fm1_output.c');
+const effects = read('dsp-core/src/fm1_effects.c');
 const sequence = read('dsp-core/src/fm1_sequence.c');
 const wasm = read('dsp-core/src/fm1_wasm.c');
 const firmware = read('firmware/portable/fm1_firmware_runtime.c');
@@ -26,7 +27,8 @@ test('every feature labelled shared has a canonical portable C implementation', 
     'Dual-head time-domain pitch shifter',
     'Input gain, 70 Hz high-pass, gate/expander and compressor',
     'Four-band EQ',
-    'Output trim and hard peak ceiling'
+    'Output trim and hard peak ceiling',
+    'Robot / telephone / feedback effects'
   ]) {
     const row = parity.split('\n').find((line) => line.startsWith('| ' + label + ' |'));
     assert.ok(row, 'missing parity row: ' + label);
@@ -40,6 +42,7 @@ test('every feature labelled shared has a canonical portable C implementation', 
   assert.match(eq, /float fm1_eq_process\(/);
   assert.match(output, /float fm1_output_apply_gain\(/);
   assert.match(output, /float fm1_output_apply_ceiling\(/);
+  assert.match(effects, /float fm1_effects_process\(/);
   assert.match(sequence, /uint32_t fm1_sequence_step_samples\(/);
   assert.match(sequence, /int fm1_sequence_next_index\(/);
   assert.match(sequence, /int16_t fm1_sequence_resolve_note\(/);
@@ -55,6 +58,7 @@ test('WebAssembly and firmware adapters call the canonical C functions', () => {
     'fm1_eq_process',
     'fm1_output_apply_gain',
     'fm1_output_apply_ceiling',
+    'fm1_effects_process',
     'fm1_sequence_step_samples',
     'fm1_sequence_next_index',
     'fm1_sequence_resolve_note'
@@ -74,12 +78,13 @@ test('WebPlayer uses WASM for every feature currently marked shared', () => {
     'this.sharedDsp.dynamicsConfigure',
     'this.sharedDsp.eqProcess',
     'this.sharedDsp.eqConfigure',
-    'this.sharedDsp.outputGain',
     'this.sharedDsp.outputCeiling',
+    'this.sharedDsp.effectsProcess',
     'this.sharedDsp.sequenceStepSamples',
     'this.sharedDsp.sequenceNextIndex',
     'this.sharedDsp.sequenceResolveNote'
   ]) assert.ok(worklet.includes(call), 'AudioWorklet missing ' + call);
   assert.match(app, /loadSharedDspModule/);
   assert.match(app, /processorOptions:\{dspModule:sharedDspModule\}/);
+  assert.doesNotMatch(worklet, /this\.(feedbackBuffer|robotPhase|telephoneHigh|telephoneLow)/);
 });

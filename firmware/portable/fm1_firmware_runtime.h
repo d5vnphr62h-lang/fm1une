@@ -7,6 +7,7 @@
 #include "fm1_dynamics.h"
 #include "fm1_eq.h"
 #include "fm1_output.h"
+#include "fm1_effects.h"
 #include "fm1_pitch_detect.h"
 
 #include <stdint.h>
@@ -23,6 +24,7 @@ typedef struct {
     Fm1PitchShifter pitch_shifter;
     Fm1DynamicsState dynamics;
     Fm1EqState eq;
+    Fm1EffectsState effects;
     uint64_t step_elapsed_samples;
     uint8_t step_index;
     uint8_t running;
@@ -56,6 +58,9 @@ float fm1_fw_runtime_eq_process(Fm1FirmwareRuntime *runtime,
                                 float input);
 float fm1_fw_runtime_output_gain(float input, unsigned output_level);
 float fm1_fw_runtime_output_ceiling(float input);
+int fm1_fw_runtime_effects_configure(Fm1FirmwareRuntime *runtime, uint32_t sample_rate, float *feedback_buffer, uint32_t feedback_buffer_samples);
+void fm1_fw_runtime_effects_reset(Fm1FirmwareRuntime *runtime);
+float fm1_fw_runtime_effects_process(Fm1FirmwareRuntime *runtime, float input, unsigned algorithm, unsigned output_level, unsigned feedback_enabled, unsigned bypass);
 
 int fm1_fw_runtime_dynamics_configure(Fm1FirmwareRuntime *runtime,
                                        uint32_t sample_rate,

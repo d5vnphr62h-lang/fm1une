@@ -153,6 +153,22 @@ int main(void)
     assert(fm1_fw_runtime_output_ceiling(-2.0f) == -0.89125f);
     assert(fm1_fw_runtime_output_ceiling(NAN) == 0.0f);
 
+    static float effects_delay[13440];
+    /* FM-1 nominal 44.1 kHz hardware rate: 44,118 Hz rounded for the API. */
+    assert(fm1_fw_runtime_effects_configure(&runtime, 44118u,
+                                             effects_delay, 12352u) == 0);
+    assert(fm1_fw_runtime_effects_configure(&runtime, 44118u,
+                                             effects_delay, 12353u) == 1);
+    assert(fm1_fw_runtime_effects_configure(&runtime, 48000u,
+                                             effects_delay, 13439u) == 0);
+    assert(fm1_fw_runtime_effects_configure(&runtime, 48000u,
+                                             effects_delay, 13440u) == 1);
+    fm1_fw_runtime_effects_reset(&runtime);
+    assert(fm1_fw_runtime_effects_process(&runtime, 0.5f, 1u, 127u, 0u, 1u) == 0.5f);
+    fm1_fw_runtime_effects_reset(&runtime);
+    assert(fm1_fw_runtime_effects_process(&runtime, 0.5f, 1u, 127u, 0u, 0u) == 0.0f);
+    assert(isfinite(fm1_fw_runtime_effects_process(&runtime, 0.5f, 2u, 127u, 0u, 0u)));
+
     float ratio = 1.0f;
     for (unsigned i = 0u; i < 300u; ++i) {
         ratio = fm1_fw_runtime_pitch_ratio(&runtime, 69u, 72, 0u, 0.0f);

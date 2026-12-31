@@ -5,9 +5,9 @@
 ## Shared implementation already present
 
 - `firmware/portable/fm1_firmware_runtime.c` is a hardware-independent native adapter.
-- It uses the same `dsp-core/` pitch quantization, absolute-note pitch slew, voiced-confidence hysteresis/octave-jump guard, dual-head pitch shifter, input gain/high-pass/gate/compressor dynamics, four-band EQ, output trim and -1 dBFS hard peak ceiling, sequence sanitization, step timing, loop advancement and tie/rest resolution as the WebPlayer's WebAssembly build.
+- It uses the same `dsp-core/` pitch quantization, absolute-note pitch slew, voiced-confidence hysteresis/octave-jump guard, dual-head pitch shifter, input gain/high-pass/gate/compressor dynamics, four-band EQ, output trim, -1 dBFS hard peak ceiling, robot/telephone character and feedback delay (using caller-owned 280 ms workspace), sequence sanitization, step timing, loop advancement and tie/rest resolution as the WebPlayer's WebAssembly build.
 - `make test` compiles and tests the adapter with strict C11 warnings.
-- The WebPlayer uses the shared WASM core for scale quantization, pitch-ratio retune, voiced-confidence hysteresis/octave-jump guarding, dual-head pitch shifting, input dynamics, four-band EQ and sequence timing/advance. The F0 estimator itself remains browser-only. Both targets implement sequence tie/rest behavior; FX punch markers remain metadata. The F0 estimator, output gain/peak ceiling and character effects remain web-only; see [feature parity matrix](../docs/FEATURE_PARITY.md).
+- The WebPlayer uses the shared WASM core for scale quantization, pitch-ratio retune, voiced-confidence hysteresis/octave-jump guarding, dual-head pitch shifting, input dynamics, four-band EQ, output trim, hard peak ceiling, robot/telephone character, feedback delay and sequence timing/advance. The F0 estimator itself remains browser-only. Both targets implement sequence tie/rest behavior; FX punch markers remain metadata. Hardware audio I/O and the vendor-specific build remain unverified; see [feature parity matrix](../docs/FEATURE_PARITY.md).
 
 The pitch shifter uses a fixed 4096-float buffer (16 KiB) and currently supports 8–88 kHz and pitch ratios from 0.25 to 4.0. This is a declared portable-core memory/sample-rate budget, not evidence that the code fits or runs on the FM-1 MCU; the actual device RAM budget must be measured.
 
@@ -93,3 +93,26 @@ No RAM, flash, CPU, sample-rate, or block-size numbers are assumed. Measure them
 
 ## Exit criteria
 Firmware may be called buildable only when it compiles against the verified vendor toolchain. It may be called testable only when the hardware test matrix is documented and executed. It may be called flashable only when the image format, bootloader procedure, signing requirements and recovery route are verified on the exact device revision.
+
+
+## Effects-specific target integration budget
+
+The shared character-effects implementation is portable C, but the firmware adapter is not yet a vendor-target integration. The delay line is caller-owned and must be allocated for each independent signal channel:
+
+| Sample rate | Delay samples (floor(rate × 0.28)) | One mono delay buffer |
+|---:|---:|---:|
+| 44,118 Hz | 12,353 floats | 49,412 bytes |
+| 48,000 Hz | 13,440 floats | 53,760 bytes |
+
+A true stereo implementation requires two independent `Fm1EffectsState` instances and two delay buffers: 98,824 bytes at 44,118 Hz or 107,520 bytes at 48 kHz, before pitch-shifter memory, other DSP state, DMA buffers, stacks, RTOS objects, and vendor runtime overhead. Do not share one state/buffer between interleaved left/right samples: filter history, phase, and delay position would be coupled.
+
+Integration rules:
+- Place the delay buffer in a statically reserved BSS region or a verified audio-memory arena. Do not put it on an audio callback stack.
+- Call `fm1_fw_runtime_effects_configure()` only during initialization or a controlled reconfiguration phase: it validates capacity, clears the delay memory and calculates filter coefficients.
+- Call `fm1_fw_runtime_effects_reset()` only outside the real-time callback: reset clears the full delay buffer.
+- Keep the configured buffer alive for the entire lifetime of its effects state. Do not resize, free, or relocate it while processing is active.
+- The current effects process path performs per-sample `sinf()` for robot modulation and `tanhf()` for saturation. Their worst-case cost must be measured on the exact MCU/compiler/libm build; host timings are not target evidence.
+- At a 128-frame audio block, the nominal block interval is about 2.90 ms at 44,118 Hz and 2.67 ms at 48 kHz. This is a deadline to measure against, not a measured FM-1 capability or confirmed FM-1 DMA block size.
+- Until a target memory map and stereo routing contract exist, treat the firmware adapter's effects integration as mono-only and do not claim stereo-safe operation.
+
+The repository currently has no vendor FM-1 target project, hardware HAL, linker script, target compiler configuration, or flashable image. The figures above are deterministic workspace sizing only. They do not establish that the workspace fits in device RAM or that the processing meets a real-time deadline.

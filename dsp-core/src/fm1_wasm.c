@@ -6,6 +6,7 @@
 #include "fm1_dynamics.h"
 #include "fm1_eq.h"
 #include "fm1_output.h"
+#include "fm1_effects.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -16,6 +17,8 @@ static Fm1PitchShifter pitch_shifter;
 static Fm1PitchGuard pitch_guard;
 static Fm1DynamicsState dynamics_state;
 static Fm1EqState eq_state;
+static Fm1EffectsState effects_state;
+static float effects_delay_buffer[FM1_EFFECTS_MAX_SAMPLE_RATE * 28u / 100u];
 
 float fm1_wasm_output_gain(float input, unsigned output_level)
 {
@@ -25,6 +28,32 @@ float fm1_wasm_output_gain(float input, unsigned output_level)
 float fm1_wasm_output_ceiling(float input)
 {
     return fm1_output_apply_ceiling(input);
+}
+
+int fm1_wasm_effects_configure(unsigned sample_rate)
+{
+    const uint32_t required = fm1_effects_required_delay_samples((uint32_t)sample_rate);
+    if (required == 0u || required > (uint32_t)(sizeof(effects_delay_buffer) / sizeof(effects_delay_buffer[0]))) {
+        return 0;
+    }
+    return fm1_effects_configure(&effects_state, (uint32_t)sample_rate,
+                                 effects_delay_buffer,
+                                 (uint32_t)(sizeof(effects_delay_buffer) / sizeof(effects_delay_buffer[0])));
+}
+
+void fm1_wasm_effects_reset(void)
+{
+    fm1_effects_reset(&effects_state);
+}
+
+float fm1_wasm_effects_process(float input,
+                               unsigned algorithm,
+                               unsigned output_level,
+                               unsigned feedback_enabled,
+                               unsigned bypass)
+{
+    return fm1_effects_process(&effects_state, input, algorithm,
+                               output_level, feedback_enabled, bypass);
 }
 
 void fm1_wasm_pitch_guard_reset(void)
