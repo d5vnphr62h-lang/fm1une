@@ -132,14 +132,17 @@ export function createMidiRouter({ onEvent = () => {}, onPortLost = () => {},
     if (groupId) {
       const key = groupId + '|' + fingerprint(bytes);
       const entries = echoLedger.get(key) || [];
-      entries.push({ time: sendTime });
+      const echoEntry = { time: sendTime };
+      entries.push(echoEntry);
       echoLedger.set(key, entries);
     }
     const key = groupId ? groupId + '|' + fingerprint(bytes) : null;
+    const echoEntry = key ? (echoLedger.get(key) || []).at(-1) : null;
     const rollbackEcho = () => {
-      if (!key) return;
+      if (!key || !echoEntry) return;
       const entries = echoLedger.get(key) || [];
-      entries.pop();
+      const index = entries.indexOf(echoEntry);
+      if (index >= 0) entries.splice(index, 1);
       if (entries.length) echoLedger.set(key, entries); else echoLedger.delete(key);
     };
     try {
