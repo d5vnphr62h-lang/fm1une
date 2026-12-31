@@ -26,6 +26,21 @@ int fm1_pitch_detect_yin(const float *samples,
                          size_t scratch_count,
                          Fm1PitchEstimate *estimate);
 
+ 
+/* Anti-aliased factor-2 front end for a 4096-sample input frame.
+ * Caller owns the 2048-float decimated buffer and normal YIN scratch arrays.
+ * The existing direct YIN API retains its 0.008 RMS floor; this path uses
+ * 0.0025 for both the original-frame gate and decimated YIN core. */
+int fm1_pitch_detect_yin_decimated(const float *samples,
+                                   size_t sample_count,
+                                   uint32_t sample_rate,
+                                   float *decimated,
+                                   size_t decimated_capacity,
+                                   float *difference,
+                                   float *cmnd,
+                                   size_t scratch_count,
+                                   Fm1PitchEstimate *estimate);
+
 #ifdef __cplusplus
 }
 #endif
