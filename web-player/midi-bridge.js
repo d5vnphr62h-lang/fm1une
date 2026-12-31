@@ -126,7 +126,19 @@ function createInjectedHostAccess(windowRef) {
       return;
     }
     if (event.action === 'connected') {
-      updatePorts(target, [event.port], type, true);
+      const descriptor = event.port;
+      if (descriptor.id === undefined || descriptor.id === null) return;
+      const id = String(descriptor.id);
+      const oldPort = target.get(id);
+      const port = oldPort || makePort(descriptor, type,
+        (portId, bytes) => bridge.send(portId, bytes));
+      port.name = String(descriptor.name || id);
+      port.manufacturer = String(descriptor.manufacturer || '');
+      port.profileId = descriptor.profileId ? String(descriptor.profileId) : null;
+      port.groupId = descriptor.groupId ? String(descriptor.groupId) : '';
+      port.state = 'connected';
+      target.set(id, port);
+      access.onstatechange?.({ port, type: 'statechange' });
     }
   });
 
