@@ -77,7 +77,7 @@ The source-inspected F1 matrix in PR #61 is useful baseline evidence, but remain
 - SEQ: basic timing/transport exists, but steps are a fixed in-source array; FX markers are metadata, not executed effects.
 - FX/ECHO: current page mappings reuse existing controls and do not establish complete dedicated effect parameter banks.
 - SAVE: browser user slots use localStorage; factory selection can fall back to a user slot and the flow lacks a sufficiently clear confirmation. This is not FM-1 internal preset persistence.
-- MIDI: PR #67 improves source ownership and output safety, but there is no complete independent endpoint-selection UI or full state-sync/resync protocol.
+- MIDI: PR #68 adds independent WebPlayer IN/OUT selectors and safe output fallback. Full firmware state-sync/resync and physical multi-endpoint validation remain open.
 - Auto Learn: behavior tests exist on PR #35/#36 branches, but the Auto Learn feature is not present in the current-main `app.js` inspected for PR #67. It has not been explicitly excluded by the owner and must remain an unresolved product-scope item, not be marked done.
 
 All 19 physical chassis control groups and the 27-key input path remain hardware-pending. The 27 keys are musical Note On/Off input only and must never be repurposed as menu shortcuts.
