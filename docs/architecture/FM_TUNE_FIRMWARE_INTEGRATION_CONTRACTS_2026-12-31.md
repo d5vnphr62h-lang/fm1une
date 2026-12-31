@@ -182,3 +182,35 @@ F0 remains NOT RUN; F1 remains IN PROGRESS / NOT PASSED; F2 remains gated by the
 ## 11. Change and safety boundary
 
 This branch is documentation-only. No DSP, firmware runtime, WebPlayer, physical controls, audio/MIDI drivers, default branch, preset bank, licence, release or firmware image is changed. No PR is merged and no firmware is flashed.
+
+
+## 12. Divergence and safe integration implications
+
+A direct Git comparison against current `main` confirms that the candidate branches are not simple fast-forward additions:
+
+| Candidate head | Ahead of main | Behind main | Compare status |
+|---|---:|---:|---|
+| PR #31 head `2e251d5741d1d70f537200a76d2f1d0ce11e6e33` | 74 | 105 | DIVERGED |
+| PR #32 head `79f106216b039af77dd1097a865a9733d0785f25` | 112 | 105 | DIVERGED |
+| PR #48 head `98b2c4072a855f4784253c13f89bbe491ce1867c` | 34 | 105 | DIVERGED |
+| PR #16 head `922ae871fb89dc4fb79010b918fb0b18ee424e08` | 147 | 196 | DIVERGED |
+| PR #55 head `ed3bad86d0a7e0ff6e0651b39c14e1b3d3c7e5c3` | 109 | 105 | DIVERGED |
+| PR #59 head `04aa480b470e29b6ada74f9fbcbb83593c4e9ebb` | 24 | 226 | DIVERGED |
+
+These counts are branch-history evidence, not estimates of useful feature work. Each candidate contains changes beyond its headline feature, including shared edits to the Makefile, CI, README, WebPlayer and parity documents. A direct merge or blind cherry-pick could reintroduce stale snapshots or overwrite later fixes.
+
+Source checks on candidate heads confirm:
+- #48 adds the declared `fm1_pitch_detect_yin_decimated()` interface and 63-tap FIR implementation to the YIN source.
+- #31 adds `fm1_output.h/.c` and the -1 dBFS hard sample ceiling.
+- #32 adds `fm1_effects.h/.c`, with caller-owned feedback delay memory and bypass semantics.
+- #16 adds `Fm1PitchProfileConfig` and a portable MIDI router whose ownership bitmask is indexed by source and note, not channel.
+
+Recommended integration method:
+1. Treat current `main` as the base and pin it by SHA.
+2. Extract each candidate's feature-specific source and tests, then inspect all shared-file hunks separately.
+3. Reconcile dependencies in order: output protection (#31) before character effects (#32); base detector (#25) before decimated detector (#48); profile/runtime and router (#16) as separate workstreams.
+4. Reapply only reviewed, non-conflicting changes onto a fresh integration branch from current main.
+5. Run native CI, sanitizers, WASM build/parity and feature-parity checks on the exact new head.
+6. Keep PR #55/#59 as a separate browser MIDI router decision; do not combine until the canonical router and ownership contract are selected.
+
+No candidate branch is merged by this audit. The divergence makes selective reconciliation mandatory.
