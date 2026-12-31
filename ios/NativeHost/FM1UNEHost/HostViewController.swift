@@ -71,7 +71,15 @@ final class HostViewController: UIViewController, WKNavigationDelegate, WKUIDele
         type: WKMediaCaptureType,
         decisionHandler: @escaping (WKPermissionDecision) -> Void
     ) {
-        guard origin.protocol == "https", origin.host == trustedHost, type == .microphone else {
+        guard frame.isMainFrame,
+              let url = frame.request.url,
+              url.scheme == "https",
+              url.host == trustedHost,
+              (url.port == nil || url.port == 443),
+              (url.path == "/fm1une" || url.path.hasPrefix("/fm1une/")),
+              origin.protocol == "https",
+              origin.host == trustedHost,
+              type == .microphone else {
             decisionHandler(.deny)
             return
         }
