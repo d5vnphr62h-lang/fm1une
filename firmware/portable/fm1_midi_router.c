@@ -33,6 +33,9 @@ static void emit_channel(Fm1MidiRouter*r,uint8_t source,Fm1MidiParser*p,uint32_t
  else if(kind==0x90u)t=b?FM1_MIDI_EVENT_NOTE_ON:FM1_MIDI_EVENT_NOTE_OFF;
  else if(kind==0xB0u)t=FM1_MIDI_EVENT_CONTROL_CHANGE;
  else if(kind==0xE0u)t=FM1_MIDI_EVENT_PITCH_BEND;
+ if(t==FM1_MIDI_EVENT_NOTE_ON)(void)fm1_midi_router_note_on(r,source,ch,a);
+ else if(t==FM1_MIDI_EVENT_NOTE_OFF)(void)fm1_midi_router_note_off(r,source,ch,a);
+ else if(t==FM1_MIDI_EVENT_CONTROL_CHANGE&&(a==120u||a==123u))(void)fm1_midi_router_release_source_channel(r,source,ch);
  if(t!=FM1_MIDI_EVENT_NONE)(void)emit(r,source,t,ch,a,b,ts);
 }
 int fm1_midi_router_feed(Fm1MidiRouter*r,uint8_t source,uint8_t byte,uint32_t ts){
@@ -44,7 +47,7 @@ int fm1_midi_router_feed(Fm1MidiRouter*r,uint8_t source,uint8_t byte,uint32_t ts
   else if(byte==0xFBu)t=FM1_MIDI_EVENT_CONTINUE;else if(byte==0xFCu)t=FM1_MIDI_EVENT_STOP;
   else if(byte==0xFFu)t=FM1_MIDI_EVENT_ALL_NOTES_OFF;
   if(t==FM1_MIDI_EVENT_NONE)return 0;
-  if(t==FM1_MIDI_EVENT_ALL_NOTES_OFF){(void)fm1_midi_router_release_source_channel(r,source,FM1_MIDI_CHANNEL_ALL);return emit(r,FM1_MIDI_SOURCE_ALL,t,0u,0u,0u,ts);}
+  if(t==FM1_MIDI_EVENT_ALL_NOTES_OFF){(void)fm1_midi_router_all_notes_off(r);return emit(r,FM1_MIDI_SOURCE_ALL,t,0u,0u,0u,ts);}
   return emit(r,source,t,0u,0u,0u,ts);
  }
  if(byte&0x80u){
