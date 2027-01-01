@@ -61,7 +61,7 @@ int fm1_ui_controller_init(Fm1UiController *c,const Fm1UiRegistry *r)
 static int start_action(Fm1UiController *c,Fm1UiAction *a,uint8_t kind,
                         uint16_t parameter,int32_t value,uint8_t slot,uint8_t algorithm)
 {
-    if(c->state.pending_action!=FM1_UI_ACTION_NONE)return 0;
+    if(c->state.pending_action!=FM1_UI_ACTION_NONE&&e->kind!=FM1_UI_EVENT_HOME&&e->kind!=FM1_UI_EVENT_PAGE_ACTIVATE&&e->kind!=FM1_UI_EVENT_BACK)return 0;
     uint32_t token=c->state.next_token++;
     if(token==0u){token=c->state.next_token++;if(token==0u)token=1u;}
     if(c->state.next_token==0u)c->state.next_token=1u;
@@ -171,6 +171,7 @@ int fm1_ui_controller_handle(Fm1UiController *c,const Fm1UiEvent *e,Fm1UiAction 
         c->state.source_generation=e->source_generation;c->state.last_sequence=0u;c->state.has_sequence=0u;
         c->state.pending_action=FM1_UI_ACTION_NONE;c->state.pending_token=0u;
         c->state.confirm_action=FM1_UI_ACTION_NONE;c->state.last_error=0u;
+        c->state.transport_running=0u;c->state.recording=0u;
         c->state.select_context=c->state.overlay==FM1_UI_OVERLAY_NONE?FM1_UI_SELECT_PARAMETER_FOCUS:FM1_UI_SELECT_LIST_CURSOR;
     }
     if(e->sequence!=0u){
