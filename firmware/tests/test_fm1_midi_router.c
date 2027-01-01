@@ -8,7 +8,7 @@ int main(void){
  assert(fm1_midi_router_note_on(&r,FM1_MIDI_SOURCE_BLE,0u,60u)==1);
  assert(fm1_midi_router_note_on(&r,FM1_MIDI_SOURCE_USB,0u,60u)==0);
  assert(fm1_midi_router_note_off(&r,FM1_MIDI_SOURCE_USB,0u,60u)==1);
- assert(fm1_midi_router.note_owners[FM1_MIDI_SOURCE_USB][1][60u]==1u);
+ assert(r.note_owners[FM1_MIDI_SOURCE_USB][1][60u]==1u);
  assert(fm1_midi_router.note_owners[FM1_MIDI_SOURCE_BLE][0][60u]==1u);
  assert(fm1_midi_router_release_source_channel(&r,FM1_MIDI_SOURCE_USB,1u)==1u);
  assert(fm1_midi_router.note_owners[FM1_MIDI_SOURCE_USB][1][60u]==0u);
