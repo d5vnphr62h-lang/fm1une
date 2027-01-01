@@ -13,7 +13,7 @@ int main(void){
  assert(fm1_midi_router_is_note_owned(&r,FM1_MIDI_SOURCE_BLE,0u,60u)==1);
  assert(fm1_midi_router_release_source_channel(&r,FM1_MIDI_SOURCE_USB,1u)==1u);
  assert(fm1_midi_router_is_note_owned(&r,FM1_MIDI_SOURCE_USB,1u,60u)==0);
- assert(r.note_owners[FM1_MIDI_SOURCE_BLE][0][60u]==1u);
+ assert(fm1_midi_router_is_note_owned(&r,FM1_MIDI_SOURCE_BLE,0u,60u)==1);
  assert(fm1_midi_router_all_notes_off(&r)==1u);
  /* Disconnect releases all channels for one source, not another source. */
  assert(fm1_midi_router_note_on(&r,FM1_MIDI_SOURCE_USB,4u,62u)==1);
