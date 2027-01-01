@@ -219,7 +219,7 @@ int main(void)
 
     /* A source-wide disconnect event releases every channel for that source. */
     midi.type = FM1_MIDI_EVENT_ALL_NOTES_OFF;
-    midi.source = FM1_MIDI_SOURCE_USB;
+    midi.source = FM1_MIDI_SOURCE_BLE;
     midi.channel = FM1_MIDI_CHANNEL_ALL;
     assert(fm1_fw_runtime_apply_midi_event(&runtime, &midi) == 1);
     assert(runtime.midi_held_count == 0u && runtime.midi_target_note == -1);
