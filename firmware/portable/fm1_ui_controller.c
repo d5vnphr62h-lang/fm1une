@@ -150,12 +150,12 @@ static int confirm_preset(Fm1UiController *c,Fm1UiAction *a)
 {
     uint8_t slot=c->state.list_cursor;
     if(c->state.list_mode==UI_LIST_SAVE){
-        if(!c->registry->preset_save||slot<UI_FACTORY_PRESETS){unavailable(a,UI_UNAVAILABLE);return 0;}
+        if(!c->registry->preset_save||slot<UI_FACTORY_PRESETS){unavailable(a,UI_UNAVAILABLE);return 1;}
         c->state.confirm_action=FM1_UI_ACTION_PRESET_SAVE;
         c->state.select_context=FM1_UI_SELECT_ACTION_CONFIRM;
         return 1;
     }
-    if(!c->registry->preset_load){unavailable(a,UI_UNAVAILABLE);return 0;}
+    if(!c->registry->preset_load){unavailable(a,UI_UNAVAILABLE);return 1;}
     if(c->state.dirty){
         c->state.confirm_action=FM1_UI_ACTION_PRESET_LOAD;
         c->state.select_context=FM1_UI_SELECT_ACTION_CONFIRM;
