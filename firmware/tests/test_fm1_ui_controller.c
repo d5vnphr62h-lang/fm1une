@@ -135,12 +135,24 @@ int main(void){
  token=a.token;assert(send_result(&c,&seq,gen,token,FM1_UI_RESULT_COMPLETED,0u));
  assert(c.state.dirty==0u&&c.state.selected_preset==12u&&c.state.overlay==FM1_UI_OVERLAY_NONE);
 
+ /* Clean preset load is immediate and still requires the resulting snapshot. */
+ assert(send_event(&c,&seq,gen,FM1_UI_EVENT_PRESETS_PRESS,0u,0u,0,0,&a));
+ assert(send_event(&c,&seq,gen,FM1_UI_EVENT_PRESETS_ROTATE,0u,0u,1,0,&a));
+ assert(send_event(&c,&seq,gen,FM1_UI_EVENT_SELECT_PRESS,0u,0u,0,0,&a));
+ assert(a.kind==FM1_UI_ACTION_PRESET_LOAD&&a.slot==13u);
+ int32_t clean_values[20];
+ for(unsigned i=0u;i<20u;i++)clean_values[i]=params[i].default_value;
+ clean_values[7]=80;
+ token=a.token;
+ assert(send_result_snapshot(&c,&seq,gen,token,FM1_UI_RESULT_COMPLETED,0u,clean_values,20u));
+ assert(c.state.selected_preset==13u&&c.state.parameter_values[7]==80);
+
  /* Global controls remain page-independent and update confirmed state only on ACK. */
  assert(send_event(&c,&seq,gen,FM1_UI_EVENT_PAGE_ACTIVATE,FM1_UI_PAGE_EQ,0u,0,0,&a));
  assert(send_event(&c,&seq,gen,FM1_UI_EVENT_MASTER_DELTA,0u,0u,1,0,&a));
- assert(a.kind==FM1_UI_ACTION_PARAMETER_SET&&a.parameter_id==FM1_UI_PARAM_OUTPUT_LEVEL&&a.value==91);
+ assert(a.kind==FM1_UI_ACTION_PARAMETER_SET&&a.parameter_id==FM1_UI_PARAM_OUTPUT_LEVEL&&a.value==81);
  token=a.token;assert(send_result(&c,&seq,gen,token,FM1_UI_RESULT_COMPLETED,0u));
- assert(c.state.parameter_values[7]==91&&c.state.page==FM1_UI_PAGE_EQ);
+ assert(c.state.parameter_values[7]==81&&c.state.page==FM1_UI_PAGE_EQ);
  assert(send_event(&c,&seq,gen,FM1_UI_EVENT_OCTAVE_DELTA,0u,0u,99,0,&a));
  assert(a.kind==FM1_UI_ACTION_OCTAVE_SET&&a.value==2);
  token=a.token;assert(send_result(&c,&seq,gen,token,FM1_UI_RESULT_COMPLETED,0u));assert(c.state.octave_shift==2);
