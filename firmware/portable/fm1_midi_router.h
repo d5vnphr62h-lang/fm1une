@@ -18,7 +18,7 @@ typedef struct {
  uint8_t head,tail,count;
  uint32_t dropped_events,overflow_resyncs;
  /* Explicit ownership identity: source port class + channel + note. */
- uint8_t note_owners[FM1_MIDI_SOURCE_COUNT][FM1_MIDI_CHANNEL_COUNT][FM1_MIDI_NOTE_COUNT];
+ uint8_t note_owners[FM1_MIDI_SOURCE_COUNT][FM1_MIDI_CHANNEL_COUNT][FM1_MIDI_NOTE_COUNT / 8u];
  Fm1MidiParser parsers[FM1_MIDI_SOURCE_COUNT];
 } Fm1MidiRouter;
 void fm1_midi_router_init(Fm1MidiRouter *router);
@@ -29,6 +29,7 @@ int fm1_midi_router_note_on(Fm1MidiRouter *router,uint8_t source,uint8_t channel
 int fm1_midi_router_note_off(Fm1MidiRouter *router,uint8_t source,uint8_t channel,uint8_t note);
 unsigned fm1_midi_router_release_source_channel(Fm1MidiRouter *router,uint8_t source,uint8_t channel);
 unsigned fm1_midi_router_all_notes_off(Fm1MidiRouter *router);
+int fm1_midi_router_is_note_owned(const Fm1MidiRouter *router,uint8_t source,uint8_t channel,uint8_t note);
 #ifdef __cplusplus
 }
 #endif
