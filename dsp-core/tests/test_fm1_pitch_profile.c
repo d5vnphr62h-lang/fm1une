@@ -8,6 +8,7 @@ int main(void){
  c.bypass_mask=1u;assert(fm1_pitch_profile_is_note_bypassed(&c,72));
  c.octave_sync=0u;assert(!fm1_pitch_profile_is_note_bypassed(&c,72));
  assert(fm1_pitch_profile_set_note_bypassed(&c,72,1));assert(fm1_pitch_profile_is_note_bypassed(&c,72));
+ c.bypass_mask=0u;
  int target=-1;assert(fm1_pitch_profile_resolve_target(&c,60,62,64,&target)&&target==60);
  c.octave_sync=1u;c.bypass_mask=0u;c.transpose_st=7;
  assert(fm1_pitch_profile_resolve_target(&c,60,62,64,&target)&&target==71);
