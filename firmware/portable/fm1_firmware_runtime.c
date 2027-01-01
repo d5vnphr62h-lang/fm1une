@@ -104,7 +104,7 @@ int fm1_fw_runtime_apply_midi_event(Fm1FirmwareRuntime *runtime,const Fm1MidiEve
                     remove_held_midi_note(runtime,i);break;
                 }
             }
-            if(runtime->midi_held_count>=16u)remove_held_midi_note(runtime,0u);
+            if(runtime->midi_held_count>=16u){runtime->midi_held_count=0u;runtime->midi_target_note=-1;runtime->midi_held_overflow_resyncs++;}
             const unsigned slot=runtime->midi_held_count++;
             runtime->midi_held_notes[slot]=event->data1;
             runtime->midi_held_channels[slot]=event->channel;
