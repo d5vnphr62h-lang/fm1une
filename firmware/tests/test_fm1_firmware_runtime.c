@@ -152,5 +152,105 @@ int main(void)
     assert(fabsf(ratio - exp2f(3.0f / 12.0f)) < 0.001f);
     assert(fm1_fw_runtime_pitch_ratio(&runtime, 69u, -1, 0u, 0.0f) == 1.0f);
 
+
+    /* Firmware note ownership is keyed by source + channel + note. */
+    fm1_fw_runtime_init(&runtime, &c_major);
+    Fm1MidiEvent midi = {0u, FM1_MIDI_SOURCE_USB, FM1_MIDI_EVENT_NOTE_ON, 0u, 60u, 100u};
+    assert(fm1_fw_runtime_apply_midi_event(&runtime, &midi) == 1);
+    midi.channel = 1u;
+    assert(fm1_fw_runtime_apply_midi_event(&runtime, &midi) == 1);
+    midi.source = FM1_MIDI_SOURCE_BLE;
+    midi.channel = 0u;
+    assert(fm1_fw_runtime_apply_midi_event(&runtime, &midi) == 1);
+    assert(runtime.midi_held_count == 3u);
+    midi.source = FM1_MIDI_SOURCE_USB;
+    midi.channel = 0u;
+    midi.type = FM1_MIDI_EVENT_NOTE_OFF;
+    assert(fm1_fw_runtime_apply_midi_event(&runtime, &midi) == 1);
+    assert(runtime.midi_held_count == 2u);
+    assert(runtime.midi_held_sources[0] == FM1_MIDI_SOURCE_USB && runtime.midi_held_channels[0] == 1u);
+    assert(runtime.midi_held_sources[1] == FM1_MIDI_SOURCE_BLE && runtime.midi_held_channels[1] == 0u);
+
+    /* CC123 on USB channel 1 must not release BLE channel 0. */
+    midi.type = FM1_MIDI_EVENT_CONTROL_CHANGE;
+    midi.channel = 1u;
+    midi.data1 = 123u;
+    midi.data2 = 0u;
+    assert(fm1_fw_runtime_apply_midi_event(&runtime, &midi) == 1);
+    assert(runtime.midi_held_count == 1u);
+    assert(runtime.midi_held_sources[0] == FM1_MIDI_SOURCE_BLE);
+    midi.type = FM1_MIDI_EVENT_NOTE_OFF;
+    midi.source = FM1_MIDI_SOURCE_BLE;
+    midi.channel = 0u;
+    midi.data1 = 60u;
+    assert(fm1_fw_runtime_apply_midi_event(&runtime, &midi) == 1);
+    assert(runtime.midi_held_count == 0u && runtime.midi_target_note == -1);
+
+    /* A repeated note on another channel remains independent. */
+    midi.type = FM1_MIDI_EVENT_NOTE_ON;
+    midi.source = FM1_MIDI_SOURCE_USB;
+    midi.channel = 2u;
+    midi.data1 = 64u;
+    assert(fm1_fw_runtime_apply_midi_event(&runtime, &midi) == 1);
+    midi.channel = 3u;
+    assert(fm1_fw_runtime_apply_midi_event(&runtime, &midi) == 1);
+    midi.type = FM1_MIDI_EVENT_CONTROL_CHANGE;
+    midi.channel = 2u;
+    midi.data1 = 120u;
+    assert(fm1_fw_runtime_apply_midi_event(&runtime, &midi) == 1);
+    assert(runtime.midi_held_count == 1u && runtime.midi_held_channels[0] == 3u);
+    midi.type = FM1_MIDI_EVENT_ALL_NOTES_OFF;
+    midi.source = FM1_MIDI_SOURCE_ALL;
+    midi.channel = 0u;
+    assert(fm1_fw_runtime_apply_midi_event(&runtime, &midi) == 1);
+    assert(runtime.midi_held_count == 0u);
+
+    /* Held-note capacity overflow triggers an explicit fail-safe resync. */
+    midi.type = FM1_MIDI_EVENT_NOTE_ON;
+    for (unsigned i = 0u; i < 17u; ++i) {
+        midi.source = (uint8_t)(i % FM1_MIDI_SOURCE_COUNT);
+        midi.channel = (uint8_t)(i % FM1_MIDI_CHANNEL_COUNT);
+        midi.data1 = (uint8_t)(40u + i);
+        assert(fm1_fw_runtime_apply_midi_event(&runtime, &midi) == 1);
+    }
+    assert(runtime.midi_held_overflow_resyncs == 1u);
+    assert(runtime.midi_held_count == 1u);
+    assert(runtime.midi_target_note == 56);
+
+    /* A source-wide disconnect event releases every channel for that source. */
+    midi.type = FM1_MIDI_EVENT_ALL_NOTES_OFF;
+    midi.source = FM1_MIDI_SOURCE_BLE;
+    midi.channel = FM1_MIDI_CHANNEL_ALL;
+    assert(fm1_fw_runtime_apply_midi_event(&runtime, &midi) == 1);
+    assert(runtime.midi_held_count == 0u && runtime.midi_target_note == -1);
+
+    /* Pitch-profile CC controls and range gate are part of the portable runtime. */
+    Fm1PitchProfileConfig profile;
+    fm1_pitch_profile_defaults(&profile);
+    profile.source_range = FM1_SOURCE_LOW_VOICE;
+    profile.tracking = 100u;
+    assert(fm1_fw_runtime_set_pitch_profile(&runtime, &profile) == 1);
+    assert(fm1_fw_runtime_filter_pitch(&runtime, 80.0f, 0.60f, &guarded_hz) == 1);
+    assert(fabsf(guarded_hz - 80.0f) < 0.001f);
+    assert(fm1_fw_runtime_filter_pitch(&runtime, 500.0f, 0.95f, &guarded_hz) == 0);
+    midi.type = FM1_MIDI_EVENT_CONTROL_CHANGE;
+    midi.source = FM1_MIDI_SOURCE_USB;
+    midi.channel = 0u;
+    midi.data1 = 58u;
+    midi.data2 = 127u;
+    assert(fm1_fw_runtime_apply_midi_event(&runtime, &midi) == 1);
+    assert(runtime.pitch_profile.mode == FM1_PITCH_PROFILE_EDGE);
+    midi.data1 = 42u;
+    midi.data2 = 127u;
+    assert(fm1_fw_runtime_apply_midi_event(&runtime, &midi) == 1);
+    assert(fabsf(runtime.pitch_profile.detune_cents - 100.0f) < 0.001f);
+    midi.data1 = 61u;
+    midi.data2 = 69u;
+    assert(fm1_fw_runtime_apply_midi_event(&runtime, &midi) == 1);
+    midi.data1 = 62u;
+    midi.data2 = 127u;
+    assert(fm1_fw_runtime_apply_midi_event(&runtime, &midi) == 1);
+    assert(fm1_pitch_profile_is_note_bypassed(&runtime.pitch_profile, 69));
+
     return 0;
 }

@@ -7,6 +7,8 @@
 #include "fm1_dynamics.h"
 #include "fm1_eq.h"
 #include "fm1_pitch_detect.h"
+#include "fm1_pitch_profile.h"
+#include "fm1_midi_router.h"
 
 #include <stdint.h>
 
@@ -22,6 +24,14 @@ typedef struct {
     Fm1PitchShifter pitch_shifter;
     Fm1DynamicsState dynamics;
     Fm1EqState eq;
+    Fm1PitchProfileConfig pitch_profile;
+    int16_t midi_target_note;
+    int16_t pending_bypass_note;
+    uint8_t midi_held_notes[16];
+    uint8_t midi_held_channels[16];
+    uint8_t midi_held_sources[16];
+    uint8_t midi_held_count;
+    uint32_t midi_held_overflow_resyncs;
     uint64_t step_elapsed_samples;
     uint8_t step_index;
     uint8_t running;
@@ -36,6 +46,9 @@ int fm1_fw_runtime_set_sequence(Fm1FirmwareRuntime *runtime,
                                 const Fm1Sequence *sequence);
 int fm1_fw_runtime_start(Fm1FirmwareRuntime *runtime);
 void fm1_fw_runtime_stop(Fm1FirmwareRuntime *runtime);
+int fm1_fw_runtime_set_pitch_profile(Fm1FirmwareRuntime *runtime, const Fm1PitchProfileConfig *config);
+int fm1_fw_runtime_resolve_pitch_target(const Fm1FirmwareRuntime *runtime, int detected_midi, int scale_target_midi, int midi_target, int *target_out);
+int fm1_fw_runtime_apply_midi_event(Fm1FirmwareRuntime *runtime, const Fm1MidiEvent *event);
 
 /* Returns 1 when a step boundary or stop transition occurred. */
 int fm1_fw_runtime_tick(Fm1FirmwareRuntime *runtime,
