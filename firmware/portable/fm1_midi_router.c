@@ -62,11 +62,11 @@ int fm1_midi_router_feed(Fm1MidiRouter*r,uint8_t source,uint8_t byte,uint32_t ts
 }
 int fm1_midi_router_note_on(Fm1MidiRouter*r,uint8_t s,uint8_t ch,uint8_t n){
  if(!r||!valid_source(s)||ch>15u||n>127u)return 0;
- uint8_t was=r->note_owners[s][ch][n];r->note_owners[s][ch][n]=1u;return was==0u;
+ uint8_t *slot=&r->note_owners[s][ch][n>>3u];uint8_t bit=(uint8_t)(1u<<(n&7u));uint8_t was=(uint8_t)(*slot&bit);*slot|=bit;return was==0u;
 }
 int fm1_midi_router_note_off(Fm1MidiRouter*r,uint8_t s,uint8_t ch,uint8_t n){
  if(!r||!valid_source(s)||ch>15u||n>127u)return 0;
- uint8_t was=r->note_owners[s][ch][n];r->note_owners[s][ch][n]=0u;return was!=0u;
+ uint8_t *slot=&r->note_owners[s][ch][n>>3u];uint8_t bit=(uint8_t)(1u<<(n&7u));uint8_t was=(uint8_t)(*slot&bit);*slot&=(uint8_t)~bit;return was!=0u;
 }
 unsigned fm1_midi_router_release_source_channel(Fm1MidiRouter*r,uint8_t s,uint8_t ch){
  if(!r)return 0u;
@@ -75,9 +75,10 @@ unsigned fm1_midi_router_release_source_channel(Fm1MidiRouter*r,uint8_t s,uint8_
   if(s!=FM1_MIDI_SOURCE_ALL&&s!=si)continue;
   for(unsigned ci=0;ci<FM1_MIDI_CHANNEL_COUNT;ci++){
    if(ch!=FM1_MIDI_CHANNEL_ALL&&ch!=ci)continue;
-   for(unsigned n=0;n<FM1_MIDI_NOTE_COUNT;n++)if(r->note_owners[si][ci][n]){r->note_owners[si][ci][n]=0u;released++;}
+   for(unsigned n=0;n<FM1_MIDI_NOTE_COUNT;n++){uint8_t *slot=&r->note_owners[si][ci][n>>3u];uint8_t bit=(uint8_t)(1u<<(n&7u));if((*slot&bit)!=0u){*slot&=(uint8_t)~bit;released++;}}
   }
  }
  return released;
 }
 unsigned fm1_midi_router_all_notes_off(Fm1MidiRouter*r){return fm1_midi_router_release_source_channel(r,FM1_MIDI_SOURCE_ALL,FM1_MIDI_CHANNEL_ALL);}
+int fm1_midi_router_is_note_owned(const Fm1MidiRouter*r,uint8_t s,uint8_t ch,uint8_t n){if(!r||!valid_source(s)||ch>15u||n>127u)return 0;return(r->note_owners[s][ch][n>>3u]&(uint8_t)(1u<<(n&7u)))!=0u;}
