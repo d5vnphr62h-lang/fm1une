@@ -31,6 +31,7 @@ typedef struct {
     uint8_t midi_held_channels[16];
     uint8_t midi_held_sources[16];
     uint8_t midi_held_count;
+    uint32_t midi_held_overflow_resyncs;
     uint64_t step_elapsed_samples;
     uint8_t step_index;
     uint8_t running;
