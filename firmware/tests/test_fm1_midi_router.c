@@ -3,15 +3,16 @@
 static Fm1MidiEvent pop(Fm1MidiRouter*r){Fm1MidiEvent e;assert(fm1_midi_router_pop(r,&e));return e;}
 int main(void){
  Fm1MidiRouter r;fm1_midi_router_init(&r);
+ assert(sizeof(r.note_owners)==FM1_MIDI_SOURCE_COUNT*FM1_MIDI_CHANNEL_COUNT*(FM1_MIDI_NOTE_COUNT/8u));
  assert(fm1_midi_router_note_on(&r,FM1_MIDI_SOURCE_USB,0u,60u)==1);
  assert(fm1_midi_router_note_on(&r,FM1_MIDI_SOURCE_USB,1u,60u)==1);
  assert(fm1_midi_router_note_on(&r,FM1_MIDI_SOURCE_BLE,0u,60u)==1);
  assert(fm1_midi_router_note_on(&r,FM1_MIDI_SOURCE_USB,0u,60u)==0);
  assert(fm1_midi_router_note_off(&r,FM1_MIDI_SOURCE_USB,0u,60u)==1);
- assert(r.note_owners[FM1_MIDI_SOURCE_USB][1][60u]==1u);
- assert(r.note_owners[FM1_MIDI_SOURCE_BLE][0][60u]==1u);
+ assert(fm1_midi_router_is_note_owned(&r,FM1_MIDI_SOURCE_USB,1u,60u)==1);
+ assert(fm1_midi_router_is_note_owned(&r,FM1_MIDI_SOURCE_BLE,0u,60u)==1);
  assert(fm1_midi_router_release_source_channel(&r,FM1_MIDI_SOURCE_USB,1u)==1u);
- assert(r.note_owners[FM1_MIDI_SOURCE_USB][1][60u]==0u);
+ assert(fm1_midi_router_is_note_owned(&r,FM1_MIDI_SOURCE_USB,1u,60u)==0);
  assert(r.note_owners[FM1_MIDI_SOURCE_BLE][0][60u]==1u);
  assert(fm1_midi_router_all_notes_off(&r)==1u);
  /* Disconnect releases all channels for one source, not another source. */
@@ -19,12 +20,12 @@ int main(void){
  assert(fm1_midi_router_note_on(&r,FM1_MIDI_SOURCE_USB,5u,63u)==1);
  assert(fm1_midi_router_note_on(&r,FM1_MIDI_SOURCE_BLE,4u,62u)==1);
  assert(fm1_midi_router_release_source_channel(&r,FM1_MIDI_SOURCE_USB,FM1_MIDI_CHANNEL_ALL)==2u);
- assert(r.note_owners[FM1_MIDI_SOURCE_USB][4][62u]==0u);
- assert(r.note_owners[FM1_MIDI_SOURCE_BLE][4][62u]==1u);
+ assert(fm1_midi_router_is_note_owned(&r,FM1_MIDI_SOURCE_USB,4u,62u)==0);
+ assert(fm1_midi_router_is_note_owned(&r,FM1_MIDI_SOURCE_BLE,4u,62u)==1);
  (void)fm1_midi_router_feed(&r,FM1_MIDI_SOURCE_USB,0x92u,10u);
  (void)fm1_midi_router_feed(&r,FM1_MIDI_SOURCE_USB,60u,11u);
  assert(fm1_midi_router_feed(&r,FM1_MIDI_SOURCE_USB,100u,12u)==1);
- Fm1MidiEvent e=pop(&r);assert(e.type==FM1_MIDI_EVENT_NOTE_ON&&e.channel==2u&&e.data1==60u);assert(r.note_owners[FM1_MIDI_SOURCE_USB][2][60u]==1u);
+ Fm1MidiEvent e=pop(&r);assert(e.type==FM1_MIDI_EVENT_NOTE_ON&&e.channel==2u&&e.data1==60u);assert(fm1_midi_router_is_note_owned(&r,FM1_MIDI_SOURCE_USB,2u,60u)==1);
  (void)fm1_midi_router_feed(&r,FM1_MIDI_SOURCE_USB,0x82u,13u);
  (void)fm1_midi_router_feed(&r,FM1_MIDI_SOURCE_USB,60u,14u);
  assert(fm1_midi_router_feed(&r,FM1_MIDI_SOURCE_USB,0u,15u)==1);
