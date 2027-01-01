@@ -24,10 +24,11 @@ static void unavailable(Fm1UiAction *a,uint16_t error)
 }
 static int valid_registry(const Fm1UiRegistry *r)
 {
-    if(r==NULL||r->pages==NULL||r->parameters==NULL||r->page_count==0u||
-       r->page_count>FM1_UI_MAX_PAGES||r->parameter_count>FM1_UI_MAX_PARAMETERS)return 0;
+    if(r==NULL||r->pages==NULL||r->parameters==NULL||r->page_count!=FM1_UI_MAX_PAGES||r->parameter_count>FM1_UI_MAX_PARAMETERS)return 0;
+    uint8_t seen[FM1_UI_MAX_PAGES]={0u};
     for(unsigned i=0u;i<r->page_count;i++){
-        if(r->pages[i].id>=FM1_UI_MAX_PAGES)return 0;
+        if(r->pages[i].id>=FM1_UI_MAX_PAGES||seen[r->pages[i].id])return 0;
+        seen[r->pages[i].id]=1u;
         for(unsigned k=0u;k<FM1_UI_KNOB_COUNT;k++){
             uint16_t id=r->pages[i].knobs[k];
             if(id!=FM1_UI_NO_PARAMETER&&find_parameter(r,id)<0)return 0;
@@ -160,6 +161,7 @@ int fm1_ui_controller_handle(Fm1UiController *c,const Fm1UiEvent *e,Fm1UiAction 
         c->state.source_generation=e->source_generation;c->state.last_sequence=0u;c->state.has_sequence=0u;
         c->state.pending_action=FM1_UI_ACTION_NONE;c->state.pending_token=0u;
         c->state.confirm_action=FM1_UI_ACTION_NONE;c->state.last_error=0u;
+        c->state.select_context=c->state.overlay==FM1_UI_OVERLAY_NONE?FM1_UI_SELECT_PARAMETER_FOCUS:FM1_UI_SELECT_LIST_CURSOR;
     }
     if(e->sequence!=0u){
         if(c->state.has_sequence&&e->sequence<=c->state.last_sequence)return 0;
@@ -189,13 +191,12 @@ int fm1_ui_controller_handle(Fm1UiController *c,const Fm1UiEvent *e,Fm1UiAction 
         return 1;
     case FM1_UI_EVENT_SELECT_ROTATE:
         if(c->state.select_context==FM1_UI_SELECT_PARAMETER_FOCUS){
-            int next=(int)c->state.focused_knob+e->delta;
-            while(next<0)next+=(int)FM1_UI_KNOB_COUNT;
-            c->state.focused_knob=(uint8_t)(next%(int)FM1_UI_KNOB_COUNT);return 1;
+            int next=((int)c->state.focused_knob+(int)(e->delta%(int32_t)FM1_UI_KNOB_COUNT)+(int)FM1_UI_KNOB_COUNT)%(int)FM1_UI_KNOB_COUNT;
+            c->state.focused_knob=(uint8_t)next;return 1;
         }
         if(c->state.select_context==FM1_UI_SELECT_LIST_CURSOR){
-            int next=(int)c->state.list_cursor+e->delta;
-            if(next<0)next=0;if(next>=(int)c->state.list_length)next=(int)c->state.list_length-1;
+            int64_t next=(int64_t)c->state.list_cursor+e->delta;
+            if(next<0)next=0;if(next>=(int64_t)c->state.list_length)next=(int64_t)c->state.list_length-1;
             c->state.list_cursor=(uint8_t)next;return 1;
         }
         return 1;
@@ -227,8 +228,8 @@ int fm1_ui_controller_handle(Fm1UiController *c,const Fm1UiEvent *e,Fm1UiAction 
         return 1;
     case FM1_UI_EVENT_PRESETS_ROTATE:
         if(c->state.overlay==FM1_UI_OVERLAY_PRESETS&&c->state.list_length>0u){
-            int next=(int)c->state.list_cursor+e->delta;
-            if(next<0)next=0;if(next>=(int)c->state.list_length)next=(int)c->state.list_length-1;
+            int64_t next=(int64_t)c->state.list_cursor+e->delta;
+            if(next<0)next=0;if(next>=(int64_t)c->state.list_length)next=(int64_t)c->state.list_length-1;
             c->state.list_cursor=(uint8_t)next;
         }
         return 1;
@@ -244,17 +245,18 @@ int fm1_ui_controller_handle(Fm1UiController *c,const Fm1UiEvent *e,Fm1UiAction 
     case FM1_UI_EVENT_MASTER_DELTA:
         (void)set_parameter(c,a,FM1_UI_PARAM_OUTPUT_LEVEL,e->delta);return 1;
     case FM1_UI_EVENT_OCTAVE_DELTA:{
-        int value=(int)c->state.octave_shift+e->delta;
+        int64_t value=(int64_t)c->state.octave_shift+e->delta;
         if(value< -2)value=-2;if(value>2)value=2;
-        return start_action(c,a,FM1_UI_ACTION_OCTAVE_SET,FM1_UI_NO_PARAMETER,value,0u,0u);
+        if(value==c->state.octave_shift)return 1;
+        return start_action(c,a,FM1_UI_ACTION_OCTAVE_SET,FM1_UI_NO_PARAMETER,(int32_t)value,0u,0u);
     }
     case FM1_UI_EVENT_ALGORITHM_ROTATE:
         if(c->registry->algorithm_count==0u){unavailable(a,UI_UNAVAILABLE);return 1;}
         {
-            int value=(int)c->state.selected_algorithm+e->delta;
-            int count=(int)c->registry->algorithm_count;
-            while(value<0)value+=count;
-            c->state.selected_algorithm=(uint8_t)(value%count);return 1;
+            int64_t value=(int64_t)c->state.selected_algorithm+e->delta;
+            int64_t count=(int64_t)c->registry->algorithm_count;
+            value%=count;if(value<0)value+=count;
+            c->state.selected_algorithm=(uint8_t)value;return 1;
         }
     case FM1_UI_EVENT_ALGORITHM_PRESS:
         if(c->registry->algorithm_count==0u){unavailable(a,UI_UNAVAILABLE);return 1;}
