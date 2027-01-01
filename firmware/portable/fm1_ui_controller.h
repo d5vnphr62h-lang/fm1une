@@ -54,7 +54,7 @@ typedef struct {
  uint32_t last_sequence,source_generation,pending_token,next_token;
 } Fm1UiState;
 typedef struct {
- uint8_t kind; uint16_t parameter_id; int32_t value; uint8_t slot,algorithm; uint32_t token;
+ uint8_t kind; uint16_t parameter_id,error_code; int32_t value; uint8_t slot,algorithm; uint32_t token;
 } Fm1UiAction;
 typedef struct {
  uint8_t kind,page,knob_index; int32_t delta,value; uint32_t sequence,source_generation,token;
