@@ -242,7 +242,8 @@ int fm1_ui_controller_handle(Fm1UiController *c,const Fm1UiEvent *e,Fm1UiAction 
     case FM1_UI_EVENT_PRESETS_ROTATE:
         if(c->state.overlay==FM1_UI_OVERLAY_PRESETS&&c->state.list_length>0u){
             int64_t next=(int64_t)c->state.list_cursor+e->delta;
-            if(next<0)next=0;if(next>=(int64_t)c->state.list_length)next=(int64_t)c->state.list_length-1;
+            if(next<0)next=0;
+            if(next>=(int64_t)c->state.list_length)next=(int64_t)c->state.list_length-1;
             c->state.list_cursor=(uint8_t)next;
         }
         return 1;
