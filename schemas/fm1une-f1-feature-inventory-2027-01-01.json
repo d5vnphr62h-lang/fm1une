@@ -1,0 +1,102 @@
+{
+  "schema_version": 1,
+  "inventory_id": "fm1une-f1-feature-inventory-2027-01-01",
+  "date": "2027-01-01",
+  "baseline": {
+    "branch": "main",
+    "commit": "5234384030888fe8ec7c127a6da5972d382341a0",
+    "sources": [
+      "web-player/index.html",
+      "web-player/app.js",
+      "web-player/fm1une-factory-presets.mjs",
+      "web-player/worklet/fm1-media-processor.js",
+      "docs/FEATURE_PARITY.md",
+      "docs/MIDI_PROTOCOL.md",
+      "docs/architecture/F1_FEATURE_ACCESS_AND_CONTROL_DISCOVERABILITY_AUDIT.md",
+      "docs/architecture/FIRMWARE_FIRST_FEATURE_PARITY_PLAN.md"
+    ]
+  },
+  "classification": {
+    "firmware": "Portable C/DSP/runtime implementation exists; this does not assert target-HAL or physical FM-1 validation.",
+    "host-required": "Depends on browser, native host, audio device, or host-specific service.",
+    "not-implemented": "Visible or specified but not implemented as a working product capability.",
+    "hardware-unverified": "Requires physical FM-1 mapping, target SDK/HAL, or device acceptance evidence."
+  },
+  "invariants": [
+    "The 27 musical keys remain musical input in every UI mode; no key is repurposed for menu navigation.",
+    "Monitoring is OFF by default and requires explicit user activation.",
+    "Audio transport and MIDI transport are separate capabilities.",
+    "No physical event IDs, display HAL details, USB/BLE support, or storage behavior may be inferred from the browser UI.",
+    "A shared DSP primitive does not by itself prove a complete user-facing feature."
+  ],
+  "features": [
+    {"id":"ui.home","label":"HOME overview","web_route":"HOME TFT and status rail","firmware_disposition":"hardware-unverified","evidence":"WebPlayer renders HOME; no physical display HAL or verified control map on main.","acceptance":"Physical screen shows live state, preset, four labelled controls and explicit unavailable states."},
+    {"id":"ui.pitch","label":"Pitch controls","web_route":"PITCH; retune, flex, humanize, vibrato","firmware_disposition":"firmware","evidence":"Portable pitch slew and pitch shifter APIs exist; feature parity matrix documents shared core. YIN detector and complete audible chain still require separate qualification.","acceptance":"Native/WASM vectors match; audible correction, detector and target integration validated independently."},
+    {"id":"audio.input.capture","label":"Microphone and file capture","web_route":"SOURCE and INPUT selectors","firmware_disposition":"host-required","evidence":"Browser media capture and file path; physical audio path explicitly unverified.","acceptance":"Host capture and target ADC/codec paths independently validated."},
+    {"id":"audio.input.gain","label":"Input gain","web_route":"INPUT; KNOB1; hidden state control inputGain","firmware_disposition":"firmware","evidence":"Shared fm1_dynamics input gain; raw 0..127 mapping documented.","acceptance":"Range mapping and headroom verified against native/WASM and target."},
+    {"id":"audio.output.level","label":"Output level and peak ceiling","web_route":"MASTER and outputLevel","firmware_disposition":"not-implemented","evidence":"Feature parity matrix says output gain and hard peak ceiling are WebPlayer-only and not in portable firmware.","acceptance":"Portable output trim and peak ceiling with overload and bypass tests."},
+    {"id":"audio.monitor","label":"Live monitoring","web_route":"MON OFF toggle; explicit headphone confirmation","firmware_disposition":"hardware-unverified","evidence":"Browser monitor path is gated; physical audio route not established.","acceptance":"Safe target routing, default OFF, feedback protection and explicit status."},
+    {"id":"audio.bypass","label":"DSP bypass","web_route":"BYPASS button and CC29 outbound","firmware_disposition":"not-implemented","evidence":"MIDI protocol says bypass is outbound only and has no DSP bypass or inbound UI sync; complete click-safe shared bypass is not evidenced.","acceptance":"Click-safe DSP bypass, state reconciliation and no unexpected monitoring."},
+    {"id":"audio.record","label":"Recording","web_route":"REC button and browser recording path","firmware_disposition":"host-required","evidence":"Browser MediaRecorder workflow; no target recording storage/throughput proof.","acceptance":"Host recording and any target recording assessed as separate capabilities."},
+    {"id":"audio.output.route","label":"Audio output route","web_route":"OUTPUT selector","firmware_disposition":"host-required","evidence":"Browser/iOS system route selection; not a MIDI feature.","acceptance":"Host reports actual route and capability; target route only after HAL verification."},
+    {"id":"dynamics.gate","label":"Gate/expander","web_route":"ENV gateThreshold","firmware_disposition":"firmware","evidence":"Shared fm1_dynamics C implementation and native/WASM parity.","acceptance":"Threshold/attack/release fixtures and target CPU profile."},
+    {"id":"dynamics.compressor","label":"Compressor","web_route":"ENV compThreshold, compRatio, compMakeup","firmware_disposition":"firmware","evidence":"Shared fm1_dynamics C implementation; documented threshold, ratio and makeup mapping.","acceptance":"Native/WASM parity, dynamics fixtures and target headroom profile."},
+    {"id":"eq.four_band","label":"Four-band EQ","web_route":"EQ highpass, low-mid, presence, air","firmware_disposition":"firmware","evidence":"Shared fm1_eq C implementation; ranges documented in public header.","acceptance":"Native/WASM parity and target response/CPU verification."},
+    {"id":"fx.robot_telephone_feedback","label":"Robot, telephone and feedback character effects","web_route":"ALGORITHM and feedback control","firmware_disposition":"not-implemented","evidence":"Feature parity matrix says these effects are WebPlayer-side and not in portable firmware.","acceptance":"Implement portable effects or expose unavailable status; listening and CPU tests."},
+    {"id":"fx.echo_lfo","label":"Echo and LFO page controls","web_route":"ECHO button labelled LFO; four contextual knobs","firmware_disposition":"not-implemented","evidence":"ECHO page currently maps general output/vibrato/humanize/retune controls; no dedicated echo/LFO DSP contract evidenced.","acceptance":"Define actual echo/LFO behavior and parameters or mark page unavailable; no decorative dead controls."},
+    {"id":"scale.key","label":"Key/root and scale quantization","web_route":"KEY and SCALE selectors; SCALE page","firmware_disposition":"firmware","evidence":"Shared fm1_pitch quantization C API; current UI offers a subset of scale labels.","acceptance":"Versioned scale definitions, root-relative masks and deterministic quantization tests."},
+    {"id":"keybed.27","label":"27-key musical input","web_route":"27-key virtual keybed","firmware_disposition":"hardware-unverified","evidence":"WebPlayer explicitly creates 16 white and 11 black keys; physical mapping is not verified.","acceptance":"Verify all 27 physical key down/up events and preserve musical function in every mode."},
+    {"id":"midi.in","label":"MIDI input","web_route":"MIDI connect and browser input handling","firmware_disposition":"hardware-unverified","evidence":"Browser Web MIDI path exists where supported; PR #70 router is a separate Draft candidate; firmware USB/BLE HAL not validated.","acceptance":"USB and BLE input tested separately with source/channel ownership and reconnect cleanup."},
+    {"id":"midi.out","label":"MIDI output","web_route":"MIDI connect and browser output handling","firmware_disposition":"hardware-unverified","evidence":"Browser output path exists where supported; PR #70 is not merged and target transport is not validated.","acceptance":"USB and BLE output tested separately; endpoint identity, no-echo and note cleanup proven."},
+    {"id":"midi.cc.mapping","label":"MIDI CC mapping","web_route":"CC 20..37 constants in app.js","firmware_disposition":"host-required","evidence":"docs/MIDI_PROTOCOL.md labels mapping proposal v0; CC 26 and 30 proposals are not implemented and channel is fixed in browser prototype.","acceptance":"Versioned mapping, explicit channel/port policy and cross-host compatibility tests."},
+    {"id":"midi.bidirectional_state","label":"Bidirectional state sync and RESYNC","web_route":"Partial initial snapshot and inbound CC handling","firmware_disposition":"not-implemented","evidence":"Protocol doc says no robust multi-device origin tracking; project architecture requires generation, revision, snapshots, RESYNC and no-echo.","acceptance":"Versioned snapshots, monotonic revisions, connection generations, stale-update rejection and explicit RESYNC."},
+    {"id":"arp","label":"Arpeggiator","web_route":"ARP page","firmware_disposition":"not-implemented","evidence":"app.js explicitly reports ARP not implemented yet.","acceptance":"Implement and test timing/voice behavior or visibly classify unavailable."},
+    {"id":"seq.timing","label":"Sequencer timing, swing and loop","web_route":"SEQ BPM, swing, length, loop controls","firmware_disposition":"firmware","evidence":"Shared fm1_sequence timing/advance/tie/rest primitives and native/WASM parity.","acceptance":"Parameter semantics, 16-step UI mapping, transport and timing jitter validated."},
+    {"id":"seq.editor","label":"Sequencer step editor and FX punches","web_route":"Sequence step data and worklet","firmware_disposition":"not-implemented","evidence":"Shared C supports up to 32 step timing/tie/rest and FX metadata; full physical editor and complete FX execution are not established.","acceptance":"Reachable editor, deterministic edit/undo/preset behavior and verified FX execution or explicit metadata-only status."},
+    {"id":"preset.factory","label":"Factory preset recall","web_route":"PRESETS selector and factory preset module","firmware_disposition":"host-required","evidence":"WebPlayer loads factory presets; no shared firmware preset serialization/storage contract on main.","acceptance":"Shared versioned preset schema and deterministic factory preset validation."},
+    {"id":"preset.user","label":"Four user preset slots and SAVE","web_route":"SAVE and localStorage user presets","firmware_disposition":"hardware-unverified","evidence":"WebPlayer persists user presets in browser localStorage; device internal storage and power-safe writes are not proven.","acceptance":"Validated internal-storage layout, atomic save/recovery, round-trip and factory-slot protection."},
+    {"id":"diagnostics","label":"Audio, pitch and connection diagnostics","web_route":"TFT, status rail and opt-in ?diag console","firmware_disposition":"hardware-unverified","evidence":"WebPlayer telemetry and diagnostics exist; target diagnostic display and physical sensors/HAL are unverified.","acceptance":"Non-blocking device diagnostics for audio, pitch, bypass, monitor, MIDI IN/OUT, preset and errors."},
+    {"id":"ui.controls","label":"Physical encoders, buttons and TFT navigation","web_route":"MASTER, SELECT, PRESETS, ALGORITHM, KNOB1-4 and page buttons","firmware_disposition":"hardware-unverified","evidence":"Semantic UI controller is in Draft PR #72; stock physical event IDs and display HAL remain unknown.","acceptance":"Verified hardware event map; all functions reachable; 27 keys never repurposed."},
+    {"id":"host.ios","label":"Native iOS/CoreMIDI host bridge","web_route":"Separate native host integration candidate","firmware_disposition":"host-required","evidence":"PR #68 is a separate Draft candidate; not on main and no physical iPhone acceptance claimed.","acceptance":"Real iPhone IN/OUT independently and together; reconnect and latency evidence."},
+    {"id":"host.garageband","label":"GarageBand integration","web_route":"MIDI host/DAW compatibility target","firmware_disposition":"host-required","evidence":"Project parity plan treats GarageBand as host-specific acceptance, not proof of general bidirectional MIDI.","acceptance":"Documented direction-by-direction capability matrix with actual device tests."},
+    {"id":"firmware.update","label":"Firmware update and rollback","web_route":"Not a WebPlayer feature","firmware_disposition":"hardware-unverified","evidence":"Roadmap blocks update workflow pending verified bootloader/recovery details.","acceptance":"F0 hardware identity, verified backup, restore path and explicit owner authorization."}
+  ],
+  "parameter_candidates": [
+    {"id":"pitch.retune","web_control":"retune","raw_range":[0,127],"unit":"unfrozen","owner":"portable DSP candidate","persistence":"preset candidate","status":"proposal; validate mapping and semantic units"},
+    {"id":"pitch.flex","web_control":"flex","raw_range":[0,127],"unit":"unfrozen","owner":"not frozen","persistence":"preset candidate","status":"proposal"},
+    {"id":"pitch.humanize","web_control":"humanize","raw_range":[0,127],"unit":"unfrozen","owner":"not frozen","persistence":"preset candidate","status":"proposal"},
+    {"id":"pitch.vibrato_depth","web_control":"vibrato","raw_range":[0,127],"unit":"unfrozen","owner":"not frozen","persistence":"preset candidate","status":"proposal"},
+    {"id":"input.gain","web_control":"inputGain","raw_range":[0,127],"unit":"raw control; DSP maps to linear trim","owner":"portable dynamics DSP","persistence":"preset candidate","status":"documented mapping; verify endpoint behavior"},
+    {"id":"dynamics.gate_threshold","web_control":"gateThreshold","raw_range":[0,127],"unit":"raw control; DSP maps -60..-18 dB","owner":"portable dynamics DSP","persistence":"preset candidate","status":"documented mapping"},
+    {"id":"dynamics.compressor_threshold","web_control":"compThreshold","raw_range":[0,127],"unit":"raw control; DSP maps -36..-6 dB","owner":"portable dynamics DSP","persistence":"preset candidate","status":"documented mapping"},
+    {"id":"dynamics.compressor_ratio","web_control":"compRatio","raw_range":[0,127],"unit":"raw control; DSP maps 1:1..8:1","owner":"portable dynamics DSP","persistence":"preset candidate","status":"documented mapping"},
+    {"id":"dynamics.compressor_makeup","web_control":"compMakeup","raw_range":[0,127],"unit":"raw control; DSP maps 0..+12 dB","owner":"portable dynamics DSP","persistence":"preset candidate","status":"documented mapping"},
+    {"id":"eq.highpass","web_control":"eqHighpass","raw_range":[0,127],"unit":"raw control; DSP maps 55..180 Hz","owner":"portable EQ DSP","persistence":"preset candidate","status":"documented mapping"},
+    {"id":"eq.low_mid","web_control":"eqLowMid","raw_range":[0,127],"unit":"raw control; DSP maps -6..+6 dB","owner":"portable EQ DSP","persistence":"preset candidate","status":"documented mapping"},
+    {"id":"eq.presence","web_control":"eqPresence","raw_range":[0,127],"unit":"raw control; DSP maps -6..+6 dB","owner":"portable EQ DSP","persistence":"preset candidate","status":"documented mapping"},
+    {"id":"eq.air","web_control":"eqAir","raw_range":[0,127],"unit":"raw control; DSP maps 0..+8 dB","owner":"portable EQ DSP","persistence":"preset candidate","status":"documented mapping"},
+    {"id":"scale.root_pc","web_control":"root","raw_range":[0,11],"unit":"pitch class","owner":"portable pitch DSP","persistence":"preset candidate","status":"documented mapping"},
+    {"id":"scale.id","web_control":"scale","raw_range":[0,3],"unit":"UI scale index; schema ID not frozen","owner":"portable pitch DSP","persistence":"preset candidate","status":"UI subset; freeze symbolic scale IDs"},
+    {"id":"output.level","web_control":"outputLevel","raw_range":[0,127],"unit":"unfrozen","owner":"WebPlayer only at current baseline","persistence":"preset candidate","status":"not firmware parity"},
+    {"id":"sequence.bpm","web_control":"seqBpm","raw_range":[0,127],"unit":"UI maps 40..240 BPM","owner":"portable sequence core","persistence":"preset candidate","status":"verify mapping at endpoints"},
+    {"id":"sequence.swing","web_control":"seqSwing","raw_range":[0,127],"unit":"UI maps 0..75 percent","owner":"portable sequence core","persistence":"preset candidate","status":"verify mapping at endpoints"},
+    {"id":"sequence.length","web_control":"seqLength","raw_range":[0,127],"unit":"UI maps 1..16 steps","owner":"portable sequence core","persistence":"preset candidate","status":"portable core allows up to 32; UI subset is 16"},
+    {"id":"sequence.loop","web_control":"seqLoop","raw_range":[0,127],"unit":"boolean-like UI control mapping not frozen","owner":"portable sequence core","persistence":"preset candidate","status":"confirm mapping and default"}
+  ],
+  "excluded_from_freeze": [
+    "Physical encoder/button/key event IDs",
+    "Parameter labels, units and ranges not documented by DSP headers or explicit app mappings",
+    "MIDI CC 26 formant and CC 30 preset proposals",
+    "Output gain/ceiling as firmware parameters",
+    "Preset storage encoding and flash layout",
+    "Native host endpoint IDs and USB/BLE hardware capabilities"
+  ],
+  "acceptance_gates": [
+    "Every feature has exactly one valid firmware_disposition value.",
+    "Every shared firmware feature cites portable source and native/WASM evidence.",
+    "Every controller page/knob assignment resolves to a registered parameter or explicitly unavailable action.",
+    "No physical hardware mapping is claimed without F0 evidence.",
+    "No parameter defaults, engineering units or persistence semantics are frozen from UI fixtures alone.",
+    "WebPlayer and firmware use the same versioned semantic registry before F2 is declared complete."
+  ]
+}
