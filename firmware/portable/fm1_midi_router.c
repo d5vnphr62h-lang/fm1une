@@ -9,7 +9,7 @@ static int enqueue_raw(Fm1MidiRouter*r,const Fm1MidiEvent*e){
 int fm1_midi_router_push(Fm1MidiRouter*r,const Fm1MidiEvent*e){
  if(!r||!e||e->type==FM1_MIDI_EVENT_NONE||
  (e->source!=FM1_MIDI_SOURCE_ALL&&!valid_source(e->source))||
- e->channel>15u||e->data1>127u||e->data2>127u)return 0;
+ (e->channel>15u&&!(e->type==FM1_MIDI_EVENT_ALL_NOTES_OFF&&e->channel==FM1_MIDI_CHANNEL_ALL))||e->data1>127u||e->data2>127u)return 0;
  if(enqueue_raw(r,e))return 1;
  r->dropped_events+=(uint32_t)r->count+1u;r->overflow_resyncs++;
  r->head=0u;r->tail=0u;r->count=0u;
