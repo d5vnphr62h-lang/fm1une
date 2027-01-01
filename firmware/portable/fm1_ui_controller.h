@@ -58,7 +58,7 @@ typedef struct {
 } Fm1UiAction;
 typedef struct {
  uint8_t kind,page,knob_index; int32_t delta,value; uint32_t sequence,source_generation,token;
- uint8_t result; uint16_t error_code;
+ uint8_t result; uint16_t error_code; const int32_t *snapshot_values; uint8_t snapshot_count;
 } Fm1UiEvent;
 typedef struct { Fm1UiState state; const Fm1UiRegistry *registry; } Fm1UiController;
 int fm1_ui_controller_init(Fm1UiController *controller,const Fm1UiRegistry *registry);
