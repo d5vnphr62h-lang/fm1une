@@ -38,6 +38,8 @@ int main(void){
  for(unsigned i=0;i<FM1_MIDI_QUEUE_CAPACITY;i++)assert(fm1_midi_router_push(&r,&cc));
  assert(!fm1_midi_router_push(&r,&cc));assert(r.overflow_resyncs==1u&&r.count==1u);
  e=pop(&r);assert(e.type==FM1_MIDI_EVENT_ALL_NOTES_OFF&&e.source==FM1_MIDI_SOURCE_ALL);
+ Fm1MidiEvent disconnect={0u,FM1_MIDI_SOURCE_USB,FM1_MIDI_EVENT_ALL_NOTES_OFF,FM1_MIDI_CHANNEL_ALL,0u,0u};
+ assert(fm1_midi_router_push(&r,&disconnect)==1);e=pop(&r);assert(e.type==FM1_MIDI_EVENT_ALL_NOTES_OFF&&e.channel==FM1_MIDI_CHANNEL_ALL);
  assert(!fm1_midi_router_feed(&r,9u,0x90u,0u));
  return 0;
 }
