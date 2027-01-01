@@ -14,6 +14,13 @@ int main(void){
  assert(r.note_owners[FM1_MIDI_SOURCE_USB][1][60u]==0u);
  assert(r.note_owners[FM1_MIDI_SOURCE_BLE][0][60u]==1u);
  assert(fm1_midi_router_all_notes_off(&r)==1u);
+ /* Disconnect releases all channels for one source, not another source. */
+ assert(fm1_midi_router_note_on(&r,FM1_MIDI_SOURCE_USB,4u,62u)==1);
+ assert(fm1_midi_router_note_on(&r,FM1_MIDI_SOURCE_USB,5u,63u)==1);
+ assert(fm1_midi_router_note_on(&r,FM1_MIDI_SOURCE_BLE,4u,62u)==1);
+ assert(fm1_midi_router_release_source_channel(&r,FM1_MIDI_SOURCE_USB,FM1_MIDI_CHANNEL_ALL)==2u);
+ assert(r.note_owners[FM1_MIDI_SOURCE_USB][4][62u]==0u);
+ assert(r.note_owners[FM1_MIDI_SOURCE_BLE][4][62u]==1u);
  (void)fm1_midi_router_feed(&r,FM1_MIDI_SOURCE_USB,0x92u,10u);
  (void)fm1_midi_router_feed(&r,FM1_MIDI_SOURCE_USB,60u,11u);
  assert(fm1_midi_router_feed(&r,FM1_MIDI_SOURCE_USB,100u,12u)==1);
