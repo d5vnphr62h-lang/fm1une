@@ -102,6 +102,8 @@ int main(void){
  /* Load a clean state by completing a valid load. */
  assert(send_event(&c,&seq,gen,FM1_UI_EVENT_PRESETS_PRESS,0u,0u,0,0,&a));
  assert(send_event(&c,&seq,gen,FM1_UI_EVENT_SELECT_PRESS,0u,0u,0,0,&a));
+ assert(c.state.select_context==FM1_UI_SELECT_ACTION_CONFIRM&&a.kind==FM1_UI_ACTION_NONE);
+ assert(send_event(&c,&seq,gen,FM1_UI_EVENT_CONFIRM_ACCEPT,0u,0u,0,0,&a));
  assert(a.kind==FM1_UI_ACTION_PRESET_LOAD);
  token=a.token;assert(send_result(&c,&seq,gen,token,FM1_UI_RESULT_COMPLETED,0u));
  assert(c.state.dirty==0u&&c.state.overlay==FM1_UI_OVERLAY_NONE);
