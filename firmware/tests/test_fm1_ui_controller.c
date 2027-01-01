@@ -161,9 +161,17 @@ int main(void){
  assert(send_event(&c,&seq,gen,FM1_UI_EVENT_MIDI_ENDPOINT_SELECT,0u,0u,0,1,&a));
  assert(a.kind==FM1_UI_ACTION_SHOW_UNAVAILABLE);
 
+ /* Page navigation remains available while a service request is pending. */
+ assert(send_event(&c,&seq,gen,FM1_UI_EVENT_MASTER_DELTA,0u,0u,1,0,&a));
+ token=a.token;
+ assert(send_event(&c,&seq,gen,FM1_UI_EVENT_PAGE_ACTIVATE,FM1_UI_PAGE_PITCH,0u,0,0,&a));
+ assert(c.state.page==FM1_UI_PAGE_PITCH&&c.state.pending_action==FM1_UI_ACTION_PARAMETER_SET);
+ assert(send_result(&c,&seq,gen,token,FM1_UI_RESULT_COMPLETED,0u));
+ assert(c.state.page==FM1_UI_PAGE_PITCH&&c.state.pending_action==FM1_UI_ACTION_NONE);
+
  /* HELP/HOME lifecycle and 27 musical keys never become UI actions. */
  assert(send_event(&c,&seq,gen,FM1_UI_EVENT_HELP_PRESS,0u,0u,0,0,&a));
- assert(c.state.overlay==FM1_UI_OVERLAY_HELP&&c.state.page==FM1_UI_PAGE_EQ);
+ assert(c.state.overlay==FM1_UI_OVERLAY_HELP&&c.state.page==FM1_UI_PAGE_PITCH);
  assert(send_event(&c,&seq,gen,FM1_UI_EVENT_MUSICAL_KEY,0u,0u,0,0,&a));
  assert(a.kind==FM1_UI_ACTION_NONE&&c.state.overlay==FM1_UI_OVERLAY_HELP);
  assert(send_event(&c,&seq,gen,FM1_UI_EVENT_HOME,0u,0u,0,0,&a));
@@ -174,6 +182,7 @@ int main(void){
  token=a.token;
  assert(send_event(&c,&seq,gen+1u,FM1_UI_EVENT_MUSICAL_KEY,0u,0u,0,0,&a));
  assert(c.state.pending_action==FM1_UI_ACTION_NONE&&c.state.source_generation==gen+1u);
+ assert(c.state.recording==0u&&c.state.transport_running==0u);
  assert(!send_result(&c,&seq,gen,token,FM1_UI_RESULT_COMPLETED,0u));
  Fm1UiEvent stale={0};stale.kind=FM1_UI_EVENT_HOME;stale.sequence=seq;stale.source_generation=gen+1u;
  assert(!fm1_ui_controller_handle(&c,&stale,&a));
