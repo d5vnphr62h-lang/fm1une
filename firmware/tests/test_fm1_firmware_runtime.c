@@ -205,6 +205,25 @@ int main(void)
     assert(fm1_fw_runtime_apply_midi_event(&runtime, &midi) == 1);
     assert(runtime.midi_held_count == 0u);
 
+    /* Held-note capacity overflow triggers an explicit fail-safe resync. */
+    midi.type = FM1_MIDI_EVENT_NOTE_ON;
+    for (unsigned i = 0u; i < 17u; ++i) {
+        midi.source = (uint8_t)(i % FM1_MIDI_SOURCE_COUNT);
+        midi.channel = (uint8_t)(i % FM1_MIDI_CHANNEL_COUNT);
+        midi.data1 = (uint8_t)(40u + i);
+        assert(fm1_fw_runtime_apply_midi_event(&runtime, &midi) == 1);
+    }
+    assert(runtime.midi_held_overflow_resyncs == 1u);
+    assert(runtime.midi_held_count == 1u);
+    assert(runtime.midi_target_note == 56);
+
+    /* A source-wide disconnect event releases every channel for that source. */
+    midi.type = FM1_MIDI_EVENT_ALL_NOTES_OFF;
+    midi.source = FM1_MIDI_SOURCE_USB;
+    midi.channel = FM1_MIDI_CHANNEL_ALL;
+    assert(fm1_fw_runtime_apply_midi_event(&runtime, &midi) == 1);
+    assert(runtime.midi_held_count == 0u && runtime.midi_target_note == -1);
+
     /* Pitch-profile CC controls and range gate are part of the portable runtime. */
     Fm1PitchProfileConfig profile;
     fm1_pitch_profile_defaults(&profile);
