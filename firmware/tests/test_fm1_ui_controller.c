@@ -46,6 +46,9 @@ static int send_event(Fm1UiController*c,uint32_t*seq,uint32_t gen,uint8_t kind,u
 static int send_result(Fm1UiController*c,uint32_t*seq,uint32_t gen,uint32_t token,uint8_t result,uint16_t error){
  Fm1UiEvent e;memset(&e,0,sizeof(e));e.kind=FM1_UI_EVENT_SERVICE_RESULT;e.sequence=++*seq;e.source_generation=gen;e.token=token;e.result=result;e.error_code=error;Fm1UiAction a;return fm1_ui_controller_handle(c,&e,&a);
 }
+static int send_result_snapshot(Fm1UiController*c,uint32_t*seq,uint32_t gen,uint32_t token,uint8_t result,uint16_t error,const int32_t*values,uint8_t count){
+ Fm1UiEvent e;memset(&e,0,sizeof(e));e.kind=FM1_UI_EVENT_SERVICE_RESULT;e.sequence=++*seq;e.source_generation=gen;e.token=token;e.result=result;e.error_code=error;e.snapshot_values=values;e.snapshot_count=count;Fm1UiAction a;return fm1_ui_controller_handle(c,&e,&a);
+}
 int main(void){
  Fm1UiController c;Fm1UiAction a;uint32_t seq=0u,gen=1u;
  assert(fm1_ui_controller_init(&c,&registry));
@@ -105,8 +108,18 @@ int main(void){
  assert(c.state.select_context==FM1_UI_SELECT_ACTION_CONFIRM&&a.kind==FM1_UI_ACTION_NONE);
  assert(send_event(&c,&seq,gen,FM1_UI_EVENT_CONFIRM_ACCEPT,0u,0u,0,0,&a));
  assert(a.kind==FM1_UI_ACTION_PRESET_LOAD);
- token=a.token;assert(send_result(&c,&seq,gen,token,FM1_UI_RESULT_COMPLETED,0u));
+ token=a.token;
+ assert(!send_result(&c,&seq,gen,token,FM1_UI_RESULT_COMPLETED,0u));
+ assert(c.state.pending_action==FM1_UI_ACTION_PRESET_LOAD);
+ int32_t loaded_values[20];
+ for(unsigned i=0u;i<20u;i++)loaded_values[i]=params[i].default_value;
+ loaded_values[3]=42;loaded_values[7]=90;
+ int32_t invalid_values[20];memcpy(invalid_values,loaded_values,sizeof(loaded_values));invalid_values[7]=200;
+ assert(!send_result_snapshot(&c,&seq,gen,token,FM1_UI_RESULT_COMPLETED,0u,invalid_values,20u));
+ assert(c.state.pending_action==FM1_UI_ACTION_PRESET_LOAD);
+ assert(send_result_snapshot(&c,&seq,gen,token,FM1_UI_RESULT_COMPLETED,0u,loaded_values,20u));
  assert(c.state.dirty==0u&&c.state.overlay==FM1_UI_OVERLAY_NONE);
+ assert(c.state.parameter_values[3]==42&&c.state.parameter_values[7]==90);
 
  /* Factory slots cannot be saved; user slots require a second confirmation. */
  assert(send_event(&c,&seq,gen,FM1_UI_EVENT_SAVE_PRESS,0u,0u,0,0,&a));
@@ -125,9 +138,9 @@ int main(void){
  /* Global controls remain page-independent and update confirmed state only on ACK. */
  assert(send_event(&c,&seq,gen,FM1_UI_EVENT_PAGE_ACTIVATE,FM1_UI_PAGE_EQ,0u,0,0,&a));
  assert(send_event(&c,&seq,gen,FM1_UI_EVENT_MASTER_DELTA,0u,0u,1,0,&a));
- assert(a.kind==FM1_UI_ACTION_PARAMETER_SET&&a.parameter_id==FM1_UI_PARAM_OUTPUT_LEVEL&&a.value==101);
+ assert(a.kind==FM1_UI_ACTION_PARAMETER_SET&&a.parameter_id==FM1_UI_PARAM_OUTPUT_LEVEL&&a.value==91);
  token=a.token;assert(send_result(&c,&seq,gen,token,FM1_UI_RESULT_COMPLETED,0u));
- assert(c.state.parameter_values[7]==101&&c.state.page==FM1_UI_PAGE_EQ);
+ assert(c.state.parameter_values[7]==91&&c.state.page==FM1_UI_PAGE_EQ);
  assert(send_event(&c,&seq,gen,FM1_UI_EVENT_OCTAVE_DELTA,0u,0u,99,0,&a));
  assert(a.kind==FM1_UI_ACTION_OCTAVE_SET&&a.value==2);
  token=a.token;assert(send_result(&c,&seq,gen,token,FM1_UI_RESULT_COMPLETED,0u));assert(c.state.octave_shift==2);
