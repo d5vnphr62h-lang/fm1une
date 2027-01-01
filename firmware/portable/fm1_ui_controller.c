@@ -172,10 +172,10 @@ int fm1_ui_controller_handle(Fm1UiController *c,const Fm1UiEvent *e,Fm1UiAction 
     if(c->state.pending_action!=FM1_UI_ACTION_NONE)return 0;
     switch(e->kind){
     case FM1_UI_EVENT_HOME:
-        c->state.page=FM1_UI_PAGE_HOME;close_overlay(c);return 1;
+        c->state.page=FM1_UI_PAGE_HOME;c->state.focused_knob=0u;close_overlay(c);return 1;
     case FM1_UI_EVENT_PAGE_ACTIVATE:
         if(find_page(c->registry,e->page)==NULL)return 0;
-        c->state.page=e->page;close_overlay(c);return 1;
+        c->state.page=e->page;c->state.focused_knob=0u;close_overlay(c);return 1;
     case FM1_UI_EVENT_PRESETS_PRESS:
         if(c->state.overlay==FM1_UI_OVERLAY_NONE)open_presets(c,UI_LIST_LOAD);
         return 1;
