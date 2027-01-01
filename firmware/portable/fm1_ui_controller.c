@@ -117,7 +117,17 @@ static int service_result(Fm1UiController *c,const Fm1UiEvent *e)
 {
     if(c->state.pending_action==FM1_UI_ACTION_NONE||e->token==0u||e->token!=c->state.pending_token)return 0;
     if(e->result==FM1_UI_RESULT_ACCEPTED)return 1;
-    if(e->result==FM1_UI_RESULT_COMPLETED){complete_action(c);return 1;}
+    if(e->result==FM1_UI_RESULT_COMPLETED){
+        if(c->state.pending_action==FM1_UI_ACTION_PRESET_LOAD){
+            if(e->snapshot_values==NULL||e->snapshot_count!=c->registry->parameter_count)return 0;
+            for(unsigned i=0u;i<e->snapshot_count;i++){
+                const Fm1UiParameterDescriptor *p=&c->registry->parameters[i];
+                if(e->snapshot_values[i]<p->minimum||e->snapshot_values[i]>p->maximum)return 0;
+            }
+            for(unsigned i=0u;i<e->snapshot_count;i++)c->state.parameter_values[i]=e->snapshot_values[i];
+        }
+        complete_action(c);return 1;
+    }
     if(e->result==FM1_UI_RESULT_REJECTED||e->result==FM1_UI_RESULT_FAILED){
         c->state.pending_action=FM1_UI_ACTION_NONE;c->state.pending_token=0u;
         c->state.pending_parameter=FM1_UI_NO_PARAMETER;c->state.last_error=e->error_code;
