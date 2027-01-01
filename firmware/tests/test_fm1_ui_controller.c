@@ -196,7 +196,7 @@ int main(void){
  assert(c.state.pending_action==FM1_UI_ACTION_NONE&&c.state.source_generation==gen+1u);
  assert(c.state.recording==0u&&c.state.transport_running==0u);
  assert(!send_result(&c,&seq,gen,token,FM1_UI_RESULT_COMPLETED,0u));
- Fm1UiEvent stale={0};stale.kind=FM1_UI_EVENT_HOME;stale.sequence=seq;stale.source_generation=gen+1u;
+ Fm1UiEvent stale={0};stale.kind=FM1_UI_EVENT_HOME;stale.sequence=seq-1u;stale.source_generation=gen+1u;
  assert(!fm1_ui_controller_handle(&c,&stale,&a));
 
  /* Registry must contain exactly 11 unique pages and valid unique slot bindings. */
