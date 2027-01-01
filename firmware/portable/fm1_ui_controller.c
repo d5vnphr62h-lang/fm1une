@@ -55,13 +55,14 @@ int fm1_ui_controller_init(Fm1UiController *c,const Fm1UiRegistry *r)
     c->state.focused_knob=0u;
     c->state.list_length=FM1_UI_MAX_PRESETS;
     c->state.next_token=1u;
+    c->state.pending_parameter=FM1_UI_NO_PARAMETER;
     for(unsigned i=0u;i<r->parameter_count;i++)c->state.parameter_values[i]=r->parameters[i].default_value;
     return 1;
 }
 static int start_action(Fm1UiController *c,Fm1UiAction *a,uint8_t kind,
                         uint16_t parameter,int32_t value,uint8_t slot,uint8_t algorithm)
 {
-    if(c->state.pending_action!=FM1_UI_ACTION_NONE&&e->kind!=FM1_UI_EVENT_HOME&&e->kind!=FM1_UI_EVENT_PAGE_ACTIVATE&&e->kind!=FM1_UI_EVENT_BACK)return 0;
+    if(c->state.pending_action!=FM1_UI_ACTION_NONE)return 0;
     uint32_t token=c->state.next_token++;
     if(token==0u){token=c->state.next_token++;if(token==0u)token=1u;}
     if(c->state.next_token==0u)c->state.next_token=1u;
@@ -180,7 +181,7 @@ int fm1_ui_controller_handle(Fm1UiController *c,const Fm1UiEvent *e,Fm1UiAction 
     }
     if(e->kind==FM1_UI_EVENT_SERVICE_RESULT)return service_result(c,e);
     if(e->kind==FM1_UI_EVENT_MUSICAL_KEY)return 1;
-    if(c->state.pending_action!=FM1_UI_ACTION_NONE)return 0;
+    if(c->state.pending_action!=FM1_UI_ACTION_NONE&&e->kind!=FM1_UI_EVENT_HOME&&e->kind!=FM1_UI_EVENT_PAGE_ACTIVATE&&e->kind!=FM1_UI_EVENT_BACK)return 0;
     switch(e->kind){
     case FM1_UI_EVENT_HOME:
         c->state.page=FM1_UI_PAGE_HOME;c->state.focused_knob=0u;close_overlay(c);return 1;
@@ -207,7 +208,8 @@ int fm1_ui_controller_handle(Fm1UiController *c,const Fm1UiEvent *e,Fm1UiAction 
         }
         if(c->state.select_context==FM1_UI_SELECT_LIST_CURSOR){
             int64_t next=(int64_t)c->state.list_cursor+e->delta;
-            if(next<0)next=0;if(next>=(int64_t)c->state.list_length)next=(int64_t)c->state.list_length-1;
+            if(next<0)next=0;
+            if(next>=(int64_t)c->state.list_length)next=(int64_t)c->state.list_length-1;
             c->state.list_cursor=(uint8_t)next;return 1;
         }
         return 1;
@@ -257,7 +259,8 @@ int fm1_ui_controller_handle(Fm1UiController *c,const Fm1UiEvent *e,Fm1UiAction 
         (void)set_parameter(c,a,FM1_UI_PARAM_OUTPUT_LEVEL,e->delta);return 1;
     case FM1_UI_EVENT_OCTAVE_DELTA:{
         int64_t value=(int64_t)c->state.octave_shift+e->delta;
-        if(value< -2)value=-2;if(value>2)value=2;
+        if(value< -2)value=-2;
+        if(value>2)value=2;
         if(value==c->state.octave_shift)return 1;
         return start_action(c,a,FM1_UI_ACTION_OCTAVE_SET,FM1_UI_NO_PARAMETER,(int32_t)value,0u,0u);
     }
@@ -266,7 +269,8 @@ int fm1_ui_controller_handle(Fm1UiController *c,const Fm1UiEvent *e,Fm1UiAction 
         {
             int64_t value=(int64_t)c->state.selected_algorithm+e->delta;
             int64_t count=(int64_t)c->registry->algorithm_count;
-            value%=count;if(value<0)value+=count;
+            value%=count;
+            if(value<0)value+=count;
             c->state.selected_algorithm=(uint8_t)value;return 1;
         }
     case FM1_UI_EVENT_ALGORITHM_PRESS:
