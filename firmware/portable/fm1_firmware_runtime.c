@@ -89,7 +89,7 @@ static void release_midi_notes(Fm1FirmwareRuntime *runtime,uint8_t source,uint8_
 }
 int fm1_fw_runtime_apply_midi_event(Fm1FirmwareRuntime *runtime,const Fm1MidiEvent *event)
 {
-    if(runtime==NULL||event==NULL||event->channel>15u||event->data1>127u||event->data2>127u)return 0;
+    if(runtime==NULL||event==NULL||(event->channel>15u&&!(event->type==FM1_MIDI_EVENT_ALL_NOTES_OFF&&event->channel==FM1_MIDI_CHANNEL_ALL))||event->data1>127u||event->data2>127u)return 0;
     if(event->type==FM1_MIDI_EVENT_ALL_NOTES_OFF){
         if(event->source!=FM1_MIDI_SOURCE_ALL&&event->source>=FM1_MIDI_SOURCE_COUNT)return 0;
         release_midi_notes(runtime,event->source,event->source==FM1_MIDI_SOURCE_ALL?FM1_MIDI_CHANNEL_ALL:event->channel);
