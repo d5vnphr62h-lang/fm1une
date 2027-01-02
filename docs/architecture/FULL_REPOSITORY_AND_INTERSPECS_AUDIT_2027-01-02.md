@@ -191,7 +191,7 @@ This creates an integration-order hazard:
 
 ### 5.2 Older open PRs
 
-The repository also has older open Drafts for pitch-profile/MIDI, Auto Learn, iOS/diagnostics and documentation work (including #11–#23, #29, #34–#39, #41, #43, #49, #52, #56 and #61). These are not all current implementation priorities. Their branches need ancestry and supersession review before reuse; a green historical workflow or an open PR is not proof that its code is in main. PRs #50–#54 are recorded as superseded/unselected YIN alternatives and should not be reintroduced without a new evidence-based reason.
+The repository also has older open PRs for pitch-profile/MIDI, Auto Learn, iOS/diagnostics and documentation work (including #11–#14, #16–#23, #29, #33–#39, #41, #43, #49, #52, #56 and #61). PR #15 is already merged; it is not part of this open-PR backlog. These older branches are not all current implementation priorities. Their branches need ancestry and supersession review before reuse; a green historical workflow or an open PR is not proof that its code is in main. PRs #50–#54 are recorded as superseded/unselected YIN alternatives and should not be reintroduced without a new evidence-based reason.
 
 ## 6. Interspecs audit — reusable material and limits
 
