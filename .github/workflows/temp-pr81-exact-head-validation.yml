@@ -3,7 +3,7 @@ name: Temporary PR81 exact-HEAD validation
 on:
   push:
     branches:
-      - ci/temp-pr81-exact-head-validation-2027-01-02
+      - 'ci/temp-pr81-exact-head-validation-*'
 
 permissions:
   contents: read
