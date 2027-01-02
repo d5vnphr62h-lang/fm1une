@@ -176,7 +176,15 @@ test('all 11 controller page/knob slots match WebPlayer and resolve through the 
     for (let index = 0; index < 4; index++) {
       const controllerEnum = controllerSlots[index];
       if (controllerEnum === null) {
-        assert.equal(webSlots[index], 'NOT_IMPLEMENTED', page + ' K' + (index + 1) + ' must explicitly be NOT_IMPLEMENTED');
+        const explicit = uiControllerMap.unimplemented_page_knobs.find(
+          item => item.page === page && item.knob === index + 1
+        );
+        assert.ok(explicit, page + ' K' + (index + 1) + ' needs an explicit NOT_IMPLEMENTED disposition');
+        assert.equal(explicit.status, 'NOT_IMPLEMENTED');
+        assert.equal(explicit.webplayer_registry_id, webSlots[index],
+          page + ' K' + (index + 1) + ' unimplemented disposition must preserve the WebPlayer source binding');
+        assert.ok(uiRegistry.parameters.some(parameter => parameter.id === explicit.webplayer_registry_id),
+          page + ' K' + (index + 1) + ' WebPlayer source binding must resolve to registry');
       } else {
         assert.equal(parameterMap.get(controllerEnum), webSlots[index],
           page + ' K' + (index + 1) + ' controller/WebPlayer registry mismatch');
