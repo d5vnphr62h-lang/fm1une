@@ -81,4 +81,11 @@ unsigned fm1_midi_router_release_source_channel(Fm1MidiRouter*r,uint8_t s,uint8_
  return released;
 }
 unsigned fm1_midi_router_all_notes_off(Fm1MidiRouter*r){return fm1_midi_router_release_source_channel(r,FM1_MIDI_SOURCE_ALL,FM1_MIDI_CHANNEL_ALL);}
+int fm1_midi_router_disconnect_source(Fm1MidiRouter*r,uint8_t source,uint32_t ts){
+ if(!r||!valid_source(source))return 0;
+ memset(&r->parsers[source],0,sizeof(r->parsers[source]));
+ (void)fm1_midi_router_release_source_channel(r,source,FM1_MIDI_CHANNEL_ALL);
+ const Fm1MidiEvent event={ts,source,FM1_MIDI_EVENT_ALL_NOTES_OFF,FM1_MIDI_CHANNEL_ALL,0u,0u};
+ return fm1_midi_router_push(r,&event);
+}
 int fm1_midi_router_is_note_owned(const Fm1MidiRouter*r,uint8_t s,uint8_t ch,uint8_t n){if(!r||!valid_source(s)||ch>15u||n>127u)return 0;return(r->note_owners[s][ch][n>>3u]&(uint8_t)(1u<<(n&7u)))!=0u;}
