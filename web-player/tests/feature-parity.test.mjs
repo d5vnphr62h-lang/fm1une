@@ -154,6 +154,7 @@ test('portable controller parameter enum maps one-to-one to the pinned #78 regis
   const registryIds = new Set(uiRegistry.parameters.map(parameter => parameter.id));
   const map = new Map(uiControllerMap.controller_parameter_map.map(item => [item.controller_enum, item.registry_id]));
   assert.equal(enumIds.size, 20, 'controller enum count changed; review mapping explicitly');
+  assert.deepEqual([...enumIds.values()], Array.from({ length: 20 }, (_, index) => index + 1), 'controller enum numeric IDs must remain stable and contiguous');
   assert.equal(map.size, enumIds.size, 'every controller enum must have one mapping');
   assert.deepEqual([...map.keys()].sort(), [...enumIds.keys()].sort());
   for (const [controllerId, registryId] of map) {
