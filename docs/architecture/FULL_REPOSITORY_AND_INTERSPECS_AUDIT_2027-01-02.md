@@ -383,3 +383,17 @@ Exact-head PR workflows were queued/running at the time of this document update.
 The Interspecs PR #19 branch was updated to refresh the FM1UNE source review, lifecycle traceability, central catalogue and mapping-profile provenance. It now distinguishes current main from Draft PR #68/#70 candidates and records exact-head CI evidence separately. Current checked Interspecs PR #19 head: `5ebd172a7d0fd28139d6587c197ebec2791866b5`; validation run [#53229501643](https://github.com/d5vnphr62h-lang/fm1-interop-specs/actions/runs/53229501643) passed.
 
 No Interspecs SysEx protocol was adopted by FM Tune. The update is documentation/test-catalogue alignment only.
+
+
+### Parameter registry and MIDI CC reconciliation
+
+A second focused candidate was opened after source inspection found that the current `docs/MIDI_PROTOCOL.md` table did not match `web-player/app.js`:
+
+- **PR #78:** https://github.com/d5vnphr62h-lang/fm1une/pull/78
+- Head at this update: `ee0d1620071d2a386b037b17da2690dccecb0090`
+- Adds a source-derived, explicitly unapproved parameter registry candidate, corrects the MIDI protocol documentation and adds a Node test that checks registry CC IDs/values against the app's actual `CC` object.
+- Findings include CC 30 being EQ high-pass (not preset), CC 31–33 EQ, CC 34–37 sequencer, CC 27/28 active input/output level, CC 29 bidirectional bypass, local-only scale index 3, and humanize/vibrato having no active audible DSP effect.
+
+The new registry consistency test step passed in both WebPlayer CI workflow jobs; the full PR #78 workflows were still running at this update. No firmware control mapping or physical parameter ID is inferred.
+
+The Interspecs PR #19 branch was updated again to include a source-review note and catalogue entry `FM1UNE-PARAM-001`. Its current head is `b5191c240e2fe1c1b150b77c4d42422b729dc11a`; central validation run [#53230279130](https://github.com/d5vnphr62h-lang/fm1-interop-specs/actions/runs/53230279130) passed.
