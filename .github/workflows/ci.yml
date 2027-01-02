@@ -30,6 +30,8 @@ jobs:
           node --check web-player/live-voice-controller.mjs
           node --check web-player/worklet/fm1-media-processor.js
           node --check web-player/worklet/fm1-meter-fallback.js
+      - name: Validate source-derived MIDI parameter registry
+        run: node --test web-player/tests/parameter-registry.test.mjs
       - name: Install JSON Schema validator
         run: python -m pip install --disable-pip-version-check jsonschema==4.23.0
       - name: Validate preset banks against JSON Schema
