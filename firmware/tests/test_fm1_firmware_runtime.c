@@ -224,6 +224,63 @@ int main(void)
     assert(fm1_fw_runtime_apply_midi_event(&runtime, &midi) == 1);
     assert(runtime.midi_held_count == 0u && runtime.midi_target_note == -1);
 
+    /* End-to-end router -> runtime disconnect: release one transport source only. */
+    Fm1MidiRouter integrated_router;
+    fm1_midi_router_init(&integrated_router);
+    fm1_fw_runtime_init(&runtime, &c_major);
+    assert(fm1_midi_router_feed(&integrated_router, FM1_MIDI_SOURCE_USB, 0x90u, 100u) == 0);
+    assert(fm1_midi_router_feed(&integrated_router, FM1_MIDI_SOURCE_USB, 60u, 101u) == 0);
+    assert(fm1_midi_router_feed(&integrated_router, FM1_MIDI_SOURCE_USB, 100u, 102u) == 1);
+    Fm1MidiEvent routed;
+    assert(fm1_midi_router_pop(&integrated_router, &routed) == 1);
+    assert(fm1_fw_runtime_apply_midi_event(&runtime, &routed) == 1);
+    assert(fm1_midi_router_feed(&integrated_router, FM1_MIDI_SOURCE_BLE, 0x90u, 103u) == 0);
+    assert(fm1_midi_router_feed(&integrated_router, FM1_MIDI_SOURCE_BLE, 62u, 104u) == 0);
+    assert(fm1_midi_router_feed(&integrated_router, FM1_MIDI_SOURCE_BLE, 100u, 105u) == 1);
+    assert(fm1_midi_router_pop(&integrated_router, &routed) == 1);
+    assert(fm1_fw_runtime_apply_midi_event(&runtime, &routed) == 1);
+    assert(runtime.midi_held_count == 2u);
+    assert(fm1_midi_router_disconnect_source(&integrated_router, FM1_MIDI_SOURCE_USB, 200u) == 1);
+    assert(fm1_midi_router_pop(&integrated_router, &routed) == 1);
+    assert(routed.type == FM1_MIDI_EVENT_ALL_NOTES_OFF);
+    assert(routed.source == FM1_MIDI_SOURCE_USB && routed.channel == FM1_MIDI_CHANNEL_ALL);
+    assert(fm1_fw_runtime_apply_midi_event(&runtime, &routed) == 1);
+    assert(runtime.midi_held_count == 1u);
+    assert(runtime.midi_held_sources[0] == FM1_MIDI_SOURCE_BLE);
+    assert(fm1_midi_router_is_note_owned(&integrated_router, FM1_MIDI_SOURCE_BLE, 0u, 62u) == 1);
+    assert(fm1_midi_router_is_note_owned(&integrated_router, FM1_MIDI_SOURCE_USB, 0u, 60u) == 0);
+
+    /* Disconnect also clears partial running-status/parser state before reconnect. */
+    assert(fm1_midi_router_feed(&integrated_router, FM1_MIDI_SOURCE_USB, 0x90u, 210u) == 0);
+    assert(fm1_midi_router_feed(&integrated_router, FM1_MIDI_SOURCE_USB, 64u, 211u) == 0);
+    assert(fm1_midi_router_disconnect_source(&integrated_router, FM1_MIDI_SOURCE_USB, 212u) == 1);
+    assert(fm1_midi_router_pop(&integrated_router, &routed) == 1);
+    assert(fm1_fw_runtime_apply_midi_event(&runtime, &routed) == 1);
+    assert(fm1_midi_router_feed(&integrated_router, FM1_MIDI_SOURCE_USB, 100u, 213u) == 0);
+    assert(integrated_router.count == 0u);
+
+    /* Router queue overflow panic is consumed by the runtime as the same global resync. */
+    fm1_midi_router_init(&integrated_router);
+    fm1_fw_runtime_init(&runtime, &c_major);
+    Fm1MidiEvent owned = {0u, FM1_MIDI_SOURCE_USB, FM1_MIDI_EVENT_NOTE_ON, 0u, 65u, 100u};
+    assert(fm1_midi_router_note_on(&integrated_router, owned.source, owned.channel, owned.data1) == 1);
+    assert(fm1_fw_runtime_apply_midi_event(&runtime, &owned) == 1);
+    owned.source = FM1_MIDI_SOURCE_BLE;
+    owned.data1 = 66u;
+    assert(fm1_midi_router_note_on(&integrated_router, owned.source, owned.channel, owned.data1) == 1);
+    assert(fm1_fw_runtime_apply_midi_event(&runtime, &owned) == 1);
+    Fm1MidiEvent filler = {0u, FM1_MIDI_SOURCE_USB, FM1_MIDI_EVENT_CONTROL_CHANGE, 0u, 1u, 2u};
+    for (unsigned i = 0u; i < FM1_MIDI_QUEUE_CAPACITY; ++i) {
+        assert(fm1_midi_router_push(&integrated_router, &filler) == 1);
+    }
+    assert(fm1_midi_router_push(&integrated_router, &filler) == 0);
+    assert(fm1_midi_router_pop(&integrated_router, &routed) == 1);
+    assert(routed.type == FM1_MIDI_EVENT_ALL_NOTES_OFF && routed.source == FM1_MIDI_SOURCE_ALL);
+    assert(fm1_fw_runtime_apply_midi_event(&runtime, &routed) == 1);
+    assert(runtime.midi_held_count == 0u && runtime.midi_target_note == -1);
+    assert(fm1_midi_router_is_note_owned(&integrated_router, FM1_MIDI_SOURCE_USB, 0u, 65u) == 0);
+    assert(fm1_midi_router_is_note_owned(&integrated_router, FM1_MIDI_SOURCE_BLE, 0u, 66u) == 0);
+
     /* Pitch-profile CC controls and range gate are part of the portable runtime. */
     Fm1PitchProfileConfig profile;
     fm1_pitch_profile_defaults(&profile);
