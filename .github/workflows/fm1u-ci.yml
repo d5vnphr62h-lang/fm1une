@@ -23,6 +23,9 @@ jobs:
         run: node --check web-player/app.js
       - name: Check AudioWorklet syntax
         run: node --check web-player/worklet/fm1-media-processor.js
+      - name: Validate source-derived MIDI parameter registry
+        run: node --test web-player/tests/parameter-registry.test.mjs
+
       - name: Install Emscripten
         run: |
           sudo apt-get update
