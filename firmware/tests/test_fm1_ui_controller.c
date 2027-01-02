@@ -82,6 +82,28 @@ int main(void){
  assert(a.kind==FM1_UI_ACTION_SHOW_UNAVAILABLE);
  assert(c.state.select_context==FM1_UI_SELECT_PARAMETER_FOCUS);
 
+ /* The 16 FX/ECHO/MIDI/ARP C slots are intentionally unbound and unavailable. */
+ assert(pages[0].knobs[0]==FM1_UI_PARAM_INPUT_GAIN);
+ assert(pages[0].knobs[1]==FM1_UI_PARAM_OUTPUT_LEVEL);
+ assert(pages[0].knobs[2]==FM1_UI_PARAM_RETUNE);
+ assert(pages[0].knobs[3]==FM1_UI_PARAM_FLEX);
+ assert(pages[2].knobs[0]==FM1_UI_PARAM_INPUT_GAIN);
+ assert(pages[2].knobs[1]==FM1_UI_PARAM_OUTPUT_LEVEL);
+ assert(pages[2].knobs[2]==N&&pages[2].knobs[3]==N);
+ const uint8_t unimplemented_pages[]={FM1_UI_PAGE_FX,FM1_UI_PAGE_ECHO,FM1_UI_PAGE_MIDI,FM1_UI_PAGE_ARP};
+ for(unsigned p=0u;p<sizeof(unimplemented_pages)/sizeof(unimplemented_pages[0]);p++){
+  assert(send_event(&c,&seq,gen,FM1_UI_EVENT_PAGE_ACTIVATE,unimplemented_pages[p],0u,0,0,&a));
+  for(unsigned k=0u;k<FM1_UI_KNOB_COUNT;k++){
+   if(k>0u)assert(send_event(&c,&seq,gen,FM1_UI_EVENT_SELECT_ROTATE,0u,0u,1,0,&a));
+   assert(c.state.focused_knob==k);
+   assert(send_event(&c,&seq,gen,FM1_UI_EVENT_SELECT_PRESS,0u,0u,0,0,&a));
+   assert(a.kind==FM1_UI_ACTION_SHOW_UNAVAILABLE);
+   assert(c.state.select_context==FM1_UI_SELECT_PARAMETER_FOCUS);
+  }
+ }
+ c.state.focused_knob=0u;
+ assert(send_event(&c,&seq,gen,FM1_UI_EVENT_PAGE_ACTIVATE,FM1_UI_PAGE_HOME,0u,0,0,&a));
+
  /* Dirty preset load requires explicit confirmation; cancel preserves dirty state. */
  assert(send_event(&c,&seq,gen,FM1_UI_EVENT_PRESETS_PRESS,0u,0u,0,0,&a));
  assert(c.state.overlay==FM1_UI_OVERLAY_PRESETS&&c.state.list_cursor==c.state.selected_preset);
