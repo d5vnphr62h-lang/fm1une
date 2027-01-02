@@ -1,0 +1,113 @@
+{
+  "schema_version": "0.1.0-draft",
+  "status": "test-only-controller-to-registry-id-map; not an approved firmware or physical panel mapping",
+  "registry_path": "schemas/fm1une-parameter-registry-candidate-2027-01-02.json",
+  "registry_source_commit": "ee0d1620071d2a386b037b17da2690dccecb0090",
+  "controller_source_commit": "9b67f28647092b6826f9208fe1ba927671d0cb47",
+  "page_binding_source": "firmware/tests/test_fm1_ui_controller.c",
+  "webplayer_page_binding_source": "web-player/app.js",
+  "controller_parameter_map": [
+    {
+      "controller_enum": "ROOT",
+      "registry_id": "root"
+    },
+    {
+      "controller_enum": "SCALE",
+      "registry_id": "scale"
+    },
+    {
+      "controller_enum": "RETUNE",
+      "registry_id": "retune"
+    },
+    {
+      "controller_enum": "FLEX",
+      "registry_id": "flex"
+    },
+    {
+      "controller_enum": "HUMANIZE",
+      "registry_id": "humanize"
+    },
+    {
+      "controller_enum": "VIBRATO",
+      "registry_id": "vibrato"
+    },
+    {
+      "controller_enum": "INPUT_GAIN",
+      "registry_id": "inputGain"
+    },
+    {
+      "controller_enum": "OUTPUT_LEVEL",
+      "registry_id": "outputLevel"
+    },
+    {
+      "controller_enum": "GATE_THRESHOLD",
+      "registry_id": "gateThreshold"
+    },
+    {
+      "controller_enum": "COMP_THRESHOLD",
+      "registry_id": "compThreshold"
+    },
+    {
+      "controller_enum": "COMP_RATIO",
+      "registry_id": "compRatio"
+    },
+    {
+      "controller_enum": "COMP_MAKEUP",
+      "registry_id": "compMakeup"
+    },
+    {
+      "controller_enum": "EQ_HIGHPASS",
+      "registry_id": "eqHighpass"
+    },
+    {
+      "controller_enum": "EQ_LOWMID",
+      "registry_id": "eqLowMid"
+    },
+    {
+      "controller_enum": "EQ_PRESENCE",
+      "registry_id": "eqPresence"
+    },
+    {
+      "controller_enum": "EQ_AIR",
+      "registry_id": "eqAir"
+    },
+    {
+      "controller_enum": "SEQ_BPM",
+      "registry_id": "seqBpm"
+    },
+    {
+      "controller_enum": "SEQ_SWING",
+      "registry_id": "seqSwing"
+    },
+    {
+      "controller_enum": "SEQ_LENGTH",
+      "registry_id": "seqLength"
+    },
+    {
+      "controller_enum": "SEQ_LOOP",
+      "registry_id": "seqLoop"
+    }
+  ],
+  "notes": [
+    "The C controller enum remains a private numeric API; this file supplies the explicit symbolic bridge to the unapproved #78 candidate registry.",
+    "Page/knob parity is a portable UI contract test against the current WebPlayer table, not a physical FM-1 panel mapping.",
+    "Registry candidate status, firmware availability claims and MIDI assignments remain unapproved; this mapping does not promote them.",
+    "The WebPlayer repeats INPUT K1/K2 at K3/K4. The C controller currently rejects duplicate parameter IDs within a page, so INPUT K3/K4 are explicitly NOT_IMPLEMENTED in the portable controller rather than changing runtime validation in this docs/tests-only task."
+  ],
+  "unimplemented_page_knobs": [
+    {
+      "page": "INPUT",
+      "knob": 3,
+      "webplayer_registry_id": "inputGain",
+      "status": "NOT_IMPLEMENTED",
+      "reason": "The portable C registry rejects duplicate parameter IDs within one page; INPUT K1 already binds inputGain."
+    },
+    {
+      "page": "INPUT",
+      "knob": 4,
+      "webplayer_registry_id": "outputLevel",
+      "status": "NOT_IMPLEMENTED",
+      "reason": "The portable C registry rejects duplicate parameter IDs within one page; INPUT K2 already binds outputLevel."
+    }
+  ]
+}
