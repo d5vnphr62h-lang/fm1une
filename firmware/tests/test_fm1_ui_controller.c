@@ -32,11 +32,11 @@ static const Fm1UiPageDescriptor pages[] = {
  {FM1_UI_PAGE_INPUT,{FM1_UI_PARAM_INPUT_GAIN,FM1_UI_PARAM_OUTPUT_LEVEL,N,N}},
  {FM1_UI_PAGE_ENV,{FM1_UI_PARAM_GATE_THRESHOLD,FM1_UI_PARAM_COMP_THRESHOLD,FM1_UI_PARAM_COMP_RATIO,FM1_UI_PARAM_COMP_MAKEUP}},
  {FM1_UI_PAGE_EQ,{FM1_UI_PARAM_EQ_HIGHPASS,FM1_UI_PARAM_EQ_LOWMID,FM1_UI_PARAM_EQ_PRESENCE,FM1_UI_PARAM_EQ_AIR}},
- {FM1_UI_PAGE_FX,{FM1_UI_PARAM_OUTPUT_LEVEL,FM1_UI_PARAM_RETUNE,FM1_UI_PARAM_VIBRATO,FM1_UI_PARAM_HUMANIZE}},
- {FM1_UI_PAGE_ECHO,{FM1_UI_PARAM_OUTPUT_LEVEL,FM1_UI_PARAM_VIBRATO,FM1_UI_PARAM_HUMANIZE,FM1_UI_PARAM_RETUNE}},
+ {FM1_UI_PAGE_FX,{N,N,N,N}},
+ {FM1_UI_PAGE_ECHO,{N,N,N,N}},
  {FM1_UI_PAGE_SCALE,{FM1_UI_PARAM_ROOT,FM1_UI_PARAM_SCALE,FM1_UI_PARAM_RETUNE,FM1_UI_PARAM_FLEX}},
- {FM1_UI_PAGE_MIDI,{FM1_UI_PARAM_INPUT_GAIN,FM1_UI_PARAM_OUTPUT_LEVEL,FM1_UI_PARAM_RETUNE,FM1_UI_PARAM_VIBRATO}},
- {FM1_UI_PAGE_ARP,{FM1_UI_PARAM_RETUNE,FM1_UI_PARAM_FLEX,FM1_UI_PARAM_HUMANIZE,FM1_UI_PARAM_VIBRATO}},
+ {FM1_UI_PAGE_MIDI,{N,N,N,N}},
+ {FM1_UI_PAGE_ARP,{N,N,N,N}},
  {FM1_UI_PAGE_SEQ,{FM1_UI_PARAM_SEQ_BPM,FM1_UI_PARAM_SEQ_SWING,FM1_UI_PARAM_SEQ_LENGTH,FM1_UI_PARAM_SEQ_LOOP}}
 };
 static const Fm1UiRegistry registry={pages,11u,params,20u,1u,1u,1u,1u,0u,3u};
@@ -81,6 +81,27 @@ int main(void){
  assert(send_event(&c,&seq,gen,FM1_UI_EVENT_SELECT_PRESS,0u,0u,0,0,&a));
  assert(a.kind==FM1_UI_ACTION_SHOW_UNAVAILABLE);
  assert(c.state.select_context==FM1_UI_SELECT_PARAMETER_FOCUS);
+
+ /* The 16 FX/ECHO/MIDI/ARP C slots are intentionally unbound and unavailable. */
+ assert(pages[0].knobs[0]==FM1_UI_PARAM_INPUT_GAIN);
+ assert(pages[0].knobs[1]==FM1_UI_PARAM_OUTPUT_LEVEL);
+ assert(pages[0].knobs[2]==FM1_UI_PARAM_RETUNE);
+ assert(pages[0].knobs[3]==FM1_UI_PARAM_FLEX);
+ assert(pages[2].knobs[0]==FM1_UI_PARAM_INPUT_GAIN);
+ assert(pages[2].knobs[1]==FM1_UI_PARAM_OUTPUT_LEVEL);
+ assert(pages[2].knobs[2]==N&&pages[2].knobs[3]==N);
+ const uint8_t unimplemented_pages[]={FM1_UI_PAGE_FX,FM1_UI_PAGE_ECHO,FM1_UI_PAGE_MIDI,FM1_UI_PAGE_ARP};
+ for(unsigned p=0u;p<sizeof(unimplemented_pages)/sizeof(unimplemented_pages[0]);p++){
+  assert(send_event(&c,&seq,gen,FM1_UI_EVENT_PAGE_ACTIVATE,unimplemented_pages[p],0u,0,0,&a));
+  for(unsigned k=0u;k<FM1_UI_KNOB_COUNT;k++){
+   if(k>0u)assert(send_event(&c,&seq,gen,FM1_UI_EVENT_SELECT_ROTATE,0u,0u,1,0,&a));
+   assert(c.state.focused_knob==k);
+   assert(send_event(&c,&seq,gen,FM1_UI_EVENT_SELECT_PRESS,0u,0u,0,0,&a));
+   assert(a.kind==FM1_UI_ACTION_SHOW_UNAVAILABLE);
+   assert(c.state.select_context==FM1_UI_SELECT_PARAMETER_FOCUS);
+  }
+ }
+ assert(send_event(&c,&seq,gen,FM1_UI_EVENT_PAGE_ACTIVATE,FM1_UI_PAGE_HOME,0u,0,0,&a));
 
  /* Dirty preset load requires explicit confirmation; cancel preserves dirty state. */
  assert(send_event(&c,&seq,gen,FM1_UI_EVENT_PRESETS_PRESS,0u,0u,0,0,&a));
