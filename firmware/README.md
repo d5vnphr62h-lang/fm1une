@@ -9,6 +9,12 @@
 - `make test` compiles and tests the adapter with strict C11 warnings.
 - The WebPlayer uses the shared WASM core for scale quantization, pitch-ratio retune, voiced-confidence hysteresis/octave-jump guarding, dual-head pitch shifting, input dynamics, four-band EQ and sequence timing/advance. The F0 estimator itself remains browser-only. Both targets implement sequence tie/rest behavior; FX punch markers remain metadata. The F0 estimator, output gain/peak ceiling and character effects remain web-only; see [feature parity matrix](../docs/FEATURE_PARITY.md).
 
+## Portable MIDI router candidate
+
+The Draft MIDI router candidate provides a bounded 64-event parser/router with running status, interleaved realtime handling, source/channel/note ownership, CC120/123 release and overflow panic. Its source classes are USB, BLE and LOCAL; they are not physical endpoint IDs. The router is single-owner/single-thread confined: callers must serialize feed, push, pop, disconnect and ownership operations. It is not currently a lock-free ISR/SPSC queue.
+
+The disconnect API must reset that source's partial parser state, clear its router ownership and enqueue a source-wide `ALL_NOTES_OFF` event so the firmware runtime releases its held-note state too. Queue overflow emits a global panic event. Host integration tests cover the router-to-runtime disconnect and overflow transitions; this remains portable host evidence, not target concurrency or physical MIDI validation.
+
 The pitch shifter uses a fixed 4096-float buffer (16 KiB) and currently supports 8–88 kHz and pitch ratios from 0.25 to 4.0. This is a declared portable-core memory/sample-rate budget, not evidence that the code fits or runs on the FM-1 MCU; the actual device RAM budget must be measured.
 
 ## Objective
