@@ -1,0 +1,43 @@
+name: Temporary PR81 exact-HEAD validation
+
+on:
+  push:
+    branches:
+      - ci/temp-pr81-exact-head-validation-2027-01-02
+
+permissions:
+  contents: read
+
+jobs:
+  exact-head-c-host-parity:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout requested source SHA
+        uses: actions/checkout@v4
+        with:
+          ref: 881918fbd785c8b0263506fd28c2496dbce8fa72
+          fetch-depth: 1
+
+      - name: Verify exact source SHA
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          expected="881918fbd785c8b0263506fd28c2496dbce8fa72"
+          printf 'TESTED_SOURCE_SHA=%s\n' "$actual"
+          test "$actual" = "$expected"
+
+      - name: Report toolchain
+        run: |
+          cc --version
+          make --version
+          node --version
+
+      - name: Run complete native C host test suite
+        run: make clean test
+
+      - name: Check WebPlayer syntax
+        run: node --check web-player/app.js
+
+      - name: Run feature parity contract
+        run: node --test web-player/tests/feature-parity.test.mjs
