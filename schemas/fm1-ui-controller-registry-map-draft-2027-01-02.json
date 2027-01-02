@@ -91,6 +91,23 @@
   "notes": [
     "The C controller enum remains a private numeric API; this file supplies the explicit symbolic bridge to the unapproved #78 candidate registry.",
     "Page/knob parity is a portable UI contract test against the current WebPlayer table, not a physical FM-1 panel mapping.",
-    "Registry candidate status, firmware availability claims and MIDI assignments remain unapproved; this mapping does not promote them."
+    "Registry candidate status, firmware availability claims and MIDI assignments remain unapproved; this mapping does not promote them.",
+    "The WebPlayer repeats INPUT K1/K2 at K3/K4. The C controller currently rejects duplicate parameter IDs within a page, so INPUT K3/K4 are explicitly NOT_IMPLEMENTED in the portable controller rather than changing runtime validation in this docs/tests-only task."
+  ],
+  "unimplemented_page_knobs": [
+    {
+      "page": "INPUT",
+      "knob": 3,
+      "webplayer_registry_id": "inputGain",
+      "status": "NOT_IMPLEMENTED",
+      "reason": "The portable C registry rejects duplicate parameter IDs within one page; INPUT K1 already binds inputGain."
+    },
+    {
+      "page": "INPUT",
+      "knob": 4,
+      "webplayer_registry_id": "outputLevel",
+      "status": "NOT_IMPLEMENTED",
+      "reason": "The portable C registry rejects duplicate parameter IDs within one page; INPUT K2 already binds outputLevel."
+    }
   ]
 }
