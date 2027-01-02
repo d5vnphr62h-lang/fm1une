@@ -21,6 +21,8 @@ typedef struct {
  uint8_t note_owners[FM1_MIDI_SOURCE_COUNT][FM1_MIDI_CHANNEL_COUNT][FM1_MIDI_NOTE_COUNT / 8u];
  Fm1MidiParser parsers[FM1_MIDI_SOURCE_COUNT];
 } Fm1MidiRouter;
+/* Router state is single-owner/single-thread confined. Serialize feed, push, pop,
+ * disconnect and ownership calls; this API is not an SPSC or ISR-safe queue. */
 void fm1_midi_router_init(Fm1MidiRouter *router);
 int fm1_midi_router_feed(Fm1MidiRouter *router,uint8_t source,uint8_t byte,uint32_t timestamp_us);
 int fm1_midi_router_push(Fm1MidiRouter *router,const Fm1MidiEvent *event);
@@ -28,6 +30,9 @@ int fm1_midi_router_pop(Fm1MidiRouter *router,Fm1MidiEvent *out_event);
 int fm1_midi_router_note_on(Fm1MidiRouter *router,uint8_t source,uint8_t channel,uint8_t note);
 int fm1_midi_router_note_off(Fm1MidiRouter *router,uint8_t source,uint8_t channel,uint8_t note);
 unsigned fm1_midi_router_release_source_channel(Fm1MidiRouter *router,uint8_t source,uint8_t channel);
+/* Reset one source parser, clear its ownership and enqueue a source-wide
+ * ALL_NOTES_OFF event for the firmware runtime. Returns 1 if queued. */
+int fm1_midi_router_disconnect_source(Fm1MidiRouter *router,uint8_t source,uint32_t timestamp_us);
 unsigned fm1_midi_router_all_notes_off(Fm1MidiRouter *router);
 int fm1_midi_router_is_note_owned(const Fm1MidiRouter *router,uint8_t source,uint8_t channel,uint8_t note);
 #ifdef __cplusplus
