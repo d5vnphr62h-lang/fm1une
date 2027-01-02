@@ -101,7 +101,6 @@ int main(void){
    assert(c.state.select_context==FM1_UI_SELECT_PARAMETER_FOCUS);
   }
  }
- c.state.focused_knob=0u;
  assert(send_event(&c,&seq,gen,FM1_UI_EVENT_PAGE_ACTIVATE,FM1_UI_PAGE_HOME,0u,0,0,&a));
 
  /* Dirty preset load requires explicit confirmation; cancel preserves dirty state. */
