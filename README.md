@@ -51,3 +51,12 @@ See the [feature parity matrix](docs/FEATURE_PARITY.md), [shared DSP parity desi
 
 - [iOS Safari diagnostic console](docs/IOS_DIAGNOSTICS.md)
 - [Preset bank audit](docs/PRESET_BANK_AUDIT.md)
+
+
+## Control Room communication
+
+This repository is a **project** coordinated by the private [Moog Control Room](https://github.com/d5vnphr62h-lang/control-room). The workstreams within this project are treated as **workshops**.
+
+All material workshop handoffs, status reports, audit results, blockers, and owner-decision requests must be posted directly to the [Control Room central intake and decision log — issue #2](https://github.com/d5vnphr62h-lang/control-room/issues/2). Include this project's PR/issue URL and exact evidence (branch, full HEAD SHA, tested SHA, CI run/job URLs, result, and remaining gaps). Do not send new reports to the archived [moog55 issue #245](https://github.com/d5vnphr62h-lang/moog55/issues/245).
+
+Keep technical code discussion and review comments in this project's PRs/issues when needed, but mirror each material handoff to central issue #2. The Control Room will respond in the relevant project workshop when a technical reply is required and record the disposition centrally. See the [Project Communication Protocol](https://github.com/d5vnphr62h-lang/control-room/blob/main/docs/PROJECT_COMMUNICATION_PROTOCOL.md).
