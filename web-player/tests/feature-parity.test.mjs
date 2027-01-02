@@ -117,16 +117,16 @@ const uiRegistry = JSON.parse(read('schemas/fm1une-parameter-registry-candidate-
 const uiControllerMap = JSON.parse(read('schemas/fm1-ui-controller-registry-map-draft-2027-01-02.json'));
 
 function parseControllerParameterIds(source) {
-  const block = source.match(/typedef enum \\{([\\s\\S]*?)\\} Fm1UiParameterId;/);
+  const block = source.match(/typedef enum \{([\s\S]*?)\} Fm1UiParameterId;/);
   assert.ok(block, 'portable controller parameter enum must exist');
-  return new Map([...block[1].matchAll(/FM1_UI_PARAM_([A-Z0-9_]+)\\s*=\\s*(\\d+)/g)]
+  return new Map([...block[1].matchAll(/FM1_UI_PARAM_([A-Z0-9_]+)\s*=\s*(\d+)/g)]
     .map(([, name, value]) => [name, Number(value)]));
 }
 
 function parseControllerPageKnobs(source) {
-  const block = source.match(/static const Fm1UiPageDescriptor pages\\[\\] = \\{([\\s\\S]*?)\\n\\};/);
+  const block = source.match(/static const Fm1UiPageDescriptor pages\[\] = \{([\s\S]*?)\n\};/);
   assert.ok(block, 'C controller page/knob fixture must exist');
-  return new Map([...block[1].matchAll(/\\{FM1_UI_PAGE_([A-Z0-9_]+),\\{([^}]+)\\}\\}/g)].map(([, page, slots]) => [
+  return new Map([...block[1].matchAll(/\{FM1_UI_PAGE_([A-Z0-9_]+),\{([^}]+)\}\}/g)].map(([, page, slots]) => [
     page,
     [...slots.split(',').map(value => value.trim()).map(value => {
       if (value === 'N') return null;
@@ -138,9 +138,9 @@ function parseControllerPageKnobs(source) {
 }
 
 function parseWebPlayerPageKnobs(source) {
-  const block = source.match(/const PAGE_KNOBS = \\{([\\s\\S]*?)\\n\\};/);
+  const block = source.match(/const PAGE_KNOBS = \{([\s\S]*?)\n\};/);
   assert.ok(block, 'WebPlayer PAGE_KNOBS table must exist');
-  return new Map([...block[1].matchAll(/^\\s*([A-Z0-9_]+):\\[([^\\]]*)\\],?$/gm)].map(([, page, slots]) => [
+  return new Map([...block[1].matchAll(/^\s*([A-Z0-9_]+):\[([^\]]*)\],?$/gm)].map(([, page, slots]) => [
     page,
     [...slots.matchAll(/'([^']+)'/g)].map(([, id]) => id)
   ]));
