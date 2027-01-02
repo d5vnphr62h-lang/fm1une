@@ -109,3 +109,88 @@ test('retune milliseconds are converted using the shared C pitch-slew curve', ()
   assert.equal(retuneFromMilliseconds(25), 39);
   assert.ok(FACTORY_PRESETS.slice(0, 8).every((preset) => Array.isArray(preset.limitations)));
 });
+
+
+const uiControllerHeader = read('firmware/portable/fm1_ui_controller.h');
+const uiControllerTests = read('firmware/tests/test_fm1_ui_controller.c');
+const uiRegistry = JSON.parse(read('schemas/fm1une-parameter-registry-candidate-2027-01-02.json'));
+const uiControllerMap = JSON.parse(read('schemas/fm1-ui-controller-registry-map-draft-2027-01-02.json'));
+
+function parseControllerParameterIds(source) {
+  const block = source.match(/typedef enum \\{([\\s\\S]*?)\\} Fm1UiParameterId;/);
+  assert.ok(block, 'portable controller parameter enum must exist');
+  return new Map([...block[1].matchAll(/FM1_UI_PARAM_([A-Z0-9_]+)\\s*=\\s*(\\d+)/g)]
+    .map(([, name, value]) => [name, Number(value)]));
+}
+
+function parseControllerPageKnobs(source) {
+  const block = source.match(/static const Fm1UiPageDescriptor pages\\[\\] = \\{([\\s\\S]*?)\\n\\};/);
+  assert.ok(block, 'C controller page/knob fixture must exist');
+  return new Map([...block[1].matchAll(/\\{FM1_UI_PAGE_([A-Z0-9_]+),\\{([^}]+)\\}\\}/g)].map(([, page, slots]) => [
+    page,
+    [...slots.split(',').map(value => value.trim()).map(value => {
+      if (value === 'N') return null;
+      const match = value.match(/^FM1_UI_PARAM_([A-Z0-9_]+)$/);
+      assert.ok(match, 'unknown C page binding: ' + value);
+      return match[1];
+    })]
+  ]));
+}
+
+function parseWebPlayerPageKnobs(source) {
+  const block = source.match(/const PAGE_KNOBS = \\{([\\s\\S]*?)\\n\\};/);
+  assert.ok(block, 'WebPlayer PAGE_KNOBS table must exist');
+  return new Map([...block[1].matchAll(/^\\s*([A-Z0-9_]+):\\[([^\\]]*)\\],?$/gm)].map(([, page, slots]) => [
+    page,
+    [...slots.matchAll(/'([^']+)'/g)].map(([, id]) => id)
+  ]));
+}
+
+test('portable controller parameter enum maps one-to-one to the pinned #78 registry candidate', () => {
+  assert.equal(uiRegistry.registry_version, '0.1.0-draft');
+  assert.equal(uiRegistry.status, 'source-derived-candidate-not-owner-approved');
+  assert.equal(uiControllerMap.registry_source_commit, 'ee0d1620071d2a386b037b17da2690dccecb0090');
+  const enumIds = parseControllerParameterIds(uiControllerHeader);
+  const registryIds = new Set(uiRegistry.parameters.map(parameter => parameter.id));
+  const map = new Map(uiControllerMap.controller_parameter_map.map(item => [item.controller_enum, item.registry_id]));
+  assert.equal(enumIds.size, 20, 'controller enum count changed; review mapping explicitly');
+  assert.equal(map.size, enumIds.size, 'every controller enum must have one mapping');
+  assert.deepEqual([...map.keys()].sort(), [...enumIds.keys()].sort());
+  for (const [controllerId, registryId] of map) {
+    assert.ok(enumIds.has(controllerId), 'unknown controller enum ' + controllerId);
+    assert.ok(registryIds.has(registryId), 'registry ID does not exist: ' + registryId);
+  }
+  assert.equal(new Set(map.values()).size, map.size, 'registry IDs must not be multiply claimed');
+});
+
+test('all 11 controller page/knob slots match WebPlayer and resolve through the registry map', () => {
+  const controllerPages = parseControllerPageKnobs(uiControllerTests);
+  const webPages = parseWebPlayerPageKnobs(app);
+  const parameterMap = new Map(uiControllerMap.controller_parameter_map.map(item => [item.controller_enum, item.registry_id]));
+  assert.equal(controllerPages.size, 11);
+  assert.deepEqual([...controllerPages.keys()], [...webPages.keys()]);
+  for (const [page, controllerSlots] of controllerPages) {
+    const webSlots = webPages.get(page);
+    assert.equal(controllerSlots.length, 4, page + ' must have four controller knob slots');
+    assert.equal(webSlots.length, 4, page + ' must have four WebPlayer knob slots');
+    for (let index = 0; index < 4; index++) {
+      const controllerEnum = controllerSlots[index];
+      if (controllerEnum === null) {
+        assert.equal(webSlots[index], 'NOT_IMPLEMENTED', page + ' K' + (index + 1) + ' must explicitly be NOT_IMPLEMENTED');
+      } else {
+        assert.equal(parameterMap.get(controllerEnum), webSlots[index],
+          page + ' K' + (index + 1) + ' controller/WebPlayer registry mismatch');
+        assert.ok(uiRegistry.parameters.some(parameter => parameter.id === parameterMap.get(controllerEnum)),
+          page + ' K' + (index + 1) + ' does not resolve to a registry entry');
+      }
+    }
+  }
+});
+
+test('portable controller tests cover stale token, stale sequence, reconnect generation and musical-key isolation', () => {
+  assert.match(uiControllerTests, /token\+1u/);
+  assert.match(uiControllerTests, /stale\.sequence=seq-1u/);
+  assert.match(uiControllerTests, /gen\+1u/);
+  assert.match(uiControllerTests, /FM1_UI_EVENT_MUSICAL_KEY/);
+  assert.match(uiControllerTests, /a\.kind==FM1_UI_ACTION_NONE/);
+});
