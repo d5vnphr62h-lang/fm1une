@@ -265,11 +265,11 @@ The Interspecs measurement plan itself says that its profiles are proposals and 
 
 ## 7. Interspecs PR #19 — important current alignment issue
 
-Interspecs PR #19 is open/Draft and based on the PR #18 standard MIDI host compatibility branch. Its current head is `cc557b87e349970f33017159a24d79d98c337637`; its central validation workflow run #53227622643 passed.
+Interspecs PR #19 is open/Draft and based on the PR #18 standard MIDI host compatibility branch. Its current checked head is `7e246a3a5184208a0d855c71931ef412072f2b07`; central validation workflow run [#53227782132](https://github.com/d5vnphr62h-lang/fm1-interop-specs/actions/runs/53227782132) passed.
 
 The branch adds a substantial central test inventory/catalogue, evidence and mapping schemas, synthetic mapping replay, adapter lifecycle fixtures, project source reviews and a WebPlayer-first shared-core architecture study. The architecture recommendation is aligned with FM Tune: shared platform/control/validation foundations, with project-specific portable DSP cores. It does not claim that a common HAL or merged engine already exists.
 
-**Staleness found:** the Interspecs FM1UNE MIDI source review and mapping profile still cite the older FM1UNE source snapshot `796fe6083d746f2aca02d141c886bba8e4957194`. The current FM1UNE main baseline is `5234384030888fe8ec7c127a6da5972d382341a0`. The central catalogue still classifies FM1UNE MIDI as DOCUMENTED-ONLY and says no dedicated MIDI adapter tests were found in the inspected tree. That is accurate for current main, but incomplete for the newer unmerged PR #68/#70 candidates, which now contain bridge/router tests and have exact-head CI evidence.
+**Staleness found:** the Interspecs FM1UNE MIDI source review and mapping profile still cite the older FM1UNE source snapshot `796fe6083d746f2aca02d141c886bba8e4957194`. The current FM1UNE main baseline is `5234384030888fe8ec7c127a6da5972d382341a0`. The central catalogue still classifies FM1UNE MIDI on main as DOCUMENTED-ONLY and says no dedicated MIDI adapter tests are integrated in the inspected tree. That is accurate for current main, but incomplete for the newer unmerged PR #68/#70 candidates, which contain bridge/router tests and exact-head CI evidence. The source review also needs to distinguish the C firmware router's USB/BLE/LOCAL source-class identity from the JS router's concrete port identity, and to require an end-to-end disconnect/overflow release test.
 
 **Required Interspecs follow-up:** update its FM1UNE source review and evidence register to distinguish:
 1. current main: documented prototype, no dedicated MIDI adapter test suite;
