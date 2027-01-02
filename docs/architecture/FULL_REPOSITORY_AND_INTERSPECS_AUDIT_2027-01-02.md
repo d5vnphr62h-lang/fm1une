@@ -361,3 +361,25 @@ FM Tune remains the authority for its own DSP, WebPlayer, MIDI mapping, preset a
 - Interspecs FM1UNE MIDI source review: `docs/fm1une-midi-adapter-source-review.md` (current PR #19 branch; source snapshot needs refresh)
 - Interspecs central catalogue: `test-vectors/central-test-catalogue.json`
 - Interspecs mapping/evidence register: `test-vectors/mapping-profiles.json`, `test-vectors/evidence-register.json`
+
+
+## 12. Follow-up execution — 2027-01-02
+
+### Consolidated MIDI candidate
+
+The source-level review of PR #70 identified two integration concerns: disconnect cleanup needed an explicit event path from the portable router into the firmware runtime, and queue producer/consumer ownership was not documented. A follow-up candidate was created:
+
+- **PR #77:** https://github.com/d5vnphr62h-lang/fm1une/pull/77
+- Branch: `fix/midi-router-disconnect-resync-2027-01-02`
+- Current head at this update: `d6187db9481a4584629780b17a5e237f03459dbb`
+- Base: `main`; it consolidates the #68/#70 stack and the new disconnect/resync changes into one review candidate.
+
+Changes include a source disconnect API that resets partial parser state, clears router ownership and enqueues a source-wide runtime release event; an explicit single-owner/single-thread contract; and end-to-end portable C tests for disconnect, parser reset and overflow panic propagation. The USB/BLE/LOCAL source-class limitation remains open; this follow-up does not invent physical endpoint identities.
+
+Exact-head PR workflows were queued/running at the time of this document update. No result is claimed yet. Prior #68/#70 passes remain evidence for their older exact heads only.
+
+### Interspecs synchronization
+
+The Interspecs PR #19 branch was updated to refresh the FM1UNE source review, lifecycle traceability, central catalogue and mapping-profile provenance. It now distinguishes current main from Draft PR #68/#70 candidates and records exact-head CI evidence separately. Current checked Interspecs PR #19 head: `5ebd172a7d0fd28139d6587c197ebec2791866b5`; validation run [#53229501643](https://github.com/d5vnphr62h-lang/fm1-interop-specs/actions/runs/53229501643) passed.
+
+No Interspecs SysEx protocol was adopted by FM Tune. The update is documentation/test-catalogue alignment only.
