@@ -1,0 +1,560 @@
+{
+  "registry_version": "0.1.0-draft",
+  "status": "source-derived-candidate-not-owner-approved",
+  "source_repository": "d5vnphr62h-lang/fm1une",
+  "source_commit": "5234384030888fe8ec7c127a6da5972d382341a0",
+  "midi_profile": {
+    "channel": 1,
+    "sysex": false,
+    "cc_map": "app.js CC object; project proposal only; not stock FM-1 mapping",
+    "scale_midi_range": {
+      "min": 0,
+      "max": 2
+    },
+    "cc_26": "not implemented",
+    "port_selection_on_main": "all inputs, first output"
+  },
+  "parameters": [
+    {
+      "id": "root",
+      "type": "pitch-class",
+      "raw_range": {
+        "min": 0,
+        "max": 11
+      },
+      "default": 0,
+      "conversion": "MIDI pitch class 0..11",
+      "webplayer": "shared C quantizer; WebPlayer sends/receives CC 20",
+      "firmware": "primitive-present; firmware control binding unverified",
+      "midi_cc": 20,
+      "persistence": "factory and browser user preset",
+      "source_paths": [
+        "web-player/app.js",
+        "web-player/worklet/fm1-media-processor.js",
+        "dsp-core/src/fm1_dynamics.c",
+        "dsp-core/src/fm1_eq.c",
+        "dsp-core/src/fm1_pitch.c",
+        "dsp-core/src/fm1_sequence.c"
+      ]
+    },
+    {
+      "id": "scale",
+      "type": "scale-index",
+      "raw_range": {
+        "min": 0,
+        "max": 3
+      },
+      "default": 0,
+      "conversion": "0 Major; 1 Minor; 2 Chromatic; 3 Minor Pentatonic",
+      "webplayer": "shared C quantizer; CC 21 transmits/accepts only 0..2",
+      "firmware": "primitive-present; firmware control binding unverified",
+      "midi_cc": 21,
+      "persistence": "factory and browser user preset",
+      "source_paths": [
+        "web-player/app.js",
+        "web-player/worklet/fm1-media-processor.js",
+        "dsp-core/src/fm1_dynamics.c",
+        "dsp-core/src/fm1_eq.c",
+        "dsp-core/src/fm1_pitch.c",
+        "dsp-core/src/fm1_sequence.c"
+      ]
+    },
+    {
+      "id": "retune",
+      "type": "normalized-control",
+      "raw_range": {
+        "min": 0,
+        "max": 127
+      },
+      "default": 24,
+      "conversion": "tau = 0.002 + (raw/127)^2 * 0.248 seconds",
+      "webplayer": "shared C pitch-slew; WebPlayer CC 22",
+      "firmware": "shared C runtime primitive; firmware UI/MIDI binding unverified",
+      "midi_cc": 22,
+      "persistence": "factory and browser user preset",
+      "source_paths": [
+        "web-player/app.js",
+        "web-player/worklet/fm1-media-processor.js",
+        "dsp-core/src/fm1_dynamics.c",
+        "dsp-core/src/fm1_eq.c",
+        "dsp-core/src/fm1_pitch.c",
+        "dsp-core/src/fm1_sequence.c"
+      ]
+    },
+    {
+      "id": "flex",
+      "type": "normalized-control",
+      "raw_range": {
+        "min": 0,
+        "max": 127
+      },
+      "default": 48,
+      "conversion": "Worklet deadband = raw * 45/127 cents",
+      "webplayer": "WebPlayer Worklet policy; CC 23",
+      "firmware": "no matching firmware runtime parameter found",
+      "midi_cc": 23,
+      "persistence": "factory and browser user preset",
+      "source_paths": [
+        "web-player/app.js",
+        "web-player/worklet/fm1-media-processor.js",
+        "dsp-core/src/fm1_dynamics.c",
+        "dsp-core/src/fm1_eq.c",
+        "dsp-core/src/fm1_pitch.c",
+        "dsp-core/src/fm1_sequence.c"
+      ]
+    },
+    {
+      "id": "humanize",
+      "type": "normalized-control",
+      "raw_range": {
+        "min": 0,
+        "max": 127
+      },
+      "default": 12,
+      "conversion": "No active DSP conversion/use found",
+      "webplayer": "Stored/transmitted only; no audible effect; CC 24",
+      "firmware": "not implemented",
+      "midi_cc": 24,
+      "persistence": "factory and browser user preset",
+      "source_paths": [
+        "web-player/app.js",
+        "web-player/worklet/fm1-media-processor.js",
+        "dsp-core/src/fm1_dynamics.c",
+        "dsp-core/src/fm1_eq.c",
+        "dsp-core/src/fm1_pitch.c",
+        "dsp-core/src/fm1_sequence.c"
+      ]
+    },
+    {
+      "id": "vibrato",
+      "type": "normalized-control",
+      "raw_range": {
+        "min": 0,
+        "max": 127
+      },
+      "default": 0,
+      "conversion": "No active DSP conversion/use found",
+      "webplayer": "Stored/transmitted only; no audible effect; CC 25",
+      "firmware": "not implemented",
+      "midi_cc": 25,
+      "persistence": "factory and browser user preset",
+      "source_paths": [
+        "web-player/app.js",
+        "web-player/worklet/fm1-media-processor.js",
+        "dsp-core/src/fm1_dynamics.c",
+        "dsp-core/src/fm1_eq.c",
+        "dsp-core/src/fm1_pitch.c",
+        "dsp-core/src/fm1_sequence.c"
+      ]
+    },
+    {
+      "id": "inputGain",
+      "type": "normalized-control",
+      "raw_range": {
+        "min": 0,
+        "max": 127
+      },
+      "default": 96,
+      "conversion": "linear multiplier = raw/127",
+      "webplayer": "shared C dynamics; CC 27",
+      "firmware": "shared C dynamics primitive; firmware MIDI CC binding unverified",
+      "midi_cc": 27,
+      "persistence": "factory and browser user preset",
+      "source_paths": [
+        "web-player/app.js",
+        "web-player/worklet/fm1-media-processor.js",
+        "dsp-core/src/fm1_dynamics.c",
+        "dsp-core/src/fm1_eq.c",
+        "dsp-core/src/fm1_pitch.c",
+        "dsp-core/src/fm1_sequence.c"
+      ]
+    },
+    {
+      "id": "outputLevel",
+      "type": "normalized-control",
+      "raw_range": {
+        "min": 0,
+        "max": 127
+      },
+      "default": 100,
+      "conversion": "WebPlayer output multiplier = raw/127",
+      "webplayer": "WebPlayer output path; CC 28",
+      "firmware": "WebPlayer-only; no firmware runtime output-level parity",
+      "midi_cc": 28,
+      "persistence": "factory and browser user preset",
+      "source_paths": [
+        "web-player/app.js",
+        "web-player/worklet/fm1-media-processor.js",
+        "dsp-core/src/fm1_dynamics.c",
+        "dsp-core/src/fm1_eq.c",
+        "dsp-core/src/fm1_pitch.c",
+        "dsp-core/src/fm1_sequence.c"
+      ]
+    },
+    {
+      "id": "gateThreshold",
+      "type": "normalized-control",
+      "raw_range": {
+        "min": 0,
+        "max": 127
+      },
+      "default": 24,
+      "conversion": "threshold dB = -60 + raw * 42/127",
+      "webplayer": "shared C dynamics; no CC mapping",
+      "firmware": "shared C dynamics primitive; firmware UI binding unverified",
+      "midi_cc": null,
+      "persistence": "factory and browser user preset",
+      "source_paths": [
+        "web-player/app.js",
+        "web-player/worklet/fm1-media-processor.js",
+        "dsp-core/src/fm1_dynamics.c",
+        "dsp-core/src/fm1_eq.c",
+        "dsp-core/src/fm1_pitch.c",
+        "dsp-core/src/fm1_sequence.c"
+      ]
+    },
+    {
+      "id": "compThreshold",
+      "type": "normalized-control",
+      "raw_range": {
+        "min": 0,
+        "max": 127
+      },
+      "default": 76,
+      "conversion": "threshold dB = -36 + raw * 30/127",
+      "webplayer": "shared C dynamics; no CC mapping",
+      "firmware": "shared C dynamics primitive; firmware UI binding unverified",
+      "midi_cc": null,
+      "persistence": "factory and browser user preset",
+      "source_paths": [
+        "web-player/app.js",
+        "web-player/worklet/fm1-media-processor.js",
+        "dsp-core/src/fm1_dynamics.c",
+        "dsp-core/src/fm1_eq.c",
+        "dsp-core/src/fm1_pitch.c",
+        "dsp-core/src/fm1_sequence.c"
+      ]
+    },
+    {
+      "id": "compRatio",
+      "type": "normalized-control",
+      "raw_range": {
+        "min": 0,
+        "max": 127
+      },
+      "default": 24,
+      "conversion": "ratio = 1 + raw * 7/127",
+      "webplayer": "shared C dynamics; no CC mapping",
+      "firmware": "shared C dynamics primitive; firmware UI binding unverified",
+      "midi_cc": null,
+      "persistence": "factory and browser user preset",
+      "source_paths": [
+        "web-player/app.js",
+        "web-player/worklet/fm1-media-processor.js",
+        "dsp-core/src/fm1_dynamics.c",
+        "dsp-core/src/fm1_eq.c",
+        "dsp-core/src/fm1_pitch.c",
+        "dsp-core/src/fm1_sequence.c"
+      ]
+    },
+    {
+      "id": "compMakeup",
+      "type": "normalized-control",
+      "raw_range": {
+        "min": 0,
+        "max": 127
+      },
+      "default": 0,
+      "conversion": "makeup gain dB = raw * 12/127",
+      "webplayer": "shared C dynamics; no CC mapping",
+      "firmware": "shared C dynamics primitive; firmware UI binding unverified",
+      "midi_cc": null,
+      "persistence": "factory and browser user preset",
+      "source_paths": [
+        "web-player/app.js",
+        "web-player/worklet/fm1-media-processor.js",
+        "dsp-core/src/fm1_dynamics.c",
+        "dsp-core/src/fm1_eq.c",
+        "dsp-core/src/fm1_pitch.c",
+        "dsp-core/src/fm1_sequence.c"
+      ]
+    },
+    {
+      "id": "eqHighpass",
+      "type": "normalized-control",
+      "raw_range": {
+        "min": 0,
+        "max": 127
+      },
+      "default": 24,
+      "conversion": "cutoff Hz = 55 + raw * 125/127",
+      "webplayer": "shared C EQ; CC 30",
+      "firmware": "shared C EQ primitive; firmware MIDI binding unverified",
+      "midi_cc": 30,
+      "persistence": "factory and browser user preset",
+      "source_paths": [
+        "web-player/app.js",
+        "web-player/worklet/fm1-media-processor.js",
+        "dsp-core/src/fm1_dynamics.c",
+        "dsp-core/src/fm1_eq.c",
+        "dsp-core/src/fm1_pitch.c",
+        "dsp-core/src/fm1_sequence.c"
+      ]
+    },
+    {
+      "id": "eqLowMid",
+      "type": "normalized-control",
+      "raw_range": {
+        "min": 0,
+        "max": 127
+      },
+      "default": 64,
+      "conversion": "gain dB = (raw - 64) * 6/63",
+      "webplayer": "shared C EQ; CC 31",
+      "firmware": "shared C EQ primitive; firmware MIDI binding unverified",
+      "midi_cc": 31,
+      "persistence": "factory and browser user preset",
+      "source_paths": [
+        "web-player/app.js",
+        "web-player/worklet/fm1-media-processor.js",
+        "dsp-core/src/fm1_dynamics.c",
+        "dsp-core/src/fm1_eq.c",
+        "dsp-core/src/fm1_pitch.c",
+        "dsp-core/src/fm1_sequence.c"
+      ]
+    },
+    {
+      "id": "eqPresence",
+      "type": "normalized-control",
+      "raw_range": {
+        "min": 0,
+        "max": 127
+      },
+      "default": 64,
+      "conversion": "gain dB = (raw - 64) * 6/63",
+      "webplayer": "shared C EQ; CC 32",
+      "firmware": "shared C EQ primitive; firmware MIDI binding unverified",
+      "midi_cc": 32,
+      "persistence": "factory and browser user preset",
+      "source_paths": [
+        "web-player/app.js",
+        "web-player/worklet/fm1-media-processor.js",
+        "dsp-core/src/fm1_dynamics.c",
+        "dsp-core/src/fm1_eq.c",
+        "dsp-core/src/fm1_pitch.c",
+        "dsp-core/src/fm1_sequence.c"
+      ]
+    },
+    {
+      "id": "eqAir",
+      "type": "normalized-control",
+      "raw_range": {
+        "min": 0,
+        "max": 127
+      },
+      "default": 0,
+      "conversion": "gain dB = raw * 8/127",
+      "webplayer": "shared C EQ; CC 33",
+      "firmware": "shared C EQ primitive; firmware MIDI binding unverified",
+      "midi_cc": 33,
+      "persistence": "factory and browser user preset",
+      "source_paths": [
+        "web-player/app.js",
+        "web-player/worklet/fm1-media-processor.js",
+        "dsp-core/src/fm1_dynamics.c",
+        "dsp-core/src/fm1_eq.c",
+        "dsp-core/src/fm1_pitch.c",
+        "dsp-core/src/fm1_sequence.c"
+      ]
+    },
+    {
+      "id": "seqBpm",
+      "type": "normalized-control",
+      "raw_range": {
+        "min": 0,
+        "max": 127
+      },
+      "default": 50,
+      "conversion": "BPM = 40 + raw * 200/127",
+      "webplayer": "shared C sequence timing; CC 34",
+      "firmware": "shared C sequence timing; firmware UI binding unverified",
+      "midi_cc": 34,
+      "persistence": "not in user preset snapshot",
+      "source_paths": [
+        "web-player/app.js",
+        "web-player/worklet/fm1-media-processor.js",
+        "dsp-core/src/fm1_dynamics.c",
+        "dsp-core/src/fm1_eq.c",
+        "dsp-core/src/fm1_pitch.c",
+        "dsp-core/src/fm1_sequence.c"
+      ]
+    },
+    {
+      "id": "seqSwing",
+      "type": "normalized-control",
+      "raw_range": {
+        "min": 0,
+        "max": 127
+      },
+      "default": 14,
+      "conversion": "swing = raw * 0.75/127",
+      "webplayer": "shared C sequence timing; CC 35",
+      "firmware": "shared C sequence timing; firmware UI binding unverified",
+      "midi_cc": 35,
+      "persistence": "not in user preset snapshot",
+      "source_paths": [
+        "web-player/app.js",
+        "web-player/worklet/fm1-media-processor.js",
+        "dsp-core/src/fm1_dynamics.c",
+        "dsp-core/src/fm1_eq.c",
+        "dsp-core/src/fm1_pitch.c",
+        "dsp-core/src/fm1_sequence.c"
+      ]
+    },
+    {
+      "id": "seqLength",
+      "type": "normalized-control",
+      "raw_range": {
+        "min": 0,
+        "max": 127
+      },
+      "default": 127,
+      "conversion": "steps = 1 + round(raw * 15/127), WebPlayer 1..16",
+      "webplayer": "WebPlayer UI + shared C sequence timing; CC 36",
+      "firmware": "C core supports up to 32; UI limit is 16",
+      "midi_cc": 36,
+      "persistence": "not in user preset snapshot",
+      "source_paths": [
+        "web-player/app.js",
+        "web-player/worklet/fm1-media-processor.js",
+        "dsp-core/src/fm1_dynamics.c",
+        "dsp-core/src/fm1_eq.c",
+        "dsp-core/src/fm1_pitch.c",
+        "dsp-core/src/fm1_sequence.c"
+      ]
+    },
+    {
+      "id": "seqLoop",
+      "type": "normalized-control",
+      "raw_range": {
+        "min": 0,
+        "max": 127
+      },
+      "default": 127,
+      "conversion": "loop = raw >= 64",
+      "webplayer": "shared C sequence loop; CC 37",
+      "firmware": "shared C sequence loop; firmware UI binding unverified",
+      "midi_cc": 37,
+      "persistence": "not in user preset snapshot",
+      "source_paths": [
+        "web-player/app.js",
+        "web-player/worklet/fm1-media-processor.js",
+        "dsp-core/src/fm1_dynamics.c",
+        "dsp-core/src/fm1_eq.c",
+        "dsp-core/src/fm1_pitch.c",
+        "dsp-core/src/fm1_sequence.c"
+      ]
+    }
+  ],
+  "state_controls": [
+    {
+      "id": "bypass",
+      "kind": "processing-state",
+      "midi_cc": 29,
+      "default": false,
+      "owner": "WebPlayer",
+      "note": "Inbound/outbound. Disables pitch correction, gate/compression, EQ, feedback and character saturation; input trim, output gain and final peak ceiling remain active."
+    },
+    {
+      "id": "algorithm",
+      "kind": "algorithm-selection",
+      "range": {
+        "min": 0,
+        "max": 2
+      },
+      "default": 0,
+      "owner": "WebPlayer",
+      "labels": [
+        "Clean Voice",
+        "Robot Ring Mod",
+        "Telephone"
+      ],
+      "persistence": "browser user preset",
+      "firmware": "WebPlayer-only"
+    },
+    {
+      "id": "feedbackEnabled",
+      "kind": "effect-state",
+      "default": false,
+      "owner": "WebPlayer",
+      "persistence": "browser user preset",
+      "firmware": "WebPlayer-only"
+    },
+    {
+      "id": "monitorEnabled",
+      "kind": "output-gate",
+      "default": false,
+      "owner": "WebPlayer",
+      "persistence": "runtime only",
+      "firmware": "host/hardware output state unverified"
+    },
+    {
+      "id": "activeTargetMidi",
+      "kind": "note-target",
+      "range": {
+        "min": 0,
+        "max": 127
+      },
+      "default": null,
+      "owner": "WebPlayer MIDI/UI note ownership",
+      "persistence": "runtime only",
+      "firmware": "portable runtime note handling exists; target integration unverified"
+    },
+    {
+      "id": "octaveShift",
+      "kind": "ui-state",
+      "range": {
+        "min": -2,
+        "max": 2
+      },
+      "default": 0,
+      "owner": "WebPlayer UI",
+      "persistence": "runtime only",
+      "firmware": "physical mapping unverified"
+    },
+    {
+      "id": "presetIdentity",
+      "kind": "preset-metadata",
+      "owner": "WebPlayer",
+      "persistence": "factory source data + browser localStorage user slots",
+      "firmware": "device persistent slots not implemented"
+    },
+    {
+      "id": "sequenceTransport",
+      "kind": "transport-command",
+      "commands": [
+        "start",
+        "stop"
+      ],
+      "owner": "WebPlayer Worklet",
+      "persistence": "runtime only",
+      "firmware": "portable runtime timing exists; target control adapter unverified"
+    },
+    {
+      "id": "sequenceSteps",
+      "kind": "sequence-content",
+      "owner": "WebPlayer default step array",
+      "persistence": "not included in current user preset snapshot",
+      "firmware": "portable sequence structure supports up to 32 steps; target storage unverified"
+    }
+  ],
+  "known_discrepancies": [
+    "CC 30 is eqHighpass in current app source, not preset selection as stated by the old MIDI_PROTOCOL.md table.",
+    "CC 27 inputGain is applied by shared C dynamics; CC 28 outputLevel is applied by the WebPlayer output path.",
+    "CC 29 bypass is inbound and outbound, not outbound-only.",
+    "Scale index 3 (Minor Pentatonic) is defined locally but excluded from MIDI CC 21; UI adjustment paths are inconsistent.",
+    "Humanize and vibrato are stored/transmitted but have no active DSP effect in the Worklet.",
+    "Firmware C router uses USB/BLE/LOCAL source classes, not endpoint IDs; parameter MIDI binding is not proven.",
+    "Browser user presets are localStorage only; no FM-1 persistent storage is established."
+  ]
+}
