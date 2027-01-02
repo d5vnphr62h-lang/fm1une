@@ -108,6 +108,118 @@
       "webplayer_registry_id": "outputLevel",
       "status": "NOT_IMPLEMENTED",
       "reason": "The portable C registry rejects duplicate parameter IDs within one page; INPUT K2 already binds outputLevel."
+    },
+    {
+      "page": "FX",
+      "knob": 1,
+      "webplayer_registry_id": "outputLevel",
+      "status": "NOT_IMPLEMENTED",
+      "reason": "WebPlayer PAGE_KNOBS declares this registry ID, but no source-backed portable C firmware page/knob binding exists at the pinned controller source. Preserve the WebPlayer ID for traceability; do not infer a firmware binding from UI-table equality."
+    },
+    {
+      "page": "FX",
+      "knob": 2,
+      "webplayer_registry_id": "retune",
+      "status": "NOT_IMPLEMENTED",
+      "reason": "WebPlayer PAGE_KNOBS declares this registry ID, but no source-backed portable C firmware page/knob binding exists at the pinned controller source. Preserve the WebPlayer ID for traceability; do not infer a firmware binding from UI-table equality."
+    },
+    {
+      "page": "FX",
+      "knob": 3,
+      "webplayer_registry_id": "vibrato",
+      "status": "NOT_IMPLEMENTED",
+      "reason": "WebPlayer PAGE_KNOBS declares this registry ID, but no source-backed portable C firmware page/knob binding exists at the pinned controller source. Preserve the WebPlayer ID for traceability; do not infer a firmware binding from UI-table equality."
+    },
+    {
+      "page": "FX",
+      "knob": 4,
+      "webplayer_registry_id": "humanize",
+      "status": "NOT_IMPLEMENTED",
+      "reason": "WebPlayer PAGE_KNOBS declares this registry ID, but no source-backed portable C firmware page/knob binding exists at the pinned controller source. Preserve the WebPlayer ID for traceability; do not infer a firmware binding from UI-table equality."
+    },
+    {
+      "page": "ECHO",
+      "knob": 1,
+      "webplayer_registry_id": "outputLevel",
+      "status": "NOT_IMPLEMENTED",
+      "reason": "WebPlayer PAGE_KNOBS declares this registry ID, but no source-backed portable C firmware page/knob binding exists at the pinned controller source. Preserve the WebPlayer ID for traceability; do not infer a firmware binding from UI-table equality."
+    },
+    {
+      "page": "ECHO",
+      "knob": 2,
+      "webplayer_registry_id": "vibrato",
+      "status": "NOT_IMPLEMENTED",
+      "reason": "WebPlayer PAGE_KNOBS declares this registry ID, but no source-backed portable C firmware page/knob binding exists at the pinned controller source. Preserve the WebPlayer ID for traceability; do not infer a firmware binding from UI-table equality."
+    },
+    {
+      "page": "ECHO",
+      "knob": 3,
+      "webplayer_registry_id": "humanize",
+      "status": "NOT_IMPLEMENTED",
+      "reason": "WebPlayer PAGE_KNOBS declares this registry ID, but no source-backed portable C firmware page/knob binding exists at the pinned controller source. Preserve the WebPlayer ID for traceability; do not infer a firmware binding from UI-table equality."
+    },
+    {
+      "page": "ECHO",
+      "knob": 4,
+      "webplayer_registry_id": "retune",
+      "status": "NOT_IMPLEMENTED",
+      "reason": "WebPlayer PAGE_KNOBS declares this registry ID, but no source-backed portable C firmware page/knob binding exists at the pinned controller source. Preserve the WebPlayer ID for traceability; do not infer a firmware binding from UI-table equality."
+    },
+    {
+      "page": "MIDI",
+      "knob": 1,
+      "webplayer_registry_id": "inputGain",
+      "status": "NOT_IMPLEMENTED",
+      "reason": "WebPlayer PAGE_KNOBS declares this registry ID, but no source-backed portable C firmware page/knob binding exists at the pinned controller source. Preserve the WebPlayer ID for traceability; do not infer a firmware binding from UI-table equality."
+    },
+    {
+      "page": "MIDI",
+      "knob": 2,
+      "webplayer_registry_id": "outputLevel",
+      "status": "NOT_IMPLEMENTED",
+      "reason": "WebPlayer PAGE_KNOBS declares this registry ID, but no source-backed portable C firmware page/knob binding exists at the pinned controller source. Preserve the WebPlayer ID for traceability; do not infer a firmware binding from UI-table equality."
+    },
+    {
+      "page": "MIDI",
+      "knob": 3,
+      "webplayer_registry_id": "retune",
+      "status": "NOT_IMPLEMENTED",
+      "reason": "WebPlayer PAGE_KNOBS declares this registry ID, but no source-backed portable C firmware page/knob binding exists at the pinned controller source. Preserve the WebPlayer ID for traceability; do not infer a firmware binding from UI-table equality."
+    },
+    {
+      "page": "MIDI",
+      "knob": 4,
+      "webplayer_registry_id": "vibrato",
+      "status": "NOT_IMPLEMENTED",
+      "reason": "WebPlayer PAGE_KNOBS declares this registry ID, but no source-backed portable C firmware page/knob binding exists at the pinned controller source. Preserve the WebPlayer ID for traceability; do not infer a firmware binding from UI-table equality."
+    },
+    {
+      "page": "ARP",
+      "knob": 1,
+      "webplayer_registry_id": "retune",
+      "status": "NOT_IMPLEMENTED",
+      "reason": "WebPlayer PAGE_KNOBS declares this registry ID, but no source-backed portable C firmware page/knob binding exists at the pinned controller source. Preserve the WebPlayer ID for traceability; do not infer a firmware binding from UI-table equality."
+    },
+    {
+      "page": "ARP",
+      "knob": 2,
+      "webplayer_registry_id": "flex",
+      "status": "NOT_IMPLEMENTED",
+      "reason": "WebPlayer PAGE_KNOBS declares this registry ID, but no source-backed portable C firmware page/knob binding exists at the pinned controller source. Preserve the WebPlayer ID for traceability; do not infer a firmware binding from UI-table equality."
+    },
+    {
+      "page": "ARP",
+      "knob": 3,
+      "webplayer_registry_id": "humanize",
+      "status": "NOT_IMPLEMENTED",
+      "reason": "WebPlayer PAGE_KNOBS declares this registry ID, but no source-backed portable C firmware page/knob binding exists at the pinned controller source. Preserve the WebPlayer ID for traceability; do not infer a firmware binding from UI-table equality."
+    },
+    {
+      "page": "ARP",
+      "knob": 4,
+      "webplayer_registry_id": "vibrato",
+      "status": "NOT_IMPLEMENTED",
+      "reason": "WebPlayer PAGE_KNOBS declares this registry ID, but no source-backed portable C firmware page/knob binding exists at the pinned controller source. Preserve the WebPlayer ID for traceability; do not infer a firmware binding from UI-table equality."
     }
   ]
 }
