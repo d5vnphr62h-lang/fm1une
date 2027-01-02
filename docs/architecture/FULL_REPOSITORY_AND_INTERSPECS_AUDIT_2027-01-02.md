@@ -397,3 +397,12 @@ A second focused candidate was opened after source inspection found that the cur
 The new registry consistency test step passed in both WebPlayer CI workflow jobs; the full PR #78 workflows were still running at this update. No firmware control mapping or physical parameter ID is inferred.
 
 The Interspecs PR #19 branch was updated again to include a source-review note and catalogue entry `FM1UNE-PARAM-001`. Its current head is `b5191c240e2fe1c1b150b77c4d42422b729dc11a`; central validation run [#53230279130](https://github.com/d5vnphr62h-lang/fm1-interop-specs/actions/runs/53230279130) passed.
+
+
+### Exact-head validation refresh — 2027-01-02
+
+- **PR #77** head `d6187db9481a4584629780b17a5e237f03459dbb`: WebPlayer CI, WebPlayer checks (including native C tests), CodeQL and isolated target probe passed. Native iOS Host Swift/simulator workflow remains queued. The new router-to-runtime disconnect/overflow tests passed as part of the native C suite.
+- **PR #78** head `ee0d1620071d2a386b037b17da2690dccecb0090`: WebPlayer CI, WebPlayer checks and isolated target probe passed; CodeQL was still running. The new parameter-registry source-consistency test passed in both WebPlayer CI workflows.
+- **Interspecs PR #19** head `73cde2340d7489f120fd5db4f4f7e6047f99b4c6`: central validation was running after the latest catalogue/evidence updates.
+
+These are exact-head statuses, not merged-main or physical-hardware evidence. No merge or flash has occurred.
