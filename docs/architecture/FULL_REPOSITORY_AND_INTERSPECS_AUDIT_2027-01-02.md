@@ -406,3 +406,12 @@ The Interspecs PR #19 branch was updated again to include a source-review note a
 - **Interspecs PR #19** head `73cde2340d7489f120fd5db4f4f7e6047f99b4c6`: central validation was running after the latest catalogue/evidence updates.
 
 These are exact-head statuses, not merged-main or physical-hardware evidence. No merge or flash has occurred.
+
+
+### Final status refresh for this audit pass
+
+- **PR #78** exact head `ee0d1620071d2a386b037b17da2690dccecb0090`: FM1U WebPlayer CI, FM1U WebPlayer checks, CodeQL and isolated target probe all PASS (runs `53230214573`, `53230214537`, `53230214585`, `53230214584`). The registry consistency test passed in both WebPlayer CI jobs.
+- **Interspecs PR #19** latest checked head `2e6aee63867b3724a290dca926feaa1a21440b98`: central validation PASS, run [#53230464242](https://github.com/d5vnphr62h-lang/fm1-interop-specs/actions/runs/53230464242).
+- **PR #77** exact head `d6187db9481a4584629780b17a5e237f03459dbb`: WebPlayer CI, WebPlayer checks, CodeQL and isolated target probe PASS; Native iOS Host workflow remains queued. No physical iPhone/FM-1 acceptance is claimed.
+
+All PRs remain Draft and unmerged. The target probe remains an isolated probe only, not a complete FM Tune firmware build.
